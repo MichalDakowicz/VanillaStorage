@@ -241,6 +241,12 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return true;
         }
         vstorage.wireless.WirelessLink link = vstorage.item.WirelessTerminalItem.linkHeldBy(player);
+        if (link == null) {
+            // §9.1 — a terminal opened by a backpack strip's swap button. The thing that granted the reach is an
+            // upgrade in a pack whose screen closed as this one opened, so there is nothing in hand to find; the
+            // session is what remembers it. Checked second, so a held terminal still wins.
+            link = vstorage.wireless.WirelessSession.of(player);
+        }
         return link != null && vstorage.wireless.WirelessReach.resolve(level, link, player).connected();
     }
 
@@ -594,28 +600,12 @@ public class TerminalMenu extends AbstractNetworkMenu {
             NetworkGraphData data,
             Object2LongOpenHashMap<ItemResource> total,
             Object2LongOpenHashMap<ItemResource> offline) {
-        LongList links = data.wiring().linksIn(this.network());
-        for (int i = 0; i < links.size(); i++) {
-            long linkPos = links.getLong(i);
-            LongSet members = data.clusters().membersOf(linkPos);
-            boolean online = !members.isEmpty() && ClusterAccess.onlineCount(level, members) > 0;
-            for (Object2LongMap.Entry<ItemResource> entry :
-                    data.index().snapshotOf(linkPos).counts().object2LongEntrySet()) {
-                total.addTo(entry.getKey(), entry.getLongValue());
-                if (!online) {
-                    offline.addTo(entry.getKey(), entry.getLongValue());
-                }
-            }
-        }
+        vstorage.index.NetworkSnapshot.collect(level, data, this.network(), total, offline);
     }
 
     private List<NetworkItemEntry> snapshotEntries(
             NetworkGraphData data, Object2LongMap<ItemResource> current, Object2LongMap<ItemResource> offline) {
-        List<NetworkItemEntry> entries = new ArrayList<>(current.size());
-        for (Object2LongMap.Entry<ItemResource> entry : current.object2LongEntrySet()) {
-            entries.add(this.entryFor(data, entry.getKey(), entry.getLongValue(), offline));
-        }
-        return entries;
+        return vstorage.index.NetworkSnapshot.rows(data, this.network(), current, offline);
     }
 
     private List<NetworkItemEntry> deltaEntries(
@@ -638,11 +628,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     private NetworkItemEntry entryFor(
             NetworkGraphData data, ItemResource resource, long count, Object2LongMap<ItemResource> offline) {
-        return new NetworkItemEntry(
-                resource,
-                count,
-                NetworkRouter.reserveOf(data, this.network(), resource),
-                offline.getLong(resource));
+        return vstorage.index.NetworkSnapshot.row(data, this.network(), resource, count, offline);
     }
 
     /** Forces the next tick to resend everything — used when something outside the index changed the view. */
@@ -720,7 +706,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         boolean moved = false;
 
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            if (this.keptSlot(inventory, slot, keep)) {
+            if (keep.keepsSlot(inventory, slot)) {
                 continue;
             }
             ItemStack stack = inventory.getItem(slot);
@@ -748,28 +734,6 @@ public class TerminalMenu extends AbstractNetworkMenu {
                     0.4F,
                     1.6F);
         }
-    }
-
-    /**
-     * Whether a slot is kept by one of the three toggles.
-     *
-     * <p>Slot numbers rather than item identity, because "my hotbar" is a place: what is in it changes all
-     * day, and the point of the toggle is that the place is protected.
-     */
-    private boolean keptSlot(Inventory inventory, int slot, KeepList keep) {
-        if (keep.keepHotbar() && Inventory.isHotbarSlot(slot)) {
-            return true;
-        }
-        if (keep.keepOffhand() && slot == Inventory.SLOT_OFFHAND) {
-            return true;
-        }
-        if (!keep.keepArmour()) {
-            return false;
-        }
-        // Vanilla's own mapping of slot number to equipment slot, rather than a hardcoded range: armour, the
-        // body slot and the saddle slot all live above the main inventory and the numbers have moved before.
-        EquipmentSlot equipment = Inventory.EQUIPMENT_SLOT_MAPPING.get(slot);
-        return equipment != null && equipment != EquipmentSlot.MAINHAND && equipment != EquipmentSlot.OFFHAND;
     }
 
     /** Stores an edited keep list and echoes it back, so the screen draws what the server actually has. */

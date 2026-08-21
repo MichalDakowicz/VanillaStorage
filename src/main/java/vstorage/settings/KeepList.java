@@ -7,6 +7,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -113,6 +115,33 @@ public record KeepList(boolean keepHotbar, boolean keepOffhand, boolean keepArmo
     public boolean keeps(ItemStack stack) {
         return !stack.isEmpty()
                 && (this.pins.contains(stack.getItem()) || stack.is(VSTags.Items.NEVER_DEPOSIT));
+    }
+
+    /**
+     * Whether a slot of the player's inventory is kept by one of the three toggles.
+     *
+     * <p>Slot numbers rather than item identity, because "my hotbar" is a place: what is in it changes all day,
+     * and the point of the toggle is that the place is protected. Item identity is {@link #keeps(ItemStack)}'s
+     * job, and a bulk deposit has to ask both.
+     *
+     * <p>Here rather than in the terminal's menu because the backpack strip's quick deposit (§9.1) has to obey
+     * exactly the same rule, and a second copy of "which slot numbers are armour" is a rule that would drift the
+     * first time vanilla renumbered them — which it has.
+     */
+    public boolean keepsSlot(Inventory inventory, int slot) {
+        if (this.keepHotbar && Inventory.isHotbarSlot(slot)) {
+            return true;
+        }
+        if (this.keepOffhand && slot == Inventory.SLOT_OFFHAND) {
+            return true;
+        }
+        if (!this.keepArmour) {
+            return false;
+        }
+        // Vanilla's own mapping of slot number to equipment slot, rather than a hardcoded range: armour, the
+        // body slot and the saddle slot all live above the main inventory and the numbers have moved before.
+        EquipmentSlot equipment = Inventory.EQUIPMENT_SLOT_MAPPING.get(slot);
+        return equipment != null && equipment != EquipmentSlot.MAINHAND && equipment != EquipmentSlot.OFFHAND;
     }
 
     public boolean keeps(ItemResource resource) {

@@ -165,6 +165,39 @@ public final class WirelessReach {
         return link.pos();
     }
 
+    /**
+     * The level the network actually lives in.
+     *
+     * <p>The link names a hub in a dimension, and with §4.11's top tier that dimension need not be the one the
+     * player is standing in. Anything that reads or moves items therefore has to resolve the graph <em>there</em>
+     * — a network id is meaningless in another level's graph, and looking one up in the player's level would
+     * silently answer "no network" for every cross-dimension use. {@link #resolve} already does this internally;
+     * this exposes it for callers that go on to route.
+     */
+    public static @Nullable ServerLevel networkLevel(ServerLevel level, WirelessLink link) {
+        return level.getServer().getLevel(link.dimension());
+    }
+
+    /**
+     * Which sentence a refusal earns.
+     *
+     * <p>Ordered by what the player has to <em>do</em>, not by how bad the failure is. A standing uplink whose
+     * beacon has been built over comes first because it is the only case where something that used to work has
+     * stopped (§4.11 promises that message by name); then "walk closer", which needs no building at all; and
+     * only then "build an emitter", which is the answer for a network that has never had one.
+     *
+     * <p>Lives here rather than on the Wireless Terminal because it is now asked by two callers — the item and
+     * the backpack strip (§9.1) — and two copies of this ordering would drift.
+     */
+    public static String refusalKey(Result reach) {
+        if (reach.uplinkObstructed()) {
+            return "message.vstorage.wireless.uplink_offline";
+        }
+        return reach.outOfRange()
+                ? "message.vstorage.wireless.out_of_range"
+                : "message.vstorage.wireless.no_emitter";
+    }
+
     /** Whether a block is a hub, for the link gesture. Kept here so the item does not need the block class. */
     public static boolean isHub(Level level, BlockPos pos) {
         Block block = level.getBlockState(pos).getBlock();
