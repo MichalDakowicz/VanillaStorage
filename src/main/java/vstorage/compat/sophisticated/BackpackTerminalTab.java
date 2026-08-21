@@ -38,7 +38,7 @@ import vstorage.registry.VSBlocks;
  * <p>§9.1's whole answer to Minecraft's one-menu-at-a-time rule: rather than opening a terminal <em>instead</em>
  * of the backpack, the terminal becomes a region of the screen that is already open. Sophisticated Core turns out
  * to support exactly this for third-party upgrades — {@code UpgradeGuiManager.registerTab} — so no shim, no
- * mixin, and no per-version patch (see the spike write-up in {@code docs/API-NOTES-26.2.md} §19).
+ * mixin, and no per-version patch (see the spike write-up in {@code docs/API-NOTES-26.2.md} §21).
  *
  * <p><b>The item column is not made of slots</b>, the same decision the terminal's grid made and for the same
  * reason (§10): a column backed by real {@code Slot}s would put the whole network into vanilla's per-tick slot
