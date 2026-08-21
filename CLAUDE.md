@@ -82,7 +82,7 @@ Fastest useful loop, in order:
 ./gradlew build                    # full, includes datagen consistency
 ./gradlew runData runServerData    # regenerate models/blockstates and tags/recipes/loot
 ./gradlew runClient                # a real client, JEI included (localRuntime)
-./gradlew gameTestServer           # headless gametests, namespace vstorage
+./gradlew runGameTestServer        # headless gametests, namespace vstorage
 ```
 
 `-PvstoragePerf` enables the opt-in timing assertions in the perf harness; without it they are skipped so a slow
@@ -115,7 +115,8 @@ Three layers, and each exists because the layer above it cannot cover that groun
 
 1. **JUnit, no Minecraft** (`src/test/java`) — the algorithms. Instant, so it is where regressions get pinned.
    A logic bug found in a test round should leave a test behind.
-2. **Gametests** (`gameTestServer` run, namespace `vstorage`) — anything needing a live world.
+2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There is
+   exactly one of these so far**, which is worth knowing before treating a green run as coverage.
 3. **Manual test plans** (`docs/PHASE*-TEST-PLAN.md`) — the user, in a real game, with a real build. This is
    where almost every real bug has actually been found, because the failures are in placement, rendering,
    gestures and timing rather than in arithmetic.
