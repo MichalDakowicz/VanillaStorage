@@ -81,6 +81,26 @@ public final class SophisticatedClientHooks {
                                     .orElse("no reason given");
         }
 
+        // Gate 1 of mayPlace, asked directly. Everything above says this must be true and the observed
+        // mayPlace=false says it is false; one of those is a misreading, and this is the line that says which.
+        // The handler's identity and size come with it, because "isValid is true but the slot consults a
+        // different handler" and "isValid is false" are different bugs with the same symptom.
+        var upgradeHandler = menu.getStorageWrapper().getUpgradeHandler();
+        String gate;
+        try {
+            var resource = net.neoforged.neoforge.transfer.item.ItemResource.of(probe);
+            gate = "handler=" + upgradeHandler.getClass().getName()
+                    + " size=" + upgradeHandler.size()
+                    + " resourceEmpty=" + resource.isEmpty()
+                    + " resourceItem=" + resource.getItem()
+                    + " resourceItemIsUpgrade="
+                    + (resource.getItem() instanceof net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem)
+                    + " isValid(0)=" + upgradeHandler.isValid(0, resource);
+        } catch (RuntimeException e) {
+            gate = "threw " + e;
+        }
+        vstorage.VanillaStorage.LOGGER.info("Upgrade slot gate 1: {}", gate);
+
         int first = menu.getFirstUpgradeSlot();
         StringBuilder geometry = new StringBuilder();
         for (int i = 0; i < menu.getNumberOfUpgradeSlots(); i++) {
