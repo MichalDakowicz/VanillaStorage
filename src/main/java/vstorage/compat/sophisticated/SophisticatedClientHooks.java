@@ -1,6 +1,7 @@
 package vstorage.compat.sophisticated;
 
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.UpgradeGuiManager;
 
 /**
@@ -26,7 +27,81 @@ public final class SophisticatedClientHooks {
      * in parallel — the same reason the container type is registered that way on the common side.
      */
     static void registerTab(FMLClientSetupEvent event) {
-        event.enqueueWork(() ->
-                UpgradeGuiManager.registerTab(SophisticatedHooks.CONTAINER_TYPE, BackpackTerminalTab::new));
+        event.enqueueWork(() -> {
+            UpgradeGuiManager.registerTab(SophisticatedHooks.CONTAINER_TYPE, BackpackTerminalTab::new);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onScreenOpened);
+        });
+    }
+
+    /** So the probe below is one block per game rather than one per screen opened. */
+    private static boolean probed;
+
+    /**
+     * The client's answer to the same questions the server's probe asks, plus where the slot actually is.
+     *
+     * <p><b>The server probe was only ever half the picture and it took too long to notice.</b>
+     * {@code PlayerContainerEvent.Open} fires server-side only, so "canAddUpgradeTo says accepted" was an answer
+     * about the server while the click being lost is a client-side event — the two were never compared. This is
+     * the missing half: the same eligibility chain evaluated with {@code isClientSide = true}, next to the
+     * geometry of the slot the click has to land on.
+     *
+     * <p>The slot's position is worth printing because upgrade slots are built at {@code x = -15} and only their
+     * {@code y} is ever updated by the screen; a slot parked at {@code DISABLED_SLOT_X_POS} (−2000) is one that
+     * cannot be hovered, and that is indistinguishable from "the click did nothing" from the player's side.
+     */
+    private static void onScreenOpened(net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) {
+        if (probed || !(event.getScreen() instanceof StorageScreenBase<?> screen)) {
+            return;
+        }
+        probed = true;
+
+        var menu = screen.getMenu();
+        net.minecraft.world.item.ItemStack probe =
+                new net.minecraft.world.item.ItemStack(vstorage.registry.VSItems.BACKPACK_TERMINAL_UPGRADE.get());
+        boolean upgradeItem = probe.getItem() instanceof net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem;
+
+        String verdict = "not an IUpgradeItem on the client";
+        if (upgradeItem) {
+            net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem<?> item =
+                    (net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem<?>) probe.getItem();
+            var result = item.canAddUpgradeTo(
+                    menu.getStorageWrapper(), probe, menu.isFirstLevelStorage(), true);
+            verdict = result.successful()
+                    ? "accepted"
+                    : "refused — "
+                            + result.getErrorMessage()
+                                    .map(net.minecraft.network.chat.Component::getString)
+                                    .orElse("no reason given");
+        }
+
+        int first = menu.getFirstUpgradeSlot();
+        StringBuilder geometry = new StringBuilder();
+        for (int i = 0; i < menu.getNumberOfUpgradeSlots(); i++) {
+            net.minecraft.world.inventory.Slot slot = menu.getSlot(first + i);
+            geometry.append(" [#")
+                    .append(first + i)
+                    .append(" x=")
+                    .append(slot.x)
+                    .append(" y=")
+                    .append(slot.y)
+                    .append(" active=")
+                    .append(slot.isActive())
+                    .append(" mayPlace=")
+                    .append(slot.mayPlace(probe))
+                    .append(" class=")
+                    .append(slot.getClass().getSimpleName())
+                    .append(']');
+        }
+
+        vstorage.VanillaStorage.LOGGER.info(
+                "Storage screen opened (client): screen={}, leftPos={}, topPos={}, upgradeSlots={};"
+                        + " IUpgradeItem={}, canAddUpgradeTo says: {}; slots:{}",
+                screen.getClass().getName(),
+                screen.getLeftPos(),
+                screen.getTopPos(),
+                menu.getNumberOfUpgradeSlots(),
+                upgradeItem,
+                verdict,
+                geometry.isEmpty() ? " none" : geometry.toString());
     }
 }
