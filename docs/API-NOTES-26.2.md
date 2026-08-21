@@ -637,7 +637,8 @@ compile, with a warning, so this one is easy to leave behind by accident.
 version?". The answer is yes, cleanly, with no shim** — and the mechanism is public, keyed by *our* item's
 registry id, and needs no cooperation from Sophisticated at all. Read against
 `sophisticatedcore-26.2-1.4.101.2276.jar`, which is the module both Backpacks and Storage depend on, so one
-integration covers both.
+integration covers both, and re-checked unchanged against `1.4.102.2285` — every signature below is
+byte-identical across that bump, which is one data point for how stable this surface is.
 
 There is no maven of the author's, but **Modrinth exposes every published file under a maven layout**:
 `https://api.modrinth.com/maven`, group `maven.modrinth`, artifact = project slug, version = the version
