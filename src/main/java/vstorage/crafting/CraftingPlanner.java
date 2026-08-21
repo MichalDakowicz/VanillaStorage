@@ -22,9 +22,13 @@ import java.util.List;
  * <p>Four rules decide everything:
  *
  * <ul>
- *   <li><b>Stock first, always.</b> A node claims what the network already holds before it considers crafting,
- *       and a claim is <em>spent</em> — two branches wanting the same iron ingot do not both get it. That is
- *       what stops a plan that looks complete and then runs dry halfway through.</li>
+ *   <li><b>Stock first for ingredients, never for the request itself.</b> A node claims what the network already
+ *       holds before it considers crafting, and a claim is <em>spent</em> — two branches wanting the same iron
+ *       ingot do not both get it. That is what stops a plan that looks complete and then runs dry halfway
+ *       through. <b>The root is the exception</b>, and deliberately: "craft 32 torches" is an instruction to
+ *       make 32 torches, not a request to end up owning 32. The first version satisfied the root from stock
+ *       too, so asking for something the network already had produced an empty plan and the message "nothing to
+ *       craft" — which is a correct answer to a question nobody asked. See {@link Session#resolveRoot}.</li>
  *   <li><b>An ingredient's alternatives are not a path choice.</b> "Any log" with only birch in stock should
  *       quietly use birch, so alternatives are always tried in order of what is actually available. What the
  *       Substitution Upgrade governs is switching <em>recipe</em> — the difference §4.6 draws between "which
@@ -75,7 +79,7 @@ public final class CraftingPlanner {
         }
 
         Session session = new Session(recipes, stock, preferences, Math.max(1, request.maxDepth()), request.substitute());
-        PlanNode root = session.resolve(request.itemKey(), request.amount(), 0);
+        PlanNode root = session.resolveRoot(request.itemKey(), request.amount());
 
         Int2IntMap missing = new Int2IntOpenHashMap();
         collectMissing(root, missing);
@@ -129,6 +133,31 @@ public final class CraftingPlanner {
             this.preferences = preferences;
             this.maxDepth = maxDepth;
             this.substitute = substitute;
+        }
+
+        /**
+         * The request itself, which is the one node that never takes from stock.
+         *
+         * <p>Everything below it does, and must: the whole value of a planner is that it uses the iron you have
+         * rather than mining more. But the <em>root</em> is what the player typed a number into, and a Craft
+         * button that quietly did nothing because the network already held the thing is a button that ignores
+         * its own label. So the root is resolved as a craft of the full amount, with {@code fromStock} of zero.
+         *
+         * <p>An item that is its own ingredient is still safe: the path set is entered here, so a recipe loop
+         * through the root is a dead end exactly as it is anywhere else in the tree.
+         */
+        private PlanNode resolveRoot(int itemKey, int needed) {
+            this.nodes++;
+            List<RecipeOption> options = this.recipes.optionsFor(itemKey);
+            IntList optionIds = optionIdsOf(options);
+            if (options.isEmpty() || !this.path.add(itemKey)) {
+                return PlanNode.missing(itemKey, needed, 0, optionIds);
+            }
+            try {
+                return this.craft(itemKey, needed, 0, needed, 0, options, optionIds);
+            } finally {
+                this.path.remove(itemKey);
+            }
         }
 
         private PlanNode resolve(int itemKey, int needed, int depth) {

@@ -72,26 +72,52 @@ class CraftingPlannerTest {
     // ------------------------------------------------------------------ basics
 
     @Test
-    @DisplayName("what the network already holds is not crafted")
-    void stockIsUsedFirst() {
-        CraftingPlan plan = plan(new Recipes(), stock(TORCH, 64), TORCH, 32, 6);
+    @DisplayName("Craft means craft: the request is made even when the network already holds it")
+    void theRootIsAlwaysCrafted() {
+        Recipes recipes = new Recipes()
+                .add(TORCH, 4, COAL, PlanIngredient.of(STICK, 1), PlanIngredient.of(COAL, 1));
+
+        // Sixty-four torches already sitting in the network, and a request for thirty-two more.
+        CraftingPlan plan = plan(recipes, stock(TORCH, 64, STICK, 64, COAL, 64), TORCH, 32, 6);
 
         assertTrue(plan.isComplete());
-        assertEquals(PlanNode.Status.IN_STOCK, plan.root().status());
-        assertEquals(32, plan.root().fromStock());
-        assertEquals(0, plan.crafts());
+        assertEquals(PlanNode.Status.CRAFTED, plan.root().status(), "the request is a craft, not a lookup");
+        assertEquals(0, plan.root().fromStock(), "the root never takes from stock");
+        assertEquals(8, plan.crafts(), "32 torches at 4 a craft");
     }
 
     @Test
-    @DisplayName("an item with no recipe and no stock is a dead end that says how short it is")
+    @DisplayName("ingredients still come from stock, which is the whole point of a planner")
+    void ingredientsStillComeFromStock() {
+        Recipes recipes = new Recipes()
+                .add(TORCH, 4, COAL, PlanIngredient.of(STICK, 1), PlanIngredient.of(COAL, 1))
+                .add(STICK, 4, PLANKS, PlanIngredient.of(PLANKS, 2));
+
+        CraftingPlan plan = plan(recipes, stock(STICK, 64, COAL, 64), TORCH, 32, 6);
+
+        assertTrue(plan.isComplete());
+        for (PlanNode child : plan.root().children()) {
+            assertEquals(
+                    PlanNode.Status.IN_STOCK,
+                    child.status(),
+                    "the sticks are in the network, so the plan uses them rather than making planks");
+        }
+        assertEquals(8, plan.crafts(), "eight torch crafts and nothing else");
+    }
+
+    @Test
+    @DisplayName("an item with no recipe is a dead end for the whole amount, whatever is in stock")
     void noRecipeIsADeadEnd() {
         CraftingPlan plan = plan(new Recipes(), stock(TORCH, 10), TORCH, 32, 6);
 
         assertFalse(plan.isComplete());
         assertEquals(PlanNode.Status.MISSING, plan.root().status());
-        assertEquals(10, plan.root().fromStock());
-        assertEquals(22, plan.root().shortfall());
-        assertEquals(22, plan.missing().get(TORCH));
+        // Ten in the network does not make the request nine-tenths possible: nothing can craft a torch here, so
+        // all thirty-two are missing. The old behaviour reported 22, which was the shortfall of a question
+        // ("do I own 32") that the Craft button does not ask.
+        assertEquals(0, plan.root().fromStock());
+        assertEquals(32, plan.root().shortfall());
+        assertEquals(32, plan.missing().get(TORCH));
     }
 
     @Test

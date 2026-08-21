@@ -151,7 +151,15 @@ fluids.
 **The crafting planner** (this is the fun part you asked for):
 
 - Request "32 torches" → the planner resolves a recipe tree and shows it as a clickable diagram.
-- Every node is coloured: green = in stock, amber = must be crafted, red = dead end.
+- **Craft means craft.** The request itself is always made, even when the network already holds the item: asking
+  for 32 torches while 64 sit in a chest queues 32 new ones. Stock satisfies *ingredients*, which is the whole
+  value of a planner — it uses the iron you have rather than mining more — but the thing you typed a number into
+  is an instruction to produce, not a request to end up owning that many. The first version satisfied the root
+  from stock too, so the Craft button did nothing at all for anything you already had.
+- The amount is a **typed field** as well as a stepper, so a plan for 384 of something is one entry rather than
+  six clicks of shift-64.
+- Every node is coloured: green = in stock, amber = must be crafted, red = dead end. The root is therefore
+  always amber or red, never green.
 - Where an amber item has **more than one vanilla recipe**, the node shows the alternatives as
   chips ("planks ← oak log / birch log / bamboo"), with in-stock counts on each. Click to choose
   the path. Choices are remembered per player as preferences for next time.
