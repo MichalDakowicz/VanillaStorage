@@ -185,6 +185,10 @@ public final class SalvageIndex {
             return;
         }
         boolean any = false;
+        // getValues() is safe here and only here: the isCustom() branch above has already returned, so what is
+        // left is an ingredient that does have a HolderSet. A custom-input chain is a *pattern* chain — it has to
+        // be tested against a stack rather than indexed by item — which is a different answer, not just a
+        // different accessor, so this one keeps its guard instead of going through Ingredients.
         for (Holder<Item> holder : input.getValues()) {
             byItem.putIfAbsent(holder.value(), chain);
             any = true;
@@ -210,7 +214,9 @@ public final class SalvageIndex {
         if (ingredient.isEmpty()) {
             return ItemStack.EMPTY;
         }
-        for (Holder<Item> holder : ingredient.get().getValues()) {
+        // Ingredients.itemsOf, never getValues(): the smithing probe runs over every loaded smithing recipe,
+        // and a custom ingredient in any one of them would throw. See Ingredients.
+        for (Holder<Item> holder : vstorage.crafting.Ingredients.itemsOf(ingredient.get())) {
             return new ItemStack(holder);
         }
         return ItemStack.EMPTY;

@@ -48,6 +48,12 @@ public final class WiringGraph {
     /** §4.11 — the wireless emitters, kept apart from the access blocks: a radius is not a place to stand. */
     private final LongSet resonators = new LongOpenHashSet();
 
+    /** §4.11 — Beacon Uplinks. Separate from the Resonators because validating one costs a look at the world. */
+    private final LongSet uplinks = new LongOpenHashSet();
+
+    /** §4.11 — Echo Anchors. A set rather than a count because the Tuner overlay wants to point at them. */
+    private final LongSet anchors = new LongOpenHashSet();
+
     /**
      * OVERVIEW §10 — neighbour-update coalescing. Mutations record <em>positions</em> rather than network
      * ids, because ids renumber as further mutations land in the same tick; the ids are resolved once, at
@@ -115,6 +121,8 @@ public final class WiringGraph {
             case LINK -> this.links;
             case TERMINAL -> this.terminals;
             case RESONATOR -> this.resonators;
+            case UPLINK -> this.uplinks;
+            case ANCHOR -> this.anchors;
             // Trims are the bulk of the graph and nothing needs them as a set, so they are not indexed
             // separately; ask the component instead.
             case TRIM -> throw new IllegalArgumentException("Trims are not indexed by kind");
@@ -139,6 +147,16 @@ public final class WiringGraph {
     /** The wireless emitters on {@code network} (OVERVIEW §4.11). */
     public LongList resonatorsIn(int network) {
         return this.ofKindIn(this.resonators, network);
+    }
+
+    /** The Beacon Uplinks on {@code network} (OVERVIEW §4.11). Usually one; nothing forbids more. */
+    public LongList uplinksIn(int network) {
+        return this.ofKindIn(this.uplinks, network);
+    }
+
+    /** Whether {@code network} carries an Echo Anchor (OVERVIEW §4.11). One is as good as ten. */
+    public boolean hasAnchor(int network) {
+        return this.countOfKindIn(this.anchors, network) > 0;
     }
 
     /** OVERVIEW §3.3 — the single-hub invariant, expressed as a status rather than a boolean. */
@@ -263,6 +281,8 @@ public final class WiringGraph {
         this.links.clear();
         this.terminals.clear();
         this.resonators.clear();
+        this.uplinks.clear();
+        this.anchors.clear();
         this.dirtyPositions.clear();
     }
 
@@ -279,6 +299,8 @@ public final class WiringGraph {
             case LINK -> this.links;
             case TERMINAL -> this.terminals;
             case RESONATOR -> this.resonators;
+            case UPLINK -> this.uplinks;
+            case ANCHOR -> this.anchors;
             case TRIM -> null;
         };
         if (set == null) {

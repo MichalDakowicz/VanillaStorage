@@ -48,7 +48,13 @@ public class VSBlockTags extends BlockTagsProvider {
                         key(VSBlocks.EXPORT_NODE.get()),
                         key(VSBlocks.STOCK_NODE.get()),
                         key(VSBlocks.ARTISAN_BENCH.get()),
-                        key(VSBlocks.SALVAGE_BENCH.get()));
+                        key(VSBlocks.SALVAGE_BENCH.get()),
+                        // §4.11 — amethyst-and-copper blocks, and every one of them is
+                        // requiresCorrectToolForDrops: a block in no mineable tag has no correct tool, takes an
+                        // age to break and drops nothing. That combination is what this list exists to prevent.
+                        key(VSBlocks.RESONATOR.get()),
+                        key(VSBlocks.BEACON_UPLINK.get()),
+                        key(VSBlocks.ECHO_ANCHOR.get()));
 
         // The terminal and the rack are wooden frames and always were mineable by hand; the axe is simply the
         // fast way.

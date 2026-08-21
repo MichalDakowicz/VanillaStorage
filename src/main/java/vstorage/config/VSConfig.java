@@ -145,6 +145,17 @@ public final class VSConfig {
         /** A Resonator's radius, in blocks. */
         public final ModConfigSpec.IntValue resonatorRadius;
 
+        /** How far a Beacon Uplink may stand from its beacon (§4.11). */
+        public final ModConfigSpec.IntValue uplinkRadius;
+
+        /**
+         * Ticks between an uplink's checks that its beacon is still standing.
+         *
+         * <p>The one recurring cost the wireless tier has, and it is bounded by how many uplinks exist rather
+         * than by anything a player builds. See {@code UplinkTracker} for why this is a timer and not an event.
+         */
+        public final ModConfigSpec.IntValue uplinkCheckInterval;
+
         // ------------------------------------------------------- performance (§10)
 
         /** Ticks between diff scans of the same cluster. Clusters are spread across this window. */
@@ -340,6 +351,17 @@ public final class VSConfig {
                     .comment("A Resonator's radius in blocks, measured as a sphere from the block. Several",
                             "Resonators on one network simply cover more ground; they do not add up.")
                     .defineInRange("resonatorRadius", 32, 1, 256);
+
+            this.uplinkRadius = builder
+                    .comment("How far a Beacon Uplink may stand from its beacon, in blocks. The beacon still",
+                            "has to be a full four-layer pyramid with a clear view of the sky.")
+                    .defineInRange("uplinkRadius", 16, 1, 64);
+
+            this.uplinkCheckInterval = builder
+                    .comment("Ticks between re-checks that an uplink's beacon is still standing. Each check",
+                            "reads the beacon's pyramid once, so this is the only recurring cost wireless has;",
+                            "100 ticks is five seconds, which is faster than anyone can walk out of a base.")
+                    .defineInRange("uplinkCheckInterval", 100, 20, 12000);
 
             builder.pop();
 

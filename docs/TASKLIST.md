@@ -536,10 +536,42 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
 > keep list belongs to a player and there is nobody standing at an automated bench to own one.
 
 ## Phase 4 — Reach and integration §14
-- [ ] 4.1 `Resonator` — 32-block wireless radius (§4.11)
-- [ ] 4.2 `Wireless Terminal` item + hub linking
-- [ ] 4.3 `Beacon Uplink` — event-driven beacon validation, no per-tick scan
-- [ ] 4.4 `Echo Anchor` — cross-dimension access
+- [x] 4.1 `Resonator` — 32-block wireless radius (§4.11)
+- [x] 4.2 `Wireless Terminal` item + hub linking
+- [x] 4.3 `Beacon Uplink` — beacon validation on a slow timer, no per-tick scan
+- [x] 4.4 `Echo Anchor` — cross-dimension access
+
+> **4.1–4.4 together, because the four blocks are one question asked four ways: how far does this network
+> reach.** `WirelessTier` answers it and is Minecraft-free, so the rules a player would state in a sentence —
+> an Echo Anchor does nothing on its own, a Resonator's radius is a sphere, turning `unlimited` off takes
+> cross-dimension with it — are fifteen instant tests rather than an expedition to the Nether. `WirelessReach`
+> is the game-facing half and reads three sets the graph already keeps by kind.
+>
+> Five things worth remembering:
+>
+> * **The link is a hub, not a network id.** Ids are connected-component ids and renumber whenever wiring
+>   changes, and unlike a menu an item cannot be handed a fresh one every tick; a hub is placed deliberately, is
+>   unique by rule (§3.3), and is the block a player would name if you asked which network they meant. Every use
+>   re-resolves it, and a link whose hub has been broken says so rather than adopting whatever network now
+>   occupies that position.
+> * **The uplink's beacon is a cached answer, and that is not an optimisation.** An open wireless terminal
+>   revalidates its reach every tick through `stillValid`, so asking the world would be 164 block reads per tick
+>   behind a screen somebody left open — §10's exact failure mode. `UplinkTracker` rechecks on a config timer
+>   (100 ticks) and hands every reader a boolean. §4.11 also says the uplink "listens for beacon block updates";
+>   it cannot, and the note in that class says why — vanilla block updates travel one block, so a beacon sixteen
+>   blocks away losing its pyramid reaches us through no event, and the only hook that would see it costs every
+>   block placement in the world to save a handful of reads every five seconds.
+> * **`BeaconBlockEntity.levels` is private with no getter**, so "four layers" is re-derived with vanilla's own
+>   `updateBase` walk, deliberately identical so the game and the mod cannot disagree about a beacon. What is
+>   *not* re-derived is "lit and unobstructed": `getBeamSections()` is public and is empty in exactly that case.
+> * **A tier that does not reach still has to say which one it is.** `Result` carries both what reaches and what
+>   the network *has*, because "no emitter at all", "walk closer" and "your beacon has been built over" are three
+>   different errands, and §4.11 promises the third one by name.
+> * **The Resonator was code-complete and unshippable.** It, its config and `WirelessReach` existed with no
+>   model, no recipe, no loot table, no lang line and no entry in `mineable/pickaxe` — so it would have placed as
+>   a missing-texture cube that took an age to break and dropped nothing. Worth remembering as a *shape* of bug:
+>   the model provider validates against the block register, so it fails `runData` rather than `build`, and
+>   `requiresCorrectToolForDrops` with no mineable tag means there is no correct tool.
 - [ ] 4.5 `Tool Link` — 1:1 `MenuProvider` adoption, Workstations tab, remote menu open (§4.10)
 - [ ] 4.6 Tool Link XP banking + Claim XP button, 1395-point cap
 - [ ] 4.7 Furnace-like network feeding through Tool Link

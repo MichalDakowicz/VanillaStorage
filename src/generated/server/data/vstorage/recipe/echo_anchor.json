@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:echo_shard",
+    "minecraft:echo_shard",
+    "minecraft:echo_shard",
+    "minecraft:echo_shard",
+    "minecraft:amethyst_block",
+    "vstorage:storage_chip"
+  ],
+  "result": {
+    "id": "vstorage:echo_anchor"
+  }
+}

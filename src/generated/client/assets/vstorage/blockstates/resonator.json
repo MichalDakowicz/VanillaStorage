@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "variant=acacia": {
+      "model": "vstorage:block/resonator_acacia"
+    },
+    "variant=bamboo": {
+      "model": "vstorage:block/resonator_bamboo"
+    },
+    "variant=birch": {
+      "model": "vstorage:block/resonator_birch"
+    },
+    "variant=cherry": {
+      "model": "vstorage:block/resonator_cherry"
+    },
+    "variant=copper": {
+      "model": "vstorage:block/resonator_copper"
+    },
+    "variant=crimson": {
+      "model": "vstorage:block/resonator_crimson"
+    },
+    "variant=dark_oak": {
+      "model": "vstorage:block/resonator_dark_oak"
+    },
+    "variant=deepslate": {
+      "model": "vstorage:block/resonator_deepslate"
+    },
+    "variant=jungle": {
+      "model": "vstorage:block/resonator_jungle"
+    },
+    "variant=mangrove": {
+      "model": "vstorage:block/resonator_mangrove"
+    },
+    "variant=oak": {
+      "model": "vstorage:block/resonator_oak"
+    },
+    "variant=pale_oak": {
+      "model": "vstorage:block/resonator_pale_oak"
+    },
+    "variant=spruce": {
+      "model": "vstorage:block/resonator_spruce"
+    },
+    "variant=stone": {
+      "model": "vstorage:block/resonator_stone"
+    },
+    "variant=warped": {
+      "model": "vstorage:block/resonator_warped"
+    }
+  }
+}

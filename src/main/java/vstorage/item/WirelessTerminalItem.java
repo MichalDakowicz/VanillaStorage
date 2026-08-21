@@ -120,11 +120,7 @@ public class WirelessTerminalItem extends Item {
 
         WirelessReach.Result reach = WirelessReach.resolve(serverLevel, link, player);
         if (!reach.connected()) {
-            hint(
-                    serverPlayer,
-                    reach.outOfRange()
-                            ? "message.vstorage.wireless.out_of_range"
-                            : "message.vstorage.wireless.no_emitter");
+            hint(serverPlayer, refusalKey(reach));
             return InteractionResult.SUCCESS_SERVER;
         }
 
@@ -177,6 +173,23 @@ public class WirelessTerminalItem extends Item {
             buffer.writeBoolean(true);
         });
         player.sendSystemMessage(Component.translatable(tier.translationKey()), true);
+    }
+
+    /**
+     * Which sentence a refusal earns.
+     *
+     * <p>Ordered by what the player has to <em>do</em>, not by how bad the failure is. A standing uplink whose
+     * beacon has been built over comes first because it is the only case where something that used to work has
+     * stopped (§4.11 promises that message by name); then "walk closer", which needs no building at all; and
+     * only then "build an emitter", which is the answer for a network that has never had one.
+     */
+    private static String refusalKey(WirelessReach.Result reach) {
+        if (reach.uplinkObstructed()) {
+            return "message.vstorage.wireless.uplink_offline";
+        }
+        return reach.outOfRange()
+                ? "message.vstorage.wireless.out_of_range"
+                : "message.vstorage.wireless.no_emitter";
     }
 
     private static void hint(ServerPlayer player, String key) {

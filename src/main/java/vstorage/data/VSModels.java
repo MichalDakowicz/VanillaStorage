@@ -57,6 +57,12 @@ public class VSModels extends ModelProvider {
         this.orientable(blockModels, VSBlocks.ARTISAN_BENCH.get(), vstorage.block.ArtisanBenchBlock.FACING);
         // §4.14 — a workbench you stand at, like the Artisan Bench beside it.
         this.orientable(blockModels, VSBlocks.SALVAGE_BENCH.get(), vstorage.block.SalvageBenchBlock.FACING);
+        // §4.11 — plain cubes like the trim and the hub: no facing, nothing to point at. The Resonator's
+        // radius is a sphere and the uplink's beacon can be in any direction, so an oriented model would be
+        // making a promise about direction that the mechanic does not keep.
+        this.cubePerVariant(blockModels, VSBlocks.RESONATOR.get());
+        this.cubePerVariant(blockModels, VSBlocks.BEACON_UPLINK.get());
+        this.cubePerVariant(blockModels, VSBlocks.ECHO_ANCHOR.get());
         this.monitor(blockModels);
         // §4.7 — the nodes are six-way, so the rotation dispatch is vanilla's own ROTATION_FACING rather than
         // the four-way one the terminal uses. Same fifteen models each; four more rotations of them.
@@ -89,6 +95,12 @@ public class VSModels extends ModelProvider {
         blockModels.registerSimpleItemModel(
                 VSBlocks.SALVAGE_BENCH.get(), variantModel("salvage_bench", WoodVariant.DEFAULT));
 
+        blockModels.registerSimpleItemModel(VSBlocks.RESONATOR.get(), variantModel("resonator", WoodVariant.DEFAULT));
+        blockModels.registerSimpleItemModel(
+                VSBlocks.BEACON_UPLINK.get(), variantModel("beacon_uplink", WoodVariant.DEFAULT));
+        blockModels.registerSimpleItemModel(
+                VSBlocks.ECHO_ANCHOR.get(), variantModel("echo_anchor", WoodVariant.DEFAULT));
+
         for (vstorage.crafting.CraftingUpgrade upgrade : vstorage.crafting.CraftingUpgrade.all()) {
             itemModels.generateFlatItem(VSItems.upgrade(upgrade).get(), ModelTemplates.FLAT_ITEM);
         }
@@ -96,6 +108,7 @@ public class VSModels extends ModelProvider {
         itemModels.generateFlatItem(VSItems.STORAGE_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.TUNER.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.STORAGE_MANUAL.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(VSItems.WIRELESS_TERMINAL.get(), ModelTemplates.FLAT_ITEM);
     }
 
     /**

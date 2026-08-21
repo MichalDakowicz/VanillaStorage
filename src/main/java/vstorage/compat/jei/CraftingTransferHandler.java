@@ -191,9 +191,9 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
 
     /** The first of an ingredient's items that is actually available, spending one from the budget. */
     private static @Nullable Item pick(Ingredient ingredient, Object2IntMap<Item> budget) {
-        // getValues() rather than the deprecated items(): the HolderSet is the ingredient's contents and is
-        // already an iterable, so there is nothing a stream buys here.
-        for (Holder<Item> holder : ingredient.getValues()) {
+        // Ingredients.itemsOf rather than getValues(), which throws for a custom ingredient — and a JEI
+        // transfer is aimed at whatever recipe the player is looking at, modded ones very much included.
+        for (Holder<Item> holder : vstorage.crafting.Ingredients.itemsOf(ingredient)) {
             Item item = holder.value();
             int available = budget.getOrDefault(item, 0);
             if (available > 0) {

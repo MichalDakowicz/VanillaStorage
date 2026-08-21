@@ -32,7 +32,27 @@ public enum NodeKind {
      * player in range of this network" means walking the emitters and no one else. Folding them in with the
      * terminals would mean asking every monitor on the wall how far it reaches.
      */
-    RESONATOR("resonator");
+    RESONATOR("resonator"),
+
+    /**
+     * OVERVIEW §4.11 — the Beacon Uplink: whole-dimension range, if its beacon is standing.
+     *
+     * <p>Its own kind rather than a second {@link #RESONATOR} because the two are asked different questions. A
+     * Resonator's answer is a distance and is always the same; an uplink's answer is <em>a beacon four layers
+     * tall within sixteen blocks, right now</em>, which costs a look at the world and therefore has to be
+     * cached and rechecked on a timer (see {@code UplinkTracker}). Folding them together would mean either
+     * paying that check for every Resonator or caching a distance nobody needed cached.
+     */
+    UPLINK("uplink"),
+
+    /**
+     * OVERVIEW §4.11 — the Echo Anchor: lets an uplinked network be reached from another dimension.
+     *
+     * <p>It grants nothing on its own, which is why it is a kind and not a flag on the uplink: an anchor and an
+     * uplink are two blocks a player places in two places, and the network's tier is a question about the set
+     * of blocks on it rather than about any one of them.
+     */
+    ANCHOR("anchor");
 
     private static final NodeKind[] VALUES = values();
 

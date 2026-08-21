@@ -39,6 +39,12 @@ public class VSBlockLoot extends BlockLootSubProvider {
             // carrying its 54 slots would make a chest of netherite pocketable as one item.
             VSBlocks.ARMORY_RACK.get(),
             VSBlocks.STORAGE_MONITOR.get(),
+            // §4.11 — the three wireless blocks hold nothing and configure nothing, so dropping themselves is
+            // the whole table. The uplink drops itself whether or not its beacon is standing: the beacon is a
+            // fact about the world, not a part of the block.
+            VSBlocks.RESONATOR.get(),
+            VSBlocks.BEACON_UPLINK.get(),
+            VSBlocks.ECHO_ANCHOR.get(),
             // §4.7 — the nodes hold no items of their own, so dropping themselves is the whole table. The
             // settings go with the block rather than with the item on purpose: a Config Card is how a setup
             // travels (§4.7), and a node item that silently carried one would make two ways to do it.

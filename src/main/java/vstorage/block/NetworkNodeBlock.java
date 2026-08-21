@@ -193,6 +193,9 @@ public abstract class NetworkNodeBlock extends Block {
 
         data.remove(pos);
         data.setColor(pos, TrimColor.NONE);
+        // §4.11 — an uplink's cached beacon goes with it. Harmless for every other kind, which has no entry:
+        // one call here rather than an override on one block keeps the removal path in one place.
+        data.uplinks().forget(pos.asLong());
         // The disguise goes with the block, and its donor comes back — a wall you dismantle should hand you
         // the blocks you dressed it with.
         BlockState donor = data.facadeAt(pos.asLong());

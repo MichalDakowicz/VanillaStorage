@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "vstorage:storage_terminal",
+    "minecraft:ender_pearl",
+    "minecraft:amethyst_block"
+  ],
+  "result": {
+    "id": "vstorage:wireless_terminal"
+  }
+}

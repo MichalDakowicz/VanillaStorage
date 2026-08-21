@@ -59,6 +59,9 @@ public final class VSNetworkEvents {
             // Monitors (§4.8) are refreshed from here rather than from tickers of their own: one comparison of
             // the index version covers every monitor in the level, and an idle network refreshes none of them.
             data.refreshMonitors(level);
+            // §4.11 — the Beacon Uplinks' slow re-check that their beacon is still standing. A level with no
+            // uplink reads isEmpty; one with an uplink reads its pyramid once every uplinkCheckInterval ticks.
+            data.uplinks().tick(level, data.wiring(), level.getGameTime());
         }
     }
 

@@ -64,6 +64,8 @@ public final class VSColors {
                 VSBlocks.ARTISAN_BENCH.get(),
                 VSBlocks.SALVAGE_BENCH.get(),
                 VSBlocks.RESONATOR.get(),
+                VSBlocks.BEACON_UPLINK.get(),
+                VSBlocks.ECHO_ANCHOR.get(),
                 VSBlocks.STORAGE_MONITOR.get(),
                 VSBlocks.IMPORT_NODE.get(),
                 VSBlocks.EXPORT_NODE.get(),

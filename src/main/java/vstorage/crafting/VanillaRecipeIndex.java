@@ -212,7 +212,9 @@ public final class VanillaRecipeIndex implements RecipeIndex {
 
     /** The first item that satisfies an ingredient, for the probe grid. */
     private static @Nullable Item firstItemOf(Ingredient ingredient) {
-        for (Holder<Item> holder : ingredient.getValues()) {
+        // Ingredients.itemsOf, never getValues(): a custom ingredient throws from that accessor, and one modded
+        // recipe in the loaded set would take the whole index with it. See Ingredients.
+        for (Holder<Item> holder : Ingredients.itemsOf(ingredient)) {
             return holder.value();
         }
         return null;
@@ -263,7 +265,9 @@ public final class VanillaRecipeIndex implements RecipeIndex {
 
     private static IntList alternativesOf(Ingredient ingredient) {
         IntArrayList items = new IntArrayList();
-        for (Holder<Item> holder : ingredient.getValues()) {
+        // Ingredients.itemsOf, never getValues() — see Ingredients. This is the line the Salvage Bench crashed
+        // on: it walks every loaded recipe, so it meets every mod's custom ingredients.
+        for (Holder<Item> holder : Ingredients.itemsOf(ingredient)) {
             items.add(keyOf(holder.value()));
             if (items.size() >= MAX_ALTERNATIVES) {
                 break;

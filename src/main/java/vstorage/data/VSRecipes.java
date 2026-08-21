@@ -194,6 +194,40 @@ public class VSRecipes extends RecipeProvider {
         // copies for their own gear.
         NETHERITE_CHAIN.forEach(this::netheriteChain);
 
+        // §4.11, §12 — the three wireless tiers, priced in build cost rather than in energy. The Resonator is
+        // cheap because covering a base is a matter of placing a few; the uplink costs a diamond block and,
+        // far more to the point, the 164-block beacon it has to stand beside; the anchor costs echo shards,
+        // which are the one vanilla material you cannot farm.
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.RESONATOR.get())
+                .requires(Items.AMETHYST_BLOCK)
+                .requires(Items.COPPER_INGOT, 4)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.BEACON_UPLINK.get())
+                .requires(VSBlocks.RESONATOR.get())
+                .requires(Items.DIAMOND_BLOCK)
+                .requires(Items.AMETHYST_BLOCK, 2)
+                .unlockedBy("has_resonator", this.has(VSBlocks.RESONATOR.get()))
+                .save(this.output);
+
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.ECHO_ANCHOR.get())
+                .requires(Items.ECHO_SHARD, 4)
+                .requires(Items.AMETHYST_BLOCK)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .unlockedBy("has_echo_shard", this.has(Items.ECHO_SHARD))
+                .save(this.output);
+
+        // §4.12 — a terminal you carry. One recipe rather than fifteen: the item has no frame material to
+        // inherit, so which terminal you dismantled into it does not matter and should not be fifteen files.
+        this.shapeless(RecipeCategory.TOOLS, VSItems.WIRELESS_TERMINAL.get())
+                .requires(VSBlocks.STORAGE_TERMINAL.get())
+                .requires(Items.ENDER_PEARL)
+                .requires(Items.AMETHYST_BLOCK)
+                .unlockedBy("has_terminal", this.has(VSBlocks.STORAGE_TERMINAL.get()))
+                .save(this.output);
+
         FRAME_MATERIALS.forEach(this::craftingTerminal);
         FRAME_MATERIALS.forEach(this::armoryRack);
         FRAME_MATERIALS.forEach(this::monitor);

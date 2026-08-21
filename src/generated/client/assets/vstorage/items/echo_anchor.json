@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "vstorage:block/echo_anchor_oak"
+  }
+}

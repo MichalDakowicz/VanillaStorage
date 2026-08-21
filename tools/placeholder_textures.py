@@ -336,6 +336,53 @@ def config_card():
     return pixels
 
 
+def resonator(base):
+    """Concentric rings on an amethyst face: a radius, drawn as a radius."""
+    pixels = blank(base)
+    draw_border(pixels, shade(base, 0.72))
+    fill_rect(pixels, 2, 2, 13, 13, shade(AMETHYST, 0.55))
+    fill_rect(pixels, 4, 4, 11, 11, shade(AMETHYST, 0.8))
+    fill_rect(pixels, 6, 6, 9, 9, AMETHYST)
+    fill_rect(pixels, 7, 7, 8, 8, shade(AMETHYST, 1.35))
+    return pixels
+
+
+def beacon_uplink(base):
+    """A beam leaving the top of the block: the tier that answers anywhere in the dimension."""
+    pixels = blank(base)
+    draw_border(pixels, shade(base, 0.72))
+    fill_rect(pixels, 2, 2, 13, 13, shade(AMETHYST, 0.5))
+    fill_rect(pixels, 4, 6, 11, 13, (0x2E, 0x8B, 0x8B))
+    fill_rect(pixels, 6, 0, 9, 6, (0xBF, 0xF2, 0xEA))
+    fill_rect(pixels, 7, 0, 8, 6, (0xFF, 0xFF, 0xFF))
+    fill_rect(pixels, 6, 9, 9, 12, shade(AMETHYST, 1.2))
+    return pixels
+
+
+def echo_anchor(base):
+    """A deep-dark eye on black stone: the one block made of something you cannot farm."""
+    pixels = blank(shade(base, 0.35))
+    draw_border(pixels, (0x10, 0x14, 0x18))
+    fill_rect(pixels, 3, 3, 12, 12, (0x1A, 0x22, 0x28))
+    fill_rect(pixels, 5, 5, 10, 10, (0x2C, 0x4A, 0x52))
+    fill_rect(pixels, 6, 6, 9, 9, (0x63, 0xA8, 0xA0))
+    fill_rect(pixels, 7, 7, 8, 8, (0xC8, 0xF0, 0xE4))
+    return pixels
+
+
+def wireless_terminal():
+    """The terminal's screen in a handheld frame, with an ender-pearl bead in the corner."""
+    pixels = transparent()
+    fill_rect(pixels, 3, 2, 12, 14, shade(IRON, 0.55))
+    fill_rect(pixels, 4, 3, 11, 11, (0x1E, 0x28, 0x30))
+    for y in range(4, 10, 2):
+        fill_rect(pixels, 5, y, 10, y, (0x3C, 0x6E, 0x7A))
+    fill_rect(pixels, 4, 12, 11, 13, shade(COPPER, 0.9))
+    fill_rect(pixels, 10, 0, 12, 2, (0x14, 0x8B, 0x7A))
+    fill_rect(pixels, 11, 0, 11, 1, (0x8C, 0xF2, 0xDC))
+    return pixels
+
+
 BLOCK_SPRITES = {
     "storage_trim": trim,
     "storage_link": link,
@@ -358,6 +405,10 @@ BLOCK_SPRITES = {
     "stock_node_front": stock_front,
     "salvage_bench": salvage_side,
     "salvage_bench_front": salvage_front,
+    # §4.11 — the three wireless blocks. Plain cubes, so one sprite each and no front face.
+    "resonator": resonator,
+    "beacon_uplink": beacon_uplink,
+    "echo_anchor": echo_anchor,
 }
 
 
@@ -376,7 +427,8 @@ def main() -> None:
     write_png(items / "tuner.png", tuner())
     write_png(items / "storage_manual.png", storage_manual())
     write_png(items / "config_card.png", config_card())
-    written += 4
+    write_png(items / "wireless_terminal.png", wireless_terminal())
+    written += 5
 
     # One upgrade sprite per upgrade, accent-coloured by what it does: a book is paper, choosing is lapis,
     # speed is redstone, bulk is wood, machinery is iron.

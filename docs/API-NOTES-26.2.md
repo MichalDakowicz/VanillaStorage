@@ -482,3 +482,79 @@ they are no longer fighting.
   `Caught an error from mod plugin: … NeoForgeGuiPlugin` with a `ClassNotFoundException` for
   `ContainerScreenEvent$Render$Foreground` against NeoForge 26.2.0.63. That is JEI's own plugin against a newer
   NeoForge than this one, not a fault in ours — our handler registers cleanly in the same run.
+
+## 16. `ModConfigSpec.defineInList` + `List.of` is a crash
+
+`ModConfigSpec.correct()` (NeoForge 26.2.0.63, `ModConfigSpec.java:255`) calls each value spec's validator with
+the raw config value for the key — and passes **`null` when the file on disk does not have that key at all**,
+because that is how it decides whether to add the default:
+
+```java
+final Object configValue = configMap.get(key);          // null when the key is missing
+final CorrectionAction action = configValue == null ? CorrectionAction.ADD : CorrectionAction.REPLACE;
+...
+if (!valueSpec.test(configValue)) { ... }               // test(null)
+```
+
+`defineInList(path, default, acceptableValues)` builds its validator as `acceptableValues::contains`
+(`ModConfigSpec.java:393`). `List.of(...).contains(null)` throws `NullPointerException`, so **any config file
+written before a `defineInList` entry was added crashes the server in its tick loop on the next load**, with a
+stack trace that names only NeoForge and `ImmutableCollections`. It cost this project a world that would not
+open at all.
+
+Verified null-safe by contrast:
+
+- `define(path, defaultValue)` → validator is `o -> o != null && defaultValue.getClass().isAssignableFrom(o.getClass())`.
+- `defineInRange(...)` → `Range.test` starts with an `instanceof` and returns false for null.
+
+So the rule is: **never `defineInList`**. Use `define(path, default, predicate)` with a predicate that answers
+false for null, and derive the accepted set from the enum it stands for — `defineInList` records nothing beyond
+the validator anyway, so nothing is lost.
+
+## 17. Beacons, for the Beacon Uplink (§4.11)
+
+- `BeaconBlockEntity.levels` is **private with no getter**, so "is this a full four-layer pyramid" has to be
+  re-derived. The walk is `updateBase(level, x, y, z)`: for `step` in 1..4, every position in the
+  `(2*step+1)²` square at `y - step` must be in `BlockTags.BEACON_BASE_BLOCKS`, stopping at the first layer that
+  is not. 164 block reads for a full pyramid. The alternative was an access transformer for one private int.
+- `getBeamSections()` **is** public and returns an empty list when `levels == 0` *or* when the beam is
+  obstructed (`tick` clears `checkingBeamSections` at the first block with `getLightDampening() >= 15`). So
+  "beacon lit and unobstructed" is exactly `!getBeamSections().isEmpty()`, on the server as well as the client.
+- Vanilla itself only recomputes the pyramid every 80 ticks (`level.getGameTime() % 80L == 0L`), which is a
+  useful upper bound on how fresh anyone else's answer can be either.
+- Finding the beacons near a position: `LevelChunk#getBlockEntities()` is public and returns
+  `Map<BlockPos, BlockEntity>`, and `level.getChunkSource().getChunkNow(cx, cz)` is the loaded-only lookup that
+  cannot force-load. A 16-block radius touches at most 3×3 chunks, which is far cheaper than the 35,937 block
+  reads a cube of `getBlockState` would be.
+
+## 18. `Ingredient.getValues()` throws for a modded ingredient
+
+`Ingredient` on 26.2 holds either a `HolderSet<Item>` or a NeoForge `ICustomIngredient`, and the accessors split
+along that line:
+
+```java
+public HolderSet<Item> getValues() {
+    if (isCustom()) throw new IllegalStateException("Cannot retrieve values from custom ingredient!");
+    return this.values;
+}
+
+@Deprecated
+public Stream<Holder<Item>> items() {          // resolves and caches ICustomIngredient#items()
+    if (this.customIngredient != null) return updateCustomIngredientValues().stream();
+    return this.values.stream();
+}
+```
+
+So **`getValues()` is unusable on any code path that walks recipes it did not write.** One custom ingredient
+anywhere in the loaded recipe set — Sophisticated's upgrade recipes, anything component-sensitive, anything a
+pack added — makes the whole walk throw. It crashed the server on opening the Salvage Bench, because the bench
+asks what an item cost to craft and that builds an index over every loaded recipe; the report was "crashes on
+open when the salvageable items are unenchanted", which is simply "when there is something for it to resolve".
+
+`items()` is the accessor that answers for both kinds. Its `@Deprecated` is advice to prefer `test(ItemStack)`
+where a predicate will do, and it does not apply to "list the candidates for this slot" — there is no
+non-deprecated accessor for that. `vstorage.crafting.Ingredients#itemsOf` is the one wrapper, with the
+suppression and the reasoning in one place.
+
+Related: `isSimple()` is false for a custom ingredient that filters on components, so *membership of that list is
+not the same question as acceptance*. Use `test` when the question is "will this exact stack do".

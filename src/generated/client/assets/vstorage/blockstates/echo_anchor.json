@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "variant=acacia": {
+      "model": "vstorage:block/echo_anchor_acacia"
+    },
+    "variant=bamboo": {
+      "model": "vstorage:block/echo_anchor_bamboo"
+    },
+    "variant=birch": {
+      "model": "vstorage:block/echo_anchor_birch"
+    },
+    "variant=cherry": {
+      "model": "vstorage:block/echo_anchor_cherry"
+    },
+    "variant=copper": {
+      "model": "vstorage:block/echo_anchor_copper"
+    },
+    "variant=crimson": {
+      "model": "vstorage:block/echo_anchor_crimson"
+    },
+    "variant=dark_oak": {
+      "model": "vstorage:block/echo_anchor_dark_oak"
+    },
+    "variant=deepslate": {
+      "model": "vstorage:block/echo_anchor_deepslate"
+    },
+    "variant=jungle": {
+      "model": "vstorage:block/echo_anchor_jungle"
+    },
+    "variant=mangrove": {
+      "model": "vstorage:block/echo_anchor_mangrove"
+    },
+    "variant=oak": {
+      "model": "vstorage:block/echo_anchor_oak"
+    },
+    "variant=pale_oak": {
+      "model": "vstorage:block/echo_anchor_pale_oak"
+    },
+    "variant=spruce": {
+      "model": "vstorage:block/echo_anchor_spruce"
+    },
+    "variant=stone": {
+      "model": "vstorage:block/echo_anchor_stone"
+    },
+    "variant=warped": {
+      "model": "vstorage:block/echo_anchor_warped"
+    }
+  }
+}

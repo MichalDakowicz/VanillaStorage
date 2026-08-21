@@ -1,0 +1,6 @@
+{
+  "parent": "vstorage:block/tinted_cube_all",
+  "textures": {
+    "all": "vstorage:block/echo_anchor_copper"
+  }
+}

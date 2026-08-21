@@ -21,10 +21,13 @@ import vstorage.network.graph.WiringGraph;
  * clear message" when its tier goes away, and a screen that only checked on open would be a screen you could
  * carry out of range and keep using.
  *
- * <p><b>Nothing here scans per tick.</b> A network's emitters are a set the graph already keeps
- * ({@code WiringGraph#resonatorsIn}), measured in ones and twos, and the whole answer is a squared-distance
- * comparison against each. An unloaded emitter is skipped and is never a reason to load a chunk (§3.3) — a
- * Resonator in an unloaded chunk is one nobody is standing next to by definition.
+ * <p><b>Nothing here scans per tick.</b> A network's emitters are sets the graph already keeps by kind
+ * ({@code WiringGraph#resonatorsIn}, {@code #uplinksIn}, {@code #hasAnchor}), measured in ones and twos, and the
+ * whole local answer is a squared-distance comparison against each. The one question that would cost a look at
+ * the world — whether an uplink's beacon is still standing — is answered from {@link UplinkTracker}'s cache, for
+ * exactly this reason: an open terminal asks this method every tick. An unloaded emitter is skipped and is never
+ * a reason to load a chunk (§3.3) — a Resonator in an unloaded chunk is one nobody is standing next to by
+ * definition.
  */
 public final class WirelessReach {
     private WirelessReach() {}
@@ -36,10 +39,18 @@ public final class WirelessReach {
      * @param best     the best tier the network <em>has</em>, whether or not it reaches from here
      * @param network  the network id the link resolved to, or {@link WiringGraph#NO_NETWORK}
      * @param nearest  the emitter that granted the reach, for a diagnostic message. Null when nothing did
+     * @param uplinkObstructed whether the network has a Beacon Uplink whose beacon is not currently standing —
+     *                 §4.11's "Uplink offline — beacon obstructed", which is a different errand from every
+     *                 other failure here and so cannot be folded into one of them
      */
-    public record Result(WirelessTier tier, WirelessTier best, int network, @Nullable BlockPos nearest) {
+    public record Result(
+            WirelessTier tier,
+            WirelessTier best,
+            int network,
+            @Nullable BlockPos nearest,
+            boolean uplinkObstructed) {
         public static final Result NONE =
-                new Result(WirelessTier.NONE, WirelessTier.NONE, WiringGraph.NO_NETWORK, null);
+                new Result(WirelessTier.NONE, WirelessTier.NONE, WiringGraph.NO_NETWORK, null, false);
 
         /** Whether the terminal opens. */
         public boolean connected() {
@@ -89,36 +100,57 @@ public final class WirelessReach {
 
         boolean sameDimension = level.dimension().equals(link.dimension());
 
-        // 4.3 and 4.4 add the DIMENSION and CROSS_DIMENSION branches here, from the Beacon Uplink's and Echo
-        // Anchor's own positions. The tier enum and both config switches already exist so that adding them is a
-        // branch rather than a redesign; today a network's best tier is whatever its Resonators grant.
-        WirelessTier best = WirelessTier.NONE;
+        // The three emitter facts, each read from a set the graph already keeps. None of this walks the
+        // network: Resonators, uplinks and anchors are rare enough to be indexed by kind (see WiringGraph), and
+        // whether an uplink's beacon is standing is a cached answer rather than a look at the world (§4.11).
+        boolean resonatorPresent = false;
         BlockPos nearest = null;
         double nearestDistance = Double.MAX_VALUE;
+        int radius = VSConfig.SERVER.resonatorRadius.get();
 
-        if (VSConfig.SERVER.wirelessLocal.get()) {
-            LongList emitters = data.wiring().resonatorsIn(network);
-            int radius = VSConfig.SERVER.resonatorRadius.get();
-            for (int index = 0; index < emitters.size(); index++) {
-                long packed = emitters.getLong(index);
-                BlockPos pos = new BlockPos(PackedPos.x(packed), PackedPos.y(packed), PackedPos.z(packed));
-                if (!networkLevel.isLoaded(pos)) {
-                    continue;
-                }
-                best = best.best(WirelessTier.LOCAL);
-                if (!sameDimension) {
-                    continue;
-                }
-                double distance = pos.distToCenterSqr(player.getX(), player.getY(), player.getZ());
-                if (distance < nearestDistance && WirelessTier.LOCAL.reaches(true, distance, radius)) {
-                    nearestDistance = distance;
-                    nearest = pos;
-                }
+        LongList resonators = data.wiring().resonatorsIn(network);
+        for (int index = 0; index < resonators.size(); index++) {
+            long packed = resonators.getLong(index);
+            BlockPos pos = new BlockPos(PackedPos.x(packed), PackedPos.y(packed), PackedPos.z(packed));
+            // An emitter in an unloaded chunk grants nothing and is never a reason to load one (§3.3). It is
+            // also not a Resonator anybody is stood next to, by definition.
+            if (!networkLevel.isLoaded(pos)) {
+                continue;
+            }
+            resonatorPresent = true;
+            if (!sameDimension) {
+                continue;
+            }
+            double distance = pos.distToCenterSqr(player.getX(), player.getY(), player.getZ());
+            if (distance < nearestDistance && WirelessTier.LOCAL.reaches(true, distance, radius)) {
+                nearestDistance = distance;
+                nearest = pos;
             }
         }
 
-        WirelessTier reaching = nearest != null ? WirelessTier.LOCAL : WirelessTier.NONE;
-        return new Result(reaching, best, network, nearest);
+        LongList uplinks = data.wiring().uplinksIn(network);
+        boolean uplinkActive = data.uplinks().anyActive(uplinks);
+        boolean anchorPresent = data.wiring().hasAnchor(network);
+
+        WirelessTier.Emitters emitters =
+                new WirelessTier.Emitters(resonatorPresent, nearest != null, uplinkActive, anchorPresent);
+        WirelessTier.Switches switches = switches();
+        WirelessTier best = WirelessTier.granted(emitters, switches);
+        WirelessTier reaching = WirelessTier.reaching(sameDimension, emitters, switches);
+
+        // "Has an uplink and it is not working" is the one failure a player can fix without building anything
+        // new, so it is worth telling them apart from "you never built one". Reported only when the uplink
+        // would have mattered: with the tier switched off in config, the beacon is not the reason.
+        boolean obstructed = switches.unlimited() && !uplinks.isEmpty() && !uplinkActive;
+        return new Result(reaching, best, network, nearest, obstructed);
+    }
+
+    /** The three §4.11 switches as the tier arithmetic wants them. One read each, no caching: config caches. */
+    private static WirelessTier.Switches switches() {
+        return new WirelessTier.Switches(
+                VSConfig.SERVER.wirelessLocal.get(),
+                VSConfig.SERVER.wirelessUnlimited.get(),
+                VSConfig.SERVER.wirelessCrossDimension.get());
     }
 
     /**

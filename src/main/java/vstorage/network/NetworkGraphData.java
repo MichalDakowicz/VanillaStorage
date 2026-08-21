@@ -37,6 +37,7 @@ import vstorage.network.payload.FacadeSyncPayload;
 import vstorage.network.graph.RateWindow;
 import vstorage.network.graph.PackedPos;
 import vstorage.network.graph.WiringGraph;
+import vstorage.wireless.UplinkTracker;
 import vstorage.settings.NetworkSettings;
 
 /**
@@ -155,6 +156,13 @@ public class NetworkGraphData extends SavedData {
      * {@link CraftingJobs}.
      */
     private final CraftingJobs jobs = new CraftingJobs();
+
+    /**
+     * Whether each Beacon Uplink in this level currently has a beacon (§4.11). Transient, and deliberately so:
+     * it is a cache of what the world says, and a saved copy would be wrong the first time somebody dismantled
+     * a beacon in an unloaded chunk. See {@link UplinkTracker}.
+     */
+    private final UplinkTracker uplinks = new UplinkTracker();
 
     private long lastMonitorVersion = Long.MIN_VALUE;
 
@@ -629,6 +637,11 @@ public class NetworkGraphData extends SavedData {
     /** The crafting jobs in flight (§4.6). */
     public CraftingJobs jobs() {
         return this.jobs;
+    }
+
+    /** Which Beacon Uplinks currently have a beacon (§4.11). */
+    public UplinkTracker uplinks() {
+        return this.uplinks;
     }
 
     /** Structural rebuilds in the last minute (§6, tab 6). */

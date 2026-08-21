@@ -7,6 +7,9 @@
     "vstorage:export_node",
     "vstorage:stock_node",
     "vstorage:artisan_bench",
-    "vstorage:salvage_bench"
+    "vstorage:salvage_bench",
+    "vstorage:resonator",
+    "vstorage:beacon_uplink",
+    "vstorage:echo_anchor"
   ]
 }

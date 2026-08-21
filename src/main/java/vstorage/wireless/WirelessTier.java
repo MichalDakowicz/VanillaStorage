@@ -83,4 +83,66 @@ public enum WirelessTier {
     public WirelessTier best(WirelessTier other) {
         return this.ordinal() >= other.ordinal() ? this : other;
     }
+
+    /**
+     * What a network's emitters currently amount to.
+     *
+     * <p>Two facts about Resonators rather than one, because "the network has none" and "the network has one and
+     * you are stood too far from it" need opposite advice from the player: build one, or walk closer (§11). The
+     * uplink's fact is already the <em>answer</em> to a question about the world — is its beacon standing — and
+     * the reason it arrives here as a boolean is that answering it costs a look at the world, so it is cached
+     * and rechecked on a timer rather than asked here (see {@code UplinkTracker}).
+     */
+    public record Emitters(
+            boolean resonatorPresent, boolean resonatorInRange, boolean uplinkActive, boolean anchorPresent) {
+        public static final Emitters NONE = new Emitters(false, false, false, false);
+    }
+
+    /** The three server switches of §4.11, so the rules below are readable without reaching for the config. */
+    public record Switches(boolean local, boolean unlimited, boolean crossDimension) {
+        public static final Switches ALL = new Switches(true, true, true);
+    }
+
+    /**
+     * The best tier the network <em>has</em>, before anyone's position is considered.
+     *
+     * <p><b>An Echo Anchor grants nothing by itself, and disabling {@code unlimited} disables cross-dimension
+     * too.</b> The first is §4.11's table read literally: the cross-dimension row requires the uplink row's
+     * condition "as above" and adds the anchor to it. The second is the reading that makes the switches a
+     * ladder rather than three independent flags — a pack that has decided whole-dimension access is too much
+     * cannot have meant to leave the strictly stronger tier on, and a config that granted it anyway would be a
+     * setting that quietly did the opposite of what it said.
+     */
+    public static WirelessTier granted(Emitters emitters, Switches switches) {
+        if (switches.unlimited() && emitters.uplinkActive()) {
+            if (switches.crossDimension() && emitters.anchorPresent()) {
+                return CROSS_DIMENSION;
+            }
+            return DIMENSION;
+        }
+        if (switches.local() && emitters.resonatorPresent()) {
+            return LOCAL;
+        }
+        return NONE;
+    }
+
+    /**
+     * The best tier that actually reaches a player standing where they are standing.
+     *
+     * <p>The granted tier, gated by its own rule — and it is worth writing down <em>why</em> that is enough,
+     * because the obvious worry is that it is not. If the tiers were merely ordered by cost, a network's best
+     * tier could fail to reach somewhere a cheaper one still did, and asking only the best would lose the
+     * connection. They are not: every emitter on a network is in the network's own dimension, because the graph
+     * is per level (§3.3) — so a player in another dimension is by definition not standing next to a Resonator
+     * of <em>this</em> network, and local range is strictly contained in whole-dimension range. Asking each rung
+     * in turn would be three branches, one of which can never fire.
+     */
+    public static WirelessTier reaching(boolean sameDimension, Emitters emitters, Switches switches) {
+        return switch (granted(emitters, switches)) {
+            case NONE -> NONE;
+            case LOCAL -> sameDimension && emitters.resonatorInRange() ? LOCAL : NONE;
+            case DIMENSION -> sameDimension ? DIMENSION : NONE;
+            case CROSS_DIMENSION -> CROSS_DIMENSION;
+        };
+    }
 }

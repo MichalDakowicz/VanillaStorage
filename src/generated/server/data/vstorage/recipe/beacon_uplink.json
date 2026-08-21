@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "vstorage:resonator",
+    "minecraft:diamond_block",
+    "minecraft:amethyst_block",
+    "minecraft:amethyst_block"
+  ],
+  "result": {
+    "id": "vstorage:beacon_uplink"
+  }
+}

@@ -15,6 +15,8 @@ import vstorage.block.AutomationNodeBlock;
 import vstorage.block.ArtisanBenchBlock;
 import vstorage.block.CraftingTerminalBlock;
 import vstorage.block.NetworkHubBlock;
+import vstorage.block.BeaconUplinkBlock;
+import vstorage.block.EchoAnchorBlock;
 import vstorage.block.ResonatorBlock;
 import vstorage.block.SalvageBenchBlock;
 import vstorage.block.StorageMonitorBlock;
@@ -130,6 +132,32 @@ public final class VSBlocks {
             ResonatorBlock::new,
             properties -> properties
                     .mapColor(MapColor.COLOR_PURPLE)
+                    .strength(3.0F)
+                    .sound(SoundType.AMETHYST)
+                    .requiresCorrectToolForDrops());
+
+    /**
+     * OVERVIEW §4.11 — whole-dimension range, for as long as its beacon stands.
+     *
+     * <p>Diamond-coloured rather than amethyst: it is the tier above the Resonator, it costs a diamond block,
+     * and two wireless blocks that looked alike would be the pair most worth telling apart at a glance — one of
+     * them works anywhere and the other has a radius.
+     */
+    public static final DeferredBlock<BeaconUplinkBlock> BEACON_UPLINK = registerWithItem(
+            "beacon_uplink",
+            BeaconUplinkBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.DIAMOND)
+                    .strength(3.0F)
+                    .sound(SoundType.AMETHYST)
+                    .requiresCorrectToolForDrops());
+
+    /** OVERVIEW §4.11 — echo shards, so the block that crosses dimensions is made of the deep dark. */
+    public static final DeferredBlock<EchoAnchorBlock> ECHO_ANCHOR = registerWithItem(
+            "echo_anchor",
+            EchoAnchorBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.COLOR_BLACK)
                     .strength(3.0F)
                     .sound(SoundType.AMETHYST)
                     .requiresCorrectToolForDrops());
