@@ -639,7 +639,20 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
       ordering traps in that, both now commented: the bank payload has to be sent **before** `openMenu`, since
       the button is added while the screen is being built; and the terminal's screen closes *between* the two, so
       clearing the session on any container screen closing threw it away a moment before it was used.)*
-- [ ] 4.7 Furnace-like network feeding through Tool Link
+- [x] 4.7 Furnace-like network feeding through Tool Link
+      *(`StationFeeder`, driven from the level tick beside the nodes and the monitors — a level where nobody has
+      written a feed filter reads `isEmpty` and stops (§10), and a link whose interval has not elapsed costs one
+      subtraction. **A Tool Link with no feed filter does nothing at all**, which is the Export Node's asymmetry
+      (§4.7) and for the same reason: the other reading is that placing one block starts emptying your network
+      into a furnace.
+      Two decisions worth keeping. **The filter is written with a Config Card** — the Tool Link has no screen, the
+      card is already how a setup travels, and `ConfigCardItem.exchange` grew a getter/setter overload so the two
+      callers cannot drift; only the filter's explicit items count, on the Stock Node's reasoning that `#logs`
+      names nothing in particular to smelt. And **the three moves use sides, not slot numbers**: in from above,
+      fuel from the side, out from below, which is the hopper convention every furnace-like implements — so a
+      modded smelter works with no knowledge of its slot layout, and charcoal can never land in an output slot.
+      Both halves of every move are probed before either happens, and what a station refuses after all goes back
+      to the network (§5.6). Breaking the block clears its feed list, so a new Tool Link never inherits one.)*
 - [ ] 4.8 `Backpack Dock` (§4.9)
 - [ ] 4.9 Sophisticated Core API spike → Backpack Terminal Upgrade, swap-button fallback (§9.1)
 - [ ] 4.10 Sophisticated Storage limited-barrel drawer semantics (§9.2)

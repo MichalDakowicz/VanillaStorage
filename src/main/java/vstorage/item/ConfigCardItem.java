@@ -43,14 +43,31 @@ public class ConfigCardItem extends Item {
      */
     public static void exchange(
             ItemStack card, AutomationNodeBlockEntity node, ServerPlayer player, boolean read) {
+        exchange(card, node::settings, node::setSettings, player, read);
+    }
+
+    /**
+     * The same two gestures against anything that has a {@link NodeSettings} to read and write.
+     *
+     * <p>Split out for the Tool Link (§4.10), which has a filter and no block entity: its feed list lives in the
+     * level's saved data, so it can offer a getter and a setter but not itself. Keeping the gesture — and
+     * especially the two messages, which are the only feedback either direction gives — in one place is what
+     * stops the second caller quietly behaving differently from the first.
+     */
+    public static void exchange(
+            ItemStack card,
+            java.util.function.Supplier<NodeSettings> current,
+            java.util.function.Consumer<NodeSettings> apply,
+            ServerPlayer player,
+            boolean read) {
         NodeSettings stored = storedOn(card);
         if (read || stored == null) {
-            card.set(VSDataComponents.NODE_SETTINGS.get(), node.settings());
+            card.set(VSDataComponents.NODE_SETTINGS.get(), current.get());
             player.sendSystemMessage(Component.translatable("hint.vstorage.config_card_read"), true);
             return;
         }
 
-        node.setSettings(stored);
+        apply.accept(stored);
         player.sendSystemMessage(Component.translatable("hint.vstorage.config_card_written"), true);
     }
 }

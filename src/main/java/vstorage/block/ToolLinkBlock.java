@@ -53,6 +53,43 @@ public class ToolLinkBlock extends NetworkNodeBlock {
     }
 
     /**
+     * A Config Card writes the feed list, and reads it (§4.10, §4.7).
+     *
+     * <p>The Tool Link has no screen and no block entity, so the card is the whole of its configuration — which
+     * is also the reason to reuse the gesture rather than invent one: a player who has configured an Import Node
+     * already knows how this works, and a card written at a node is readable here because both sides speak the
+     * same {@code NodeSettings} record.
+     *
+     * <p>Only the filter's <em>explicit items</em> mean anything to a feeder ({@code StationFeeder} says why), so
+     * a card carrying a tag-only filter writes a feed that does nothing. That is the honest outcome: the
+     * alternative is resolving a tag against the whole network on a timer to guess what to smelt.
+     */
+    @Override
+    protected InteractionResult useItemOn(
+            ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            net.minecraft.world.InteractionHand hand,
+            BlockHitResult hit) {
+        if (stack.getItem() instanceof vstorage.item.ConfigCardItem) {
+            if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)) {
+                return InteractionResult.SUCCESS;
+            }
+            NetworkGraphData data = NetworkGraphData.get(serverLevel);
+            vstorage.item.ConfigCardItem.exchange(
+                    stack,
+                    () -> vstorage.settings.NodeSettings.DEFAULT.withFilter(data.feedFilter(pos.asLong())),
+                    settings -> data.setFeedFilter(pos.asLong(), settings.filter()),
+                    serverPlayer,
+                    player.isShiftKeyDown());
+            return InteractionResult.SUCCESS_SERVER;
+        }
+        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+    }
+
+    /**
      * Reports the adopted station, or the lack of one.
      *
      * <p>Answered from the same call the terminal's list is built from, so the block and the screen cannot
@@ -84,6 +121,14 @@ public class ToolLinkBlock extends NetworkNodeBlock {
                         station.getY(),
                         station.getZ()),
                 true);
+        // §4.10 — feeding is invisible on the block and is the one thing a Tool Link does on its own, so the
+        // report says whether it is on. A second line rather than one sentence: "linked to a furnace" and "and
+        // feeding it" are separate facts, and either can be the surprising one.
+        int fed = NetworkGraphData.get(serverLevel).feedFilter(pos.asLong()).items().size();
+        if (fed > 0) {
+            serverPlayer.sendSystemMessage(
+                    Component.translatable("message.vstorage.tool_link.feeding", fed), false);
+        }
         return InteractionResult.SUCCESS_SERVER;
     }
 
@@ -100,8 +145,20 @@ public class ToolLinkBlock extends NetworkNodeBlock {
             Level level, BlockPos pos, BlockState state, Player player) {
         if (level instanceof ServerLevel serverLevel) {
             vstorage.station.StationXp.dropOnBreak(serverLevel, pos);
+            clearFeed(serverLevel, pos);
         }
         return super.playerWillDestroy(level, pos, state, player);
+    }
+
+    /**
+     * A broken Tool Link takes its feed list with it.
+     *
+     * <p>The list is keyed by position in the level's saved data, so leaving it behind would hand a newly-placed
+     * Tool Link somebody else's configuration — silently, since nothing on the block shows a feed list. §4.10's
+     * answer to "how does a setup travel" is the Config Card, not the ground.
+     */
+    private static void clearFeed(ServerLevel level, BlockPos pos) {
+        NetworkGraphData.get(level).setFeedFilter(pos.asLong(), vstorage.settings.ItemFilter.NONE);
     }
 
     /**
@@ -114,6 +171,7 @@ public class ToolLinkBlock extends NetworkNodeBlock {
     @Override
     protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
         vstorage.station.StationXp.dropOnBreak(level, pos);
+        clearFeed(level, pos);
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 

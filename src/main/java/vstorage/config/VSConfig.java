@@ -187,6 +187,9 @@ public final class VSConfig {
          */
         public final ModConfigSpec.IntValue xpBankCap;
 
+        /** Ticks between one Tool Link's feeding passes (§4.10). A link with no feed filter never runs one. */
+        public final ModConfigSpec.IntValue feedInterval;
+
         // ------------------------------------------------------- performance (§10)
 
         /** Ticks between diff scans of the same cluster. Clusters are spread across this window. */
@@ -433,6 +436,12 @@ public final class VSConfig {
                             "station's screen grows a Claim XP button. 1395 is levels 0 to 30 exactly, so a full",
                             "enchantment's worth always fits.")
                     .defineInRange("xpBankCap", 1_395, 0, 100_000);
+
+            this.feedInterval = builder
+                    .comment("Ticks between feeding passes for one Tool Link with a feed filter. A furnace burns",
+                            "for at least a hundred ticks a piece of fuel, so twenty is far faster than any",
+                            "station consumes; a link with no feed filter does not run a pass at all.")
+                    .defineInRange("feedInterval", 20, 1, 1_200);
 
             builder.pop();
 

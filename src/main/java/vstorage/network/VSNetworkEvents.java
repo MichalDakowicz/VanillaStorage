@@ -106,6 +106,9 @@ public final class VSNetworkEvents {
             // §4.7 — the automation nodes. Not tickers of their own: one walk of the level's node set, which
             // is empty for every world that has not built any, and each node's rate limit is checked first.
             data.tickNodes(level, level.getGameTime());
+            // §4.10 — network feeding for Tool Link stations. Same shape again: a level where nobody has
+            // written a feed filter reads isEmpty and stops.
+            data.tickStationFeeds(level, level.getGameTime());
             // §4.6 — crafting jobs, one craft per step interval each. Same shape as the nodes above: a level
             // with no jobs reads isEmpty and stops.
             data.jobs().tick(level, data, level.getGameTime());

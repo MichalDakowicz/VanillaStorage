@@ -225,7 +225,14 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   its real vanilla menu opens, backed by the real block at its real position — so the enchanting
   table still counts its bookshelves and the anvil still costs levels.
 - Furnace-likes gain network feeding: pull input and fuel from the network, push output back, with
-  a filter. This is the one place the mod touches a machine, and only because you asked for it.
+  a filter. This is the one place the mod touches a machine, and only because you asked for it — **a
+  Tool Link with no feed filter does nothing at all**, the same asymmetry an Export Node has (§4.7).
+  The filter is written with a **Config Card**, because the Tool Link has no screen and the card is
+  already how a setup travels; only its explicit item entries count, and each one goes to the fuel
+  slot or the input slot depending on whether the level considers it fuel. The three moves reach the
+  station from above, from the side and from below, which is the hopper convention every furnace-like
+  already implements — so a modded smelter is fed correctly without anybody knowing which slot number
+  its input is.
 - **XP-producing stations claim, they do not drop.** A remote grindstone (or furnace) cannot throw
   orbs at a player who is 400 blocks away, so the Tool Link banks the XP and the station's screen
   grows a **Claim XP** button showing the stored amount. Disenchanting for XP is therefore a

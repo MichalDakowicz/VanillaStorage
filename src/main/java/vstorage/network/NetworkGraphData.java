@@ -123,6 +123,18 @@ public class NetworkGraphData extends SavedData {
     private final it.unimi.dsi.fastutil.longs.Long2IntMap xpBanks =
             new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
 
+    /**
+     * The feed filter on each Tool Link (§4.10). A link with none is absent, and absent means "do nothing".
+     *
+     * <p>Saved beside the wiring for the same reason cluster settings are: a configuration a player wrote is
+     * exactly the thing nothing else can re-derive. It is also what keeps the Tool Link free of a block entity.
+     */
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<vstorage.settings.ItemFilter> feedFilters =
+            new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+
+    /** §4.10 — network feeding, driven from the level tick like the nodes. Transient: it holds rate limits. */
+    private final vstorage.station.StationFeeder feeder = new vstorage.station.StationFeeder();
+
     private final ClusterCache clusters;
     private final NetworkItemIndex index = new NetworkItemIndex();
     private final IndexScanner scanner = new IndexScanner();
@@ -227,9 +239,13 @@ public class NetworkGraphData extends SavedData {
                         XpEntry.CODEC
                                 .listOf()
                                 .optionalFieldOf("xp_banks", List.of())
-                                .forGetter(NetworkGraphData::xpEntries))
-                .apply(instance, (groups, excluded, settings, colors, facades, xp) ->
-                        load(level, groups, excluded, settings, colors, facades, xp)));
+                                .forGetter(NetworkGraphData::xpEntries),
+                        FeedEntry.CODEC
+                                .listOf()
+                                .optionalFieldOf("station_feeds", List.of())
+                                .forGetter(NetworkGraphData::feedEntries))
+                .apply(instance, (groups, excluded, settings, colors, facades, xp, feeds) ->
+                        load(level, groups, excluded, settings, colors, facades, xp, feeds)));
     }
 
     /** One dye and every position wearing it. */
@@ -290,6 +306,25 @@ public class NetworkGraphData extends SavedData {
         return entries;
     }
 
+    /** One Tool Link and what it feeds its station (§4.10). */
+    private record FeedEntry(long pos, vstorage.settings.ItemFilter filter) {
+        static final Codec<FeedEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.LONG.fieldOf("pos").forGetter(FeedEntry::pos),
+                        vstorage.settings.ItemFilter.CODEC.fieldOf("filter").forGetter(FeedEntry::filter))
+                .apply(instance, FeedEntry::new));
+    }
+
+    private List<FeedEntry> feedEntries() {
+        List<FeedEntry> entries = new ArrayList<>(this.feedFilters.size());
+        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<vstorage.settings.ItemFilter> entry :
+                this.feedFilters.long2ObjectEntrySet()) {
+            if (!entry.getValue().isEmpty()) {
+                entries.add(new FeedEntry(entry.getLongKey(), entry.getValue()));
+            }
+        }
+        return entries;
+    }
+
     private static NetworkGraphData load(
             @Nullable ServerLevel level,
             List<KindGroup> groups,
@@ -297,7 +332,8 @@ public class NetworkGraphData extends SavedData {
             NetworkSettings.Saved settings,
             List<ColorGroup> colors,
             List<FacadeEntry> facades,
-            List<XpEntry> xp) {
+            List<XpEntry> xp,
+            List<FeedEntry> feeds) {
         NetworkGraphData data = new NetworkGraphData(level);
         data.settings.load(settings);
         for (long position : excluded) {
@@ -320,6 +356,9 @@ public class NetworkGraphData extends SavedData {
         }
         for (XpEntry entry : xp) {
             data.xpBanks.put(entry.pos(), entry.points());
+        }
+        for (FeedEntry entry : feeds) {
+            data.feedFilters.put(entry.pos(), entry.filter());
         }
         // Loading is not a player edit, so nothing is left pending: the graph is already whole.
         data.wiring.flush();
@@ -683,6 +722,47 @@ public class NetworkGraphData extends SavedData {
     }
 
     /** Which Beacon Uplinks currently have a beacon (§4.11). */
+    /**
+     * What each Tool Link feeds its station (§4.10). Live view; a link with no filter is absent.
+     *
+     * <p>Exposed as the map rather than as a list because the feeder's early-out is "is this empty", and a level
+     * with no feeding at all must cost exactly that one question per tick (§10).
+     */
+    public it.unimi.dsi.fastutil.longs.Long2ObjectMap<vstorage.settings.ItemFilter> feedFilters() {
+        return this.feedFilters;
+    }
+
+    /** One link's feed filter, or {@link vstorage.settings.ItemFilter#NONE} — which means "feed nothing". */
+    public vstorage.settings.ItemFilter feedFilter(long linkPos) {
+        vstorage.settings.ItemFilter filter = this.feedFilters.get(linkPos);
+        return filter == null ? vstorage.settings.ItemFilter.NONE : filter;
+    }
+
+    /**
+     * Sets or clears a Tool Link's feed filter.
+     *
+     * <p>An empty filter is <em>removed</em> rather than stored, so "is anything being fed in this level" stays
+     * one map check and a link that was configured and then cleared costs nothing.
+     */
+    public void setFeedFilter(long linkPos, vstorage.settings.ItemFilter filter) {
+        if (filter.isEmpty()) {
+            if (this.feedFilters.remove(linkPos) != null) {
+                this.setDirty();
+            }
+        } else {
+            this.feedFilters.put(linkPos, filter);
+            this.setDirty();
+        }
+        // A freshly configured link acts on the next tick rather than up to an interval later, which is what
+        // makes "I wrote the card and nothing happened" not a thing a player has to wonder about.
+        this.feeder.forget(linkPos);
+    }
+
+    /** §4.10 — the feeding pass. Called from the level tick beside the nodes; empty levels stop immediately. */
+    public void tickStationFeeds(ServerLevel level, long gameTime) {
+        this.feeder.tick(level, this, gameTime);
+    }
+
     /**
      * How much experience a Tool Link is holding (§4.10).
      *
