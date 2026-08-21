@@ -1,0 +1,340 @@
+package vstorage.client.screen;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import vstorage.network.sync.NetworkItemEntry;
+
+/**
+ * The client's view of the network list: search, sort, and nothing else (OVERVIEW §7, §10).
+ *
+ * <p>All of this runs on the client against the synced index, which is the point — typing in the search box has
+ * to stay instant regardless of what the server tick is doing, and it cannot be if every keystroke is a round
+ * trip. The server never sends a filtered or ordered list for the same reason.
+ *
+ * <p>The full §7 vocabulary lives here: plain text, {@code @modid}, {@code #tag}, {@code $tooltip},
+ * {@code *enchantment}, {@code >count} / {@code <count}, {@code >50%} durability, the {@code damaged} keyword,
+ * and {@code !} to negate any of them. Terms are ANDed, which is what a player expects from typing two words.
+ *
+ * <p><b>Tooltips are cached, and that is not an optimisation detail.</b> Building an item's tooltip means
+ * assembling components and running every component's tooltip provider; doing that for a thousand rows on every
+ * keystroke would undo the whole reason search is client-side. The cache is keyed by the resource, which is
+ * exactly the identity a tooltip depends on, so it can never go stale for a row that did not change.
+ */
+public final class TerminalView {
+    /** How the grid is ordered (§7). */
+    public enum Sort {
+        NAME("gui.vstorage.sort.name"),
+        COUNT("gui.vstorage.sort.count"),
+        MOD("gui.vstorage.sort.mod"),
+        /** §4.13 — the sort a rack full of looted gear is actually for. Stackables sort last under it. */
+        DURABILITY("gui.vstorage.sort.durability");
+
+        private static final Sort[] VALUES = values();
+
+        private final String translationKey;
+
+        Sort(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return this.translationKey;
+        }
+
+        public Sort next() {
+            return VALUES[(this.ordinal() + 1) % VALUES.length];
+        }
+    }
+
+    /**
+     * Rendered tooltip text per resource, lowercased, for {@code $} searches.
+     *
+     * <p>Bounded and insertion-ordered: a player who has browsed a very large network should not carry every
+     * tooltip they ever scrolled past for the rest of the session.
+     */
+    private static final Map<ItemResource, String> TOOLTIP_CACHE =
+            new java.util.LinkedHashMap<>(64, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<ItemResource, String> eldest) {
+                    return this.size() > 2048;
+                }
+            };
+
+    private TerminalView() {}
+
+    /**
+     * Filters, groups and orders the synced rows into the cells the grid should draw.
+     *
+     * <p>Grouping happens after filtering, deliberately: a search for {@code >50%} should collapse the swords
+     * it <em>found</em>, not show a group whose count includes members the search excluded. A group's count is
+     * always the count of what is on screen.
+     *
+     * @param expanded item ids whose group is currently open, so the state survives a rebuild
+     */
+    public static List<TerminalCell> build(
+            List<NetworkItemEntry> entries,
+            String query,
+            Sort sort,
+            boolean descending,
+            Set<Item> expanded) {
+        List<NetworkItemEntry> visible = new ArrayList<>(entries.size());
+        String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
+        for (NetworkItemEntry entry : entries) {
+            if (matches(entry, terms)) {
+                visible.add(entry);
+            }
+        }
+
+        Comparator<NetworkItemEntry> comparator = switch (sort) {
+            case NAME -> Comparator.comparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
+            case COUNT -> Comparator.comparingLong(NetworkItemEntry::count).reversed();
+            case MOD -> Comparator.comparing(TerminalView::namespace)
+                    .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
+            // Most worn first: the sort exists to answer "what is about to break" and "what can I salvage",
+            // and an item with no durability at all has no place in that ordering, so it sorts to the end.
+            case DURABILITY -> Comparator.comparingInt(TerminalView::durabilityPercent)
+                    .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
+        };
+        // Name is the final tiebreak under every sort, so two items with the same count do not swap places
+        // between packets — the same stability rule the routing sorts follow, for the same reason.
+        visible.sort(descending
+                ? comparator.reversed().thenComparing(TerminalView::displayName)
+                : comparator.thenComparing(TerminalView::displayName));
+
+        return group(visible, expanded);
+    }
+
+    /**
+     * Collapses runs of non-stackables of the same item into one cell each (§4.13).
+     *
+     * <p>Only non-stackables, and only when there is more than one: a single diamond sword is a sword, and
+     * hiding it behind a group header you have to open would be worse than the problem. Members keep the order
+     * the sort put them in, so "sort by durability" orders inside a group as well as between groups.
+     */
+    private static List<TerminalCell> group(List<NetworkItemEntry> rows, Set<Item> expanded) {
+        Map<Item, List<NetworkItemEntry>> byItem = new LinkedHashMap<>();
+        List<TerminalCell> cells = new ArrayList<>(rows.size());
+
+        for (NetworkItemEntry row : rows) {
+            if (row.resource().getMaxStackSize() > 1) {
+                continue;
+            }
+            byItem.computeIfAbsent(row.resource().getItem(), ignored -> new ArrayList<>()).add(row);
+        }
+
+        Set<Item> grouped = new HashSet<>();
+        for (Map.Entry<Item, List<NetworkItemEntry>> entry : byItem.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                grouped.add(entry.getKey());
+            }
+        }
+
+        Set<Item> emitted = new HashSet<>();
+        for (NetworkItemEntry row : rows) {
+            Item item = row.resource().getItem();
+            if (!grouped.contains(item)) {
+                cells.add(TerminalCell.single(row));
+                continue;
+            }
+            if (!emitted.add(item)) {
+                // Its group already went out, in the position of its best-ranked member.
+                continue;
+            }
+
+            List<NetworkItemEntry> members = byItem.get(item);
+            boolean open = expanded.contains(item);
+            cells.add(TerminalCell.group(members.get(0), members, open));
+            if (open) {
+                for (NetworkItemEntry member : members) {
+                    cells.add(TerminalCell.single(member));
+                }
+            }
+        }
+        return cells;
+    }
+
+    /**
+     * Remaining durability as a percentage, or 101 for something that has none.
+     *
+     * <p>Above every real percentage on purpose: under the durability sort, things that cannot wear out belong
+     * after everything that can, whichever direction the sort is running.
+     */
+    static int durabilityPercent(NetworkItemEntry entry) {
+        ItemStack stack = entry.resource().toStack(1);
+        if (!stack.isDamageableItem() || stack.getMaxDamage() <= 0) {
+            return 101;
+        }
+        return Math.round(100.0F * (stack.getMaxDamage() - stack.getDamageValue()) / stack.getMaxDamage());
+    }
+
+    private static boolean matches(NetworkItemEntry entry, String[] terms) {
+        for (String term : terms) {
+            if (term.isEmpty()) {
+                continue;
+            }
+            boolean negated = term.startsWith("!");
+            String body = negated ? term.substring(1) : term;
+            if (body.isEmpty()) {
+                continue;
+            }
+            if (matchesTerm(entry, body) == negated) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesTerm(NetworkItemEntry entry, String term) {
+        char prefix = term.charAt(0);
+        String body = term.substring(1);
+        switch (prefix) {
+            case '@':
+                return namespace(entry).contains(body);
+            case '#':
+                return hasTagMatching(entry.resource(), body);
+            case '$':
+                return !body.isEmpty() && tooltipText(entry.resource()).contains(body);
+            case '*':
+                return !body.isEmpty() && hasEnchantmentMatching(entry.resource(), body);
+            case '>':
+            case '<':
+                Boolean comparison = compare(entry, prefix == '>', body);
+                if (comparison != null) {
+                    return comparison;
+                }
+                break;
+            default:
+                break;
+        }
+
+        // "damaged" is a keyword because §4.13 promises `!damaged`, but it still falls through to a name match,
+        // so an item that genuinely has the word in its name is not lost to the keyword.
+        if (term.equals("damaged") && isDamaged(entry.resource())) {
+            return true;
+        }
+        return displayName(entry).toLowerCase(Locale.ROOT).contains(term);
+    }
+
+    /**
+     * The numeric comparisons: {@code >64} on the stored count, {@code >50%} on remaining durability.
+     *
+     * <p>Returns {@code null} when the term was not actually a comparison — {@code >} followed by anything
+     * else is then treated as ordinary text rather than silently matching nothing, because a player who typed
+     * an arrow by accident should see their search behave, not see an empty grid.
+     */
+    private static Boolean compare(NetworkItemEntry entry, boolean greater, String body) {
+        boolean percent = body.endsWith("%");
+        String number = percent ? body.substring(0, body.length() - 1) : body;
+        if (number.isEmpty()) {
+            return null;
+        }
+
+        long value;
+        try {
+            value = Long.parseLong(number);
+        } catch (NumberFormatException notANumber) {
+            return null;
+        }
+
+        if (!percent) {
+            return greater ? entry.count() > value : entry.count() < value;
+        }
+
+        ItemStack stack = entry.resource().toStack(1);
+        if (!stack.isDamageableItem() || stack.getMaxDamage() <= 0) {
+            // A non-damageable item has no durability to be above or below, so it matches neither direction.
+            return false;
+        }
+        long remaining = Math.round(
+                100.0 * (stack.getMaxDamage() - stack.getDamageValue()) / stack.getMaxDamage());
+        return greater ? remaining > value : remaining < value;
+    }
+
+    private static boolean isDamaged(ItemResource resource) {
+        ItemStack stack = resource.toStack(1);
+        return stack.isDamageableItem() && stack.getDamageValue() > 0;
+    }
+
+    /**
+     * Whether any enchantment on the item — or stored in it, so enchanted books work — matches the fragment.
+     *
+     * <p>Matched against the enchantment's id path as well as its display name: {@code *mending} should work
+     * whether or not the player has a resource pack that renames it.
+     */
+    private static boolean hasEnchantmentMatching(ItemResource resource, String fragment) {
+        return matchesAnyEnchantment(resource.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY), fragment)
+                || matchesAnyEnchantment(
+                        resource.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY), fragment);
+    }
+
+    private static boolean matchesAnyEnchantment(ItemEnchantments enchantments, String fragment) {
+        for (Holder<Enchantment> holder : enchantments.keySet()) {
+            String id = holder.getRegisteredName().toLowerCase(Locale.ROOT);
+            if (id.contains(fragment)) {
+                return true;
+            }
+            if (Enchantment.getFullname(holder, enchantments.getLevel(holder))
+                    .getString()
+                    .toLowerCase(Locale.ROOT)
+                    .contains(fragment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The item's whole tooltip as one lowercased string, cached (see the class comment). */
+    private static String tooltipText(ItemResource resource) {
+        String cached = TOOLTIP_CACHE.get(resource);
+        if (cached != null) {
+            return cached;
+        }
+
+        StringBuilder text = new StringBuilder();
+        for (Component line : resource.toStack(1)
+                .getTooltipLines(Item.TooltipContext.EMPTY, Minecraft.getInstance().player, TooltipFlag.NORMAL)) {
+            text.append(line.getString().toLowerCase(Locale.ROOT)).append('\n');
+        }
+        String rendered = text.toString();
+        TOOLTIP_CACHE.put(resource, rendered);
+        return rendered;
+    }
+
+    /**
+     * Whether any of the item's tags contains the fragment.
+     *
+     * <p>A substring match on the tag path rather than an exact id, because {@code #sword} should find
+     * {@code minecraft:swords} without the player having to know the namespace or the plural.
+     */
+    private static boolean hasTagMatching(ItemResource resource, String fragment) {
+        return resource.typeHolder()
+                .tags()
+                .anyMatch(tag -> tag.location().getPath().toLowerCase(Locale.ROOT).contains(fragment));
+    }
+
+    public static String displayName(NetworkItemEntry entry) {
+        return entry.resource().getHoverName().getString();
+    }
+
+    public static String namespace(NetworkItemEntry entry) {
+        return BuiltInRegistries.ITEM.getKey(entry.resource().getItem()).getNamespace();
+    }
+}

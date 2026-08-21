@@ -1,0 +1,8 @@
+{
+  "parent": "vstorage:block/tinted_cube_orientable",
+  "textures": {
+    "front": "vstorage:block/stock_node_front_cherry",
+    "side": "vstorage:block/stock_node_cherry",
+    "top": "vstorage:block/stock_node_cherry"
+  }
+}

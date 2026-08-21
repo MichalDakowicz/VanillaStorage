@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "vstorage:storage_terminal",
+    "minecraft:crafting_table",
+    "minecraft:spruce_planks"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "spruce"
+    },
+    "id": "vstorage:crafting_terminal"
+  }
+}

@@ -1,0 +1,72 @@
+package vstorage.client;
+
+import java.util.List;
+import java.util.Set;
+import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import vstorage.block.NetworkNodeBlock;
+import vstorage.registry.VSBlocks;
+
+/**
+ * Dye tinting (OVERVIEW §8).
+ *
+ * <p>Sixteen colours from one texture set: the frame sprites are drawn flat and the dye is multiplied over
+ * them at render time, so a colour costs nothing in art and nothing in registry entries. The tint index lives
+ * in our own {@code tinted_cube_all} and {@code tinted_cube_orientable} model parents, because a face with no
+ * tint index cannot be coloured at all.
+ *
+ * <p><b>Every block that carries the {@code color} blockstate is registered here, and that is not a detail.</b>
+ * The dye gesture lives on {@link NetworkNodeBlock}, so it works on all of them; a block that took the dye,
+ * consumed it and stored the colour without ever being handed a tint source drew exactly as before. The third
+ * test round found it on the automation nodes ("takes the dye but doesnt change color") and it was equally true
+ * of the crafting terminal, the two benches, the resonator and the monitor. The rule now is: if the block has
+ * {@link NetworkNodeBlock#COLOR}, it is in the list below.
+ *
+ * <p>The Armory Rack is the one deliberate omission. Its faces carry a tint index because it shares the
+ * templates, but it is not a {@link NetworkNodeBlock} and has no {@code color} property at all: the rack is
+ * furniture rather than wiring, and its colour is its wood.
+ *
+ * <p>Client only, and deliberately so: the dye is a blockstate the server owns, and this is only how it is
+ * drawn. A dedicated server never runs a line of it.
+ */
+public final class VSColors {
+    private VSColors() {}
+
+    public static void register(IEventBus modBus) {
+        modBus.addListener(VSColors::onRegisterBlockTints);
+    }
+
+    private static void onRegisterBlockTints(RegisterColorHandlersEvent.BlockTintSources event) {
+        BlockTintSource dye = new BlockTintSource() {
+            @Override
+            public int color(BlockState state) {
+                return state.getValue(NetworkNodeBlock.COLOR).tint();
+            }
+
+            @Override
+            public Set<Property<?>> relevantProperties() {
+                // Without this the chunk mesh is not rebuilt when only the colour changed, and a freshly dyed
+                // trim keeps its old colour until something else nearby forces a rebuild.
+                return Set.of(NetworkNodeBlock.COLOR);
+            }
+        };
+
+        event.register(
+                List.of(dye),
+                VSBlocks.STORAGE_TRIM.get(),
+                VSBlocks.STORAGE_LINK.get(),
+                VSBlocks.NETWORK_HUB.get(),
+                VSBlocks.STORAGE_TERMINAL.get(),
+                VSBlocks.CRAFTING_TERMINAL.get(),
+                VSBlocks.ARTISAN_BENCH.get(),
+                VSBlocks.SALVAGE_BENCH.get(),
+                VSBlocks.RESONATOR.get(),
+                VSBlocks.STORAGE_MONITOR.get(),
+                VSBlocks.IMPORT_NODE.get(),
+                VSBlocks.EXPORT_NODE.get(),
+                VSBlocks.STOCK_NODE.get());
+    }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "minecraft:acacia_planks",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FCF",
+    "FKF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "acacia"
+    },
+    "id": "vstorage:storage_terminal"
+  }
+}

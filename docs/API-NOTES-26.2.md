@@ -1,0 +1,484 @@
+# Minecraft 26.2 / NeoForge 26.2.0.63 — API notes
+
+Everything here was read out of the decompiled sources produced by ModDevGradle
+(`build/moddev/artifacts/minecraft-patched-26.2.0.63-sources.jar` and the NeoForge sources jar in
+the Gradle cache), not from memory. 26.x renamed and restructured a lot relative to 1.21.x, so
+anything not listed here should be checked in those jars before it is used.
+
+To re-extract the sources for grepping:
+
+```bash
+jar xf build/moddev/artifacts/minecraft-patched-26.2.0.63-sources.jar          # net.minecraft only
+jar xf ~/.gradle/caches/modules-2/files-2.1/net.neoforged/neoforge/26.2.0.63/*/neoforge-26.2.0.63-sources.jar
+```
+
+On Windows without `jar` on the path, use .NET rather than `Expand-Archive` — the Minecraft sources jar
+holds ~26,500 entries and `Expand-Archive` takes tens of minutes on it, where this takes seconds:
+
+```powershell
+Copy-Item <the>.jar sources.zip            # Expand-Archive/ZipFile only accept .zip
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::ExtractToDirectory("sources.zip", "out")
+```
+
+---
+
+## 1. Renames that break 1.21-era code
+
+| 1.21.x | 26.2 |
+| --- | --- |
+| `net.minecraft.resources.ResourceLocation` | **`net.minecraft.resources.Identifier`** |
+| `ResourceLocation.fromNamespaceAndPath` | `Identifier.fromNamespaceAndPath` |
+| `ResourceLocation.withDefaultNamespace` | `Identifier.withDefaultNamespace` |
+| `GuiGraphics` | **`net.minecraft.client.gui.GuiGraphicsExtractor`** |
+| `Screen#render(GuiGraphics, …)` | `Screen#extractRenderState(GuiGraphicsExtractor, int, int, float)` |
+| `AbstractContainerScreen#renderBg` | `#extractBackground(GuiGraphicsExtractor, int, int, float)` |
+| `AbstractContainerScreen#renderLabels` | `#extractLabels(GuiGraphicsExtractor, int, int)` |
+| `GuiGraphics#drawString` | `GuiGraphicsExtractor#text(Font, …)` |
+| `GuiGraphics#renderItem` | `GuiGraphicsExtractor#item(ItemStack, int, int)` |
+| `GuiGraphics#renderTooltip` | `GuiGraphicsExtractor#setTooltipForNextFrame(…)` |
+| `mouseClicked(double, double, int)` | `mouseClicked(MouseButtonEvent, boolean doubleClick)` |
+| `keyPressed(int, int, int)` | `keyPressed(KeyEvent)` |
+| `BlockEntity#saveAdditional(CompoundTag, Provider)` | `#saveAdditional(ValueOutput)` |
+| `BlockEntity#loadAdditional(CompoundTag, Provider)` | `#loadAdditional(ValueInput)` |
+| `SavedData#save(CompoundTag, …)` | codec-based `SavedDataType<T>` (§4) |
+| `IItemHandler` capability | **`ResourceHandler<ItemResource>`** (§2) — `IItemHandler` still exists as legacy |
+| `DirectionProperty` | **gone** — use `EnumProperty<Direction>` (`BlockStateProperties.HORIZONTAL_FACING` is one) |
+| `Player#displayClientMessage(Component, boolean)` | **gone** — `ServerPlayer#sendSystemMessage(Component, boolean overlay)`; `overlay = true` is the action bar |
+| `BlockBehaviour#onRemove(...)` | `#affectNeighborsAfterRemoval(BlockState, ServerLevel, BlockPos, boolean)` (§11) |
+| `BlockEntityType.Builder` | **gone** — construct `new BlockEntityType<>(factory, Block...)` directly (§6) |
+| `source -> source.hasPermission(int)` | `.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))` — levels are now `PermissionCheck` |
+| `PacketDistributor.sendToServer` | **`ClientPacketDistributor.sendToServer`** (`net.neoforged.neoforge.client.network`) |
+| `Minecraft#screen` | moved onto `net.minecraft.client.gui.Gui` |
+| `Items.COPPER_BLOCK` (an `Item`) | a **`WeatheringCopperCollection<Item>`** — `.weathering().unaffected()` for the plain block |
+
+## 2. Item transfer — the single biggest change
+
+`net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK` is
+`BlockCapability<ResourceHandler<ItemResource>, @Nullable Direction>`. The old `IItemHandler`
+capability is gone from `Capabilities`; `net.neoforged.neoforge.items.IItemHandler` remains only as
+a legacy shim (`ItemResourceHandlerAdapter` bridges it). **Vanilla Storage targets
+`ResourceHandler<ItemResource>` throughout.**
+
+### `ResourceHandler<T extends Resource>` (`net.neoforged.neoforge.transfer`)
+
+```java
+int  size();
+T    getResource(int index);
+long getAmountAsLong(int index);          // + getAmountAsInt (non-extendable)
+long getCapacityAsLong(int index, T res); // + getCapacityAsInt
+boolean isValid(int index, T resource);
+int insert (int index, T res, int amount, TransactionContext tx);
+int insert (           T res, int amount, TransactionContext tx);   // default: scans all indices
+int extract(int index, T res, int amount, TransactionContext tx);
+int extract(           T res, int amount, TransactionContext tx);
+static <T extends Resource> Class<ResourceHandler<T>> asClass();    // for capability declarations
+```
+
+Amounts are `int` on insert/extract and `long` on query. `size()` is a slot count.
+
+### `ItemResource` (`…transfer.item.ItemResource`)
+
+An immutable item + components value type — **it implements `equals`/`hashCode` over
+`ItemStack.isSameItemSameComponents` / `hashItemAndComponents`**, which makes it the correct key for
+the network item index. No count is carried; counts live in the handler or in a `ResourceStack<T>`.
+
+```java
+ItemResource.EMPTY
+ItemResource.of(ItemStack) / of(ItemLike) / of(Holder<Item>) / of(ItemLike, DataComponentPatch)
+ItemResource.CODEC, OPTIONAL_CODEC, STREAM_CODEC
+boolean isEmpty() / matches(ItemStack) / is(ItemLike) / test(Predicate<ItemStack>)
+ItemStack toStack(int count) / toStack()
+int getMaxStackSize();  Component getHoverName();  DataComponentMap getComponents()
+```
+
+### Transactions (`…transfer.transaction`)
+
+`Transaction implements AutoCloseable, TransactionContext`, and `TransactionContext` is a sealed
+interface permitting only `Transaction`.
+
+- `Transaction.openRoot()` — no parent.
+- `Transaction.open(@Nullable TransactionContext parent)` — nested.
+- `commit()` keeps the changes; **`close()` without `commit()` rolls back.**
+- So *simulation is just an uncommitted transaction* — this is how routing previews are computed.
+
+```java
+// simulate: how much would actually fit?
+int fits;
+try (Transaction tx = Transaction.openRoot()) {
+    fits = handler.insert(resource, amount, tx);
+}   // rolled back
+
+// commit for real
+try (Transaction tx = Transaction.openRoot()) {
+    int moved = handler.insert(resource, amount, tx);
+    tx.commit();
+}
+```
+
+One transaction manager per thread (`TransactionManager.getManagerForThread()`), so transactions
+must not cross threads. All routing therefore runs on the server thread.
+
+### Useful helpers
+
+`ResourceHandlerUtil` (`…transfer`):
+
+```java
+boolean isEmpty(ResourceHandler<?>) / isFull(handler) / isValid(handler, resource)
+int  insertStacking(@Nullable ResourceHandler<T>, T res, int amount, @Nullable TransactionContext)
+ResourceStack<T> extractFirst(@Nullable handler, Predicate<T> filter, int amount, @Nullable tx)
+int  move(…) / moveStacking(…);  ResourceStack<T> moveFirst(…) / moveFirstStacking(…)
+boolean contains(handler, res);  int indexOf(handler, res)
+T findExtractableResource(…)
+int getRedstoneSignalFromResourceHandler(handler)
+```
+
+A `null` transaction argument on these helpers means "open a root transaction and commit it".
+`insertStacking` already implements top-up-then-empty *within one handler* — the network's two-pass
+insert (OVERVIEW §5.1) is the same idea one level up, *across* clusters.
+
+`ItemUtil` (`…transfer.item`): `getStack(handler, index)`,
+`insertItemReturnRemaining(handler, stack, …)`.
+
+Wrappers worth knowing: `VanillaContainerWrapper`, `WorldlyContainerWrapper`,
+`ItemStacksResourceHandler`, `RangedResourceHandler`, `CombinedResourceHandler`,
+`DelegatingResourceHandler`, `VoidingResourceHandler`, `ResourceHandlerSlot` (a `Slot` backed by a
+handler — used for our menus).
+
+## 3. Capabilities
+
+```java
+Capabilities.Item.BLOCK             // ResourceHandler<ItemResource>, sided by @Nullable Direction
+Capabilities.Item.ENTITY            // void-context
+Capabilities.Item.ENTITY_AUTOMATION // sided
+Capabilities.Item.ITEM              // ItemCapability<…, ItemAccess>
+```
+
+`RegisterCapabilitiesEvent` (mod bus):
+
+```java
+<T, C> void registerBlock(BlockCapability<T, C>, IBlockCapabilityProvider<T, C>, Block... blocks);
+<T, C, BE extends BlockEntity> void registerBlockEntity(
+        BlockCapability<T, C>, BlockEntityType<BE>, ICapabilityProvider<? super BE, C, T>);
+```
+
+`BlockCapabilityCache.create(capability, ServerLevel, BlockPos, C context)` and the six-arg overload
+with `BooleanSupplier isValid` + `Runnable invalidationListener` — **this is the mechanism that lets
+the network avoid re-resolving container capabilities per operation**, and the invalidation listener
+is what marks a cluster snapshot dirty.
+
+## 4. Saved data (per-level network graph storage)
+
+`SavedData` now holds only the dirty flag; serialization is a `Codec`.
+
+```java
+public record SavedDataType<T extends SavedData>(
+        Identifier id, Factory<T> factory, Factory<Codec<T>> codecFactory,
+        @Nullable DataFixTypes dataFixType) {
+    // convenience ctors take Supplier<T> + Codec<T>
+    interface Factory<T> { T create(@Nullable ServerLevel level); }
+}
+```
+
+Access: `serverLevel.getDataStorage()` → `SavedDataStorage`, with
+`computeIfAbsent(SavedDataType<T>)`, `get(type)`, `set(type, data)`.
+
+Pattern (from `MapIndex`):
+
+```java
+public static final Codec<X> CODEC = RecordCodecBuilder.create(…);
+public static final SavedDataType<X> TYPE =
+        new SavedDataType<>(VanillaStorage.id("network_graph"), X::new, CODEC);
+```
+
+Note `SavedDataType#equals` compares only `id`.
+
+## 5. Block entity serialization
+
+```java
+protected void loadAdditional(ValueInput input);
+protected void saveAdditional(ValueOutput output);
+```
+
+`net.minecraft.world.level.storage.{ValueInput,ValueOutput,TagValueInput,TagValueOutput}`. These are
+codec-oriented rather than raw `CompoundTag`, so block entity state should be modelled as codecs.
+
+## 6. Registration (mostly unchanged from 1.21-era NeoForge)
+
+```java
+DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
+DeferredRegister.Items  ITEMS  = DeferredRegister.createItems(MOD_ID);
+DeferredRegister<BlockEntityType<?>> BE = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, MOD_ID);
+DeferredRegister<MenuType<?>>        MENUS = DeferredRegister.create(Registries.MENU, MOD_ID);
+DeferredRegister.DataComponents      COMPONENTS =
+        DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, MOD_ID);
+```
+
+`Blocks#registerBlock(String, Function<BlockBehaviour.Properties, B>, UnaryOperator<Properties>)`
+handles the `Properties#setId` bookkeeping; `Items#registerItem(String, Function<Item.Properties, I>,
+UnaryOperator<Item.Properties>)` likewise. `Items#registerSimpleBlockItem(String, Supplier<Block>)`
+for plain block items.
+
+Menus: `IMenuTypeExtension.create(IContainerFactory<T>)`
+(`net.neoforged.neoforge.common.extensions.IMenuTypeExtension`, factory in
+`net.neoforged.neoforge.network.IContainerFactory`) — gives the client an extra-data buffer.
+
+**`BlockEntityType.Builder` is gone.** 26.2 constructs the type directly:
+
+```java
+new BlockEntityType<>(BlockEntityType.BlockEntitySupplier<T> factory, Block... validBlocks)
+new BlockEntityType<>(factory, Set<Block> validBlocks[, boolean onlyOpCanSetNbt])
+```
+
+Data components: `DeferredRegister.DataComponents#registerComponentType(String,
+UnaryOperator<DataComponentType.Builder<D>>)`, with `Builder#persistent(Codec)`,
+`#networkSynchronized(StreamCodec<? super RegistryFriendlyByteBuf, T>)`, `#cacheEncoding()`,
+`#ignoreSwapAnimation()`. For an enum component,
+`net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs#enumCodec(Class)` returns a
+`StreamCodec<B extends FriendlyByteBuf, V>`, which satisfies the `? super RegistryFriendlyByteBuf`
+bound.
+
+### Creative tabs
+
+`CreativeModeTab.builder()` (also `builder(Row, int column)`), then `.title(Component)`,
+`.icon(Supplier<ItemStack>)`, `.displayItems(...)`, `.build()`, registered through a
+`DeferredRegister<CreativeModeTab>` on `Registries.CREATIVE_MODE_TAB`. NeoForge adds an overload
+`displayItems(Collection<? extends Holder<? extends ItemLike>>)` that takes a
+`DeferredRegister#getEntries()` directly — the tab then cannot drift out of sync with the item
+registry, and `Items.AIR`/feature-disabled entries are filtered for you. It overrides any other
+`displayItems` call on the same tab.
+
+### Tags
+
+`TagKey.create(ResourceKey<? extends Registry<T>> registry, Identifier location)`; `BlockTags.create`
+and `ItemTags.create` are public NeoForge-added shorthands for the same thing.
+
+## 7. Networking (unchanged)
+
+Mod bus `RegisterPayloadHandlersEvent` → `event.registrar("1")` → `PayloadRegistrar` with
+`playToClient(type, streamCodec, handler)`, `playToServer(…)`, `playBidirectional(…)`,
+`.executesOn(HandlerThread)`, `.optional()`. Handlers get `IPayloadContext`
+(`player()`, `enqueueWork(Runnable)`, `reply(payload)`, `flow()`).
+
+## 8. GUI rendering — retained mode
+
+Screens no longer draw immediately; they *extract render state*. Override the `extract*` methods and
+submit through `GuiGraphicsExtractor`:
+
+```java
+@Override
+public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+    super.extractBackground(graphics, mouseX, mouseY, a);
+    graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, 0F, 0F, imageWidth, imageHeight, 256, 256);
+}
+```
+
+`GuiGraphicsExtractor` essentials:
+
+```java
+int guiWidth() / guiHeight();  Matrix3x2fStack pose();      // pushMatrix/translate/popMatrix
+void nextStratum();                                          // new depth layer (above previous)
+void enableScissor(int x0,int y0,int x1,int y1) / disableScissor()
+void fill(int x0,int y0,int x1,int y1,int argb) / fillGradient(…) / outline(…)
+void horizontalLine(…) / verticalLine(…)
+void text(Font, Component|String|FormattedCharSequence, int x, int y, int color[, boolean shadow])
+void centeredText(Font, …) / textWithWordWrap(…) / textWithBackdrop(…)
+void blit(RenderPipeline, Identifier, int x, int y, float u, float v, int w, int h, int texW, int texH)
+void blitSprite(RenderPipeline, Identifier, int x, int y, int w, int h[, int color])
+void item(ItemStack, int x, int y[, int seed]) / fakeItem(…) / itemDecorations(Font, ItemStack, x, y[, String count])
+void setTooltipForNextFrame(…)          // many overloads, incl. Font + List<Component>
+```
+
+Pipelines come from `net.minecraft.client.renderer.RenderPipelines` (e.g. `GUI_TEXTURED`).
+
+`AbstractContainerScreen` hooks: `extractBackground`, `extractContents`, `extractLabels`,
+`extractSlot`, `extractSlots`, `extractTooltip`, `renderSlotContents`, plus `containerTick()`.
+Input: `mouseClicked(MouseButtonEvent, boolean)`, `mouseDragged(MouseButtonEvent, double, double)`,
+`mouseReleased(MouseButtonEvent)`, `mouseScrolled(double, double, double, double)`,
+`keyPressed(KeyEvent)`.
+
+## 9. Misc confirmed
+
+- `@Mod(MOD_ID)` constructor injection of `IEventBus` / `ModContainer` — unchanged.
+- `ModConfigSpec` / `ModConfigEvent` / `modContainer.registerConfig(ModConfig.Type…, SPEC)` — unchanged.
+  `Builder#configure(Function<Builder, T>)` returns an **`org.apache.commons.lang3.tuple.Pair`**, not
+  Mojang's `Pair`. `ConfigValue#get()` caches its value until a reload clears it, so hot paths may read
+  config values directly rather than snapshotting them.
+- Config screen: `container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new)`.
+  With no explicit `.translation(...)`, the screen derives label keys as
+  `<modid>.configuration.<leafKey>` (sections included) and the tooltip as that key plus `.tooltip`,
+  falling back to the entry's `.comment(...)` text when the tooltip key is absent. Leaf keys are not
+  namespaced by section, so they must be unique across the whole spec.
+- Client-only entrypoint: a second `@Mod(value = MOD_ID, dist = Dist.CLIENT)` class.
+- `com.mojang.logging.LogUtils.getLogger()` for the mod logger.
+- Java **25** language level; NeoForge is annotated with `org.jspecify.annotations.Nullable`.
+
+## 11. Block lifecycle, and one ordering trap
+
+```java
+protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston);
+protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston);
+```
+
+`affectNeighborsAfterRemoval` is called from `ServerLevel#updateNeighboursOnBlockSet`, and **only when the block
+actually changed** (`!oldState.is(newBlock)`), so a pure blockstate edit does not reach it.
+
+**The trap:** replacing one of your blocks with *another* of your blocks at the same position fires
+**both** hooks for that position. If the placement hook refuses to re-add an occupied position and the removal
+hook then deletes it, the position vanishes from your own bookkeeping while the block is plainly still there —
+silently, and only for block-to-block swaps, so air-to-block tests all pass. Vanilla Storage handles it by
+making placement treat an occupied position as a *role change* rather than a new node, and by having the removal
+hook re-read the world (`level.getBlockState(pos).getBlock() instanceof …`) instead of trusting the hook. Both
+halves together are order-independent.
+
+## 12. Data generation
+
+`GatherDataEvent` is **split by side**: `GatherDataEvent.Client` for models/blockstates (they touch
+`net.minecraft.client.data.models`, so they must never be reachable from a dedicated server) and
+`GatherDataEvent.Server` for tags, recipes and loot. ModDevGradle needs a run per side —
+the MDK ships only `clientData()`, so a `serverData()` run has to be added or half the providers never fire
+(silently: the log simply lists fewer providers).
+
+- **Models**: extend `net.minecraft.client.data.models.ModelProvider(PackOutput, modId)` and override
+  `registerModels(BlockModelGenerators, ItemModelGenerators)`. Blockstates go through
+  `MultiVariantGenerator.dispatch(block).with(PropertyDispatch.initial(prop).generate(...))`, adding
+  `PropertyDispatch.modify(prop).select(value, BlockModelGenerators.Y_ROT_90)` for rotations. Models come from
+  `ModelTemplates.CUBE_ALL.createWithSuffix(block, suffix, textureMapping, blockModels.modelOutput)`.
+  `TextureMapping#put` takes a **`Material`**, not an `Identifier` — build one with
+  `TextureMapping.getBlockTexture(block, suffix)`.
+- **Tags**: `TagAppender#add` takes **`ResourceKey<T>`**, not the object — `block.builtInRegistryHolder().key()`.
+  NeoForge's `BlockTagsProvider`/`ItemTagsProvider` constructors are `(output, lookupProvider, modId)`, and
+  `GatherDataEvent#createBlockAndItemTags` wires the block-tag lookup into the item provider.
+- **Recipes**: extend `RecipeProvider` (`buildRecipes()`) plus a `RecipeProvider.Runner` subclass.
+  **`RecipeBuilder#save(output, String)` resolves the id in the `minecraft` namespace**, which files your
+  recipes under `data/minecraft/` — pass `ResourceKey.create(Registries.RECIPE, yourId)` instead.
+  `shaped(category, ItemStackTemplate)` accepts a result with a `DataComponentPatch`, which is how a recipe can
+  produce an item carrying components.
+- **Loot**: `LootTableProvider(output, requiredTables, List.of(new SubProviderEntry(factory, paramSet)), registries)`
+  with a `BlockLootSubProvider`. A custom `LootItemConditionalFunction` needs a `MapCodec` registered under
+  `Registries.LOOT_FUNCTION_TYPE`; `commonFields(instance).apply(instance, ctor)` is the no-extra-fields form.
+- Data pack format for 26.2 is **107**, and above format 81 a `pack.mcmeta` declaring only `pack_format` is
+  rejected — `min_format` and `max_format` are mandatory.
+
+## 10. Build environment gotchas
+
+- Gradle's **configuration cache must be off**: `:createMinecraftArtifacts` cannot serialize its
+  `artifactManifestEntries` set (`org.gradle.configuration-cache=false` in `gradle.properties`).
+- `org.gradle.jvmargs=-Xmx1G` from the MDK is too small once decompiled sources are being recompiled;
+  this project uses `-Xmx4G`.
+- NeoForge **26.2.0.64 appears in the maven version index but has no published pom** — 26.2.0.63 is
+  the newest resolvable build. Probe with
+  `curl -sI https://maven.neoforged.net/releases/net/neoforged/neoforge/<v>/neoforge-<v>.pom`.
+- **The checkout path must be ASCII.** With a non-ASCII character in the project path (the repo
+  originally sat under `…\Modéa\Vanilla Storage`), Gradle hands the test worker a classpath that the
+  worker cannot resolve, and every test fails with `ClassNotFoundException` on the project's *own*
+  classes while dependencies out of the Gradle cache load fine. Compilation and `:build` are
+  unaffected, which makes it look like a test-framework problem rather than a path problem. The repo
+  therefore lives at an accent-free path.
+- `neoForge.unitTest.enable()` (the FML-backed JUnit harness) needs JUnit to match the BOM that
+  `net.neoforged.fancymodloader:junit-fml` imports — **5.13.4** for NeoForge 26.2.0.63. Even then, FML
+  reported a null `VersionInfo.mcVersion()` in that harness here, so this project does not use it:
+  pure-logic code is written Minecraft-free and tested with plain JUnit, and invariants that must be
+  checked against real Minecraft classes are asserted at mod construction instead (see
+  `PackedPosSelfCheck`).
+- `fastutil` reaches `main` only transitively through the Minecraft artifact, so the test source set
+  declares it explicitly. Keep `fastutil_version` equal to what the compile classpath resolves
+  (**8.5.18** for 26.2).
+
+## 13. GUI, menus and networking — read while building the terminal and hub screens
+
+Everything here was checked against the decompiled sources while writing `TerminalScreen`, `HubScreen` and the
+sync payloads. §1's rename table stands; these are the details that only bite once you actually draw something.
+
+### Screens
+
+- **`Screen#hasShiftDown()` is gone.** It is now an instance method on `Minecraft`
+  (`Minecraft.getInstance().hasShiftDown()`, or `this.minecraft.hasShiftDown()` inside a screen). Input events
+  carry it too: `MouseButtonEvent` and `KeyEvent` both implement `InputWithModifiers`, which has
+  `hasShiftDown()` / `hasControlDown()` / `hasAltDown()` — prefer the event's answer inside a handler, since it
+  is the modifier state of *that* click rather than of the current frame.
+- **`AbstractContainerScreen#getSlotUnderMouse()` is deprecated for removal** (since 26.1.2). Use
+  `getHoveredSlot()`.
+- **The draw order is `extractBackground` → `extractRenderState`.** `extractBackground(GuiGraphicsExtractor,
+  int, int, float)` lives on `Screen` and is called *before* `extractRenderState`; `AbstractContainerScreen`
+  does not override it, and vanilla container screens (see `ContainerScreen`) blit their panel there. There is
+  no `renderBg`.
+- **`extractLabels` runs inside a translated pose.** `extractContents` does
+  `pose().translate(leftPos, topPos)` around `extractLabels` and `extractSlots`, so anything drawn from
+  `extractLabels` is in GUI-relative coordinates while the `mouseX`/`mouseY` it is handed are absolute.
+  `extractTooltip` runs *outside* that translation, which is where tooltips for hand-drawn regions belong.
+  `enableScissor` takes screen coordinates whichever pass it is called from.
+- No custom background texture is needed: `container/slot` is a vanilla GUI sprite
+  (`Identifier.withDefaultNamespace("container/slot")`, 18×18 via `blitSprite`), and the classic panel is three
+  `fill`s plus `horizontalLine`/`verticalLine` bevels.
+- Screens are bound to menus on the mod bus: `RegisterMenuScreensEvent#register(MenuType, ScreenConstructor)`.
+
+### Menus
+
+- `AbstractContainerMenu#addStandardInventorySlots(Container, left, top)` places the three inventory rows at
+  `top`, `top + 18`, `top + 36` and the hotbar at `top + 58`. `Inventory implements Container`, so it is passed
+  directly. Total block height is 76.
+- `containerId` is a **public final field**, not a getter — which is what makes "is this packet for the menu the
+  player actually has open" a one-line check.
+- `broadcastChanges()` is called once per tick per open menu from `ServerPlayer`, and is the natural place to
+  drive a delta stream from.
+- Opening with extra data: NeoForge's `IPlayerExtension#openMenu(MenuProvider, BlockPos)` is a shorthand for
+  `openMenu(provider, buf -> buf.writeBlockPos(pos))`, matching an `IContainerFactory` client constructor that
+  reads a `BlockPos` first.
+
+### Stream codecs
+
+- `ByteBufCodecs.idMapper(IntFunction<T>, ToIntFunction<T>)` is the compact way to put an enum on the wire.
+- `ComponentSerialization.TRUSTED_STREAM_CODEC` for a `Component` in a server-to-client payload.
+- `StreamCodec.composite` tops out at six components; past that, write `StreamCodec.of(encoder, decoder)` by
+  hand rather than nesting.
+- **`Component.translatable` is not `String.format`.** Minecraft's translation formatting understands `%s` and
+  `%1$s` only — a `%.3f` in a language file will not do what you expect. Format the number yourself and pass
+  the string.
+
+### Item transfer, in practice
+
+- `PlayerInventoryWrapper.of(player).insert(resource, amount, transaction)` is the correct "give this to the
+  player" path, and it respects hotbar-first placement.
+- Simulation really is just an uncommitted transaction (§2), so a preview and the operation it previews can be
+  literally the same method with a boolean.
+
+## 14. Data generation — the trap that silently deletes your models
+
+`GatherDataEvent` is split by side (§12), so client and server generation are two separate Gradle runs. **They
+must not share an `--output` directory.** NeoForge's `HashCache` deletes every previously generated file under
+its output root that the current run did not produce, and it does not know that the other side's providers
+exist — so whichever run went last wipes the other's output. The failure is completely silent: the log line
+reads `removed stale: 57` and looks like tidying, `gradlew build` succeeds, and the mod loads with
+`Missing model for variant` warnings buried in the client log.
+
+This project therefore generates into two roots, both registered as resource source directories:
+
+```groovy
+sourceSets.main.resources {
+    srcDir('src/generated/client')   // models, blockstates, item models
+    srcDir('src/generated/server')   // recipes, loot tables, tags
+}
+```
+
+with each run pointed at its own. After the change both runs report `removed stale: 0`, which is the tell that
+they are no longer fighting.
+
+## 15. JEI on 26.2
+
+- Maven `https://maven.blamejared.com/`, group `mezz.jei`. For Minecraft 26.2 the artifacts are
+  `jei-26.2-neoforge-api` (compile-only) and `jei-26.2-neoforge` (runtime), version **30.9.0.57** at the time of
+  writing. Note the artifact id carries the Minecraft version and the version number does not.
+- A plugin is a class annotated `@JeiPlugin` implementing `IModPlugin`; JEI finds it by scanning, so nothing in
+  the mod needs to reference it and a soft dependency stays genuinely soft.
+- For a screen whose contents are not vanilla `Slot`s, implement
+  `IGuiContainerHandler#getClickableIngredientUnderMouse(IClickableIngredientFactory, T, double, double)` and
+  build the result with
+  `factory.createBuilder(stack).buildWithArea(x, y, w, h)`. Without it, JEI's recipe keys do nothing over your
+  grid.
+- Search sync is `IJeiRuntime#getIngredientFilter()` with `setFilterText` / `getFilterText`; there is no change
+  callback, so the other direction has to be polled.
+- **Known dev-environment noise:** JEI 30.9.0.57 logs
+  `Caught an error from mod plugin: … NeoForgeGuiPlugin` with a `ClassNotFoundException` for
+  `ContainerScreenEvent$Render$Foreground` against NeoForge 26.2.0.63. That is JEI's own plugin against a newer
+  NeoForge than this one, not a fault in ours — our handler registers cleanly in the same run.

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:dropper",
+    "vstorage:storage_chip"
+  ],
+  "result": {
+    "id": "vstorage:export_node"
+  }
+}

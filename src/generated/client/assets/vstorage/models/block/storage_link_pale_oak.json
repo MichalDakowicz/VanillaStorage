@@ -1,0 +1,6 @@
+{
+  "parent": "vstorage:block/tinted_cube_all",
+  "textures": {
+    "all": "vstorage:block/storage_link_pale_oak"
+  }
+}

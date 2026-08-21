@@ -1,0 +1,8 @@
+{
+  "parent": "vstorage:block/tinted_cube_orientable",
+  "textures": {
+    "front": "vstorage:block/artisan_bench_front_cherry",
+    "side": "vstorage:block/artisan_bench_cherry",
+    "top": "vstorage:block/artisan_bench_cherry"
+  }
+}

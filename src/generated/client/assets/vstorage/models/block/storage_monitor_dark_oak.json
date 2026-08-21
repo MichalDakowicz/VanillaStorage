@@ -1,0 +1,7 @@
+{
+  "parent": "vstorage:block/tinted_monitor",
+  "textures": {
+    "front": "vstorage:block/storage_monitor_front_dark_oak",
+    "side": "vstorage:block/storage_monitor_dark_oak"
+  }
+}

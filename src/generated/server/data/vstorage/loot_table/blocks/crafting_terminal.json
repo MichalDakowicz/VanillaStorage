@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "function": "vstorage:copy_wood_variant"
+            }
+          ],
+          "name": "vstorage:crafting_terminal"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "vstorage:blocks/crafting_terminal"
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "F": "minecraft:birch_planks",
+    "G": "minecraft:glass_pane",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FGF",
+    "FKF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "birch"
+    },
+    "id": "vstorage:storage_monitor"
+  }
+}

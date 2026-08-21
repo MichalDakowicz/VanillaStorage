@@ -1,0 +1,351 @@
+package vstorage.salvage;
+
+import it.unimi.dsi.fastutil.ints.IntList;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.equipment.trim.ArmorTrim;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import org.jspecify.annotations.Nullable;
+import vstorage.config.VSConfig;
+import vstorage.crafting.PlanIngredient;
+import vstorage.crafting.RecipeOption;
+import vstorage.crafting.VanillaRecipeIndex;
+import vstorage.registry.VSTags;
+
+/**
+ * What the bench would give back for one item, and why it might refuse (OVERVIEW §4.14, §4.15).
+ *
+ * <p>The game-facing half of the Salvage Bench. {@link SalvageMath} holds the arithmetic and knows nothing about
+ * Minecraft; this knows what a recipe, a trim and a tier are, and knows nothing about screens or networks. It is
+ * the only place in the mod that decides whether an item may be scrapped, so the manual path and the automated
+ * one cannot drift apart: automation is a boolean argument here, not a second implementation.
+ *
+ * <p><b>Every call is a preview.</b> §4.14 promises nothing is consumed before the player clicks, so the commit
+ * path calls this and moves exactly what it returns. There is deliberately no "salvage for real" method: a
+ * second code path would be a second answer to the same question.
+ *
+ * <p><b>Materials come from the item's own recipe</b>, which is what makes the bench work for a modded tool with
+ * no per-item table anywhere. When several recipes make the same item, the first indexed one is used — the same
+ * order {@link VanillaRecipeIndex} builds, which is the recipe set's own order. A stone pickaxe has one recipe;
+ * an item with two is being asked an ambiguous question, and answering it deterministically is worth more than
+ * answering it cleverly.
+ */
+public final class SalvageResolver {
+    /** Which of the two things the screen's tabs do (§4.14, §4.15). */
+    public enum Mode {
+        /** Break the item down into its crafting materials, scaled by durability. */
+        SALVAGE,
+
+        /** Step it down exactly one tier along a {@code vstorage:uncraft} chain. */
+        UNCRAFT
+    }
+
+    private SalvageResolver() {}
+
+    /**
+     * The whole decision for one item.
+     *
+     * @param automated true for the §4.14 automation pass, which refuses several things a player may choose to
+     *                  do by hand — undamaged items, trimmed items, anything on {@code vstorage:never_deposit}
+     */
+    public static SalvageOutcome resolve(ServerLevel level, ItemStack stack, Mode mode, boolean automated) {
+        if (stack.isEmpty()) {
+            return SalvageOutcome.refused(SalvageRefusal.NO_RECIPE, 100);
+        }
+        if (!VSConfig.SERVER.salvageEnabled.get()) {
+            return SalvageOutcome.refused(SalvageRefusal.DISABLED, 100);
+        }
+
+        int percent = durabilityPercent(stack);
+        SalvageRefusal shared = sharedRefusal(stack, percent, automated);
+        if (!shared.allowed()) {
+            return SalvageOutcome.refused(shared, percent);
+        }
+
+        SalvageOutcome outcome = mode == Mode.UNCRAFT
+                ? uncraft(level, stack, percent, automated)
+                : salvage(level, stack, percent);
+        if (outcome.allowed() && !outcome.productive()) {
+            // A perfectly acceptable item whose yield rounds to nothing. Refusing is the only honest answer:
+            // consuming it for zero would be the bench eating gear, which is the one thing §4.14 forbids.
+            return SalvageOutcome.refused(SalvageRefusal.NO_YIELD, percent);
+        }
+        return outcome;
+    }
+
+    /**
+     * The refusals that apply whichever tab you are on.
+     *
+     * <p>Order matters only for which sentence the player reads, so it runs cheapest and most-absolute first: a
+     * tagged item is never salvageable whatever else is true, and there is no point telling someone their elytra
+     * is undamaged.
+     */
+    private static SalvageRefusal sharedRefusal(ItemStack stack, int percent, boolean automated) {
+        if (stack.is(VSTags.Items.UNSALVAGEABLE)) {
+            return SalvageRefusal.UNSALVAGEABLE;
+        }
+        // §4.14 — enchantments and names are never destroyed; the bench refuses rather than stripping. The
+        // grindstone keeps that job, and its XP payout with it.
+        if (!stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()
+                || !stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()) {
+            return SalvageRefusal.ENCHANTED;
+        }
+        if (stack.has(DataComponents.CUSTOM_NAME)) {
+            return SalvageRefusal.RENAMED;
+        }
+        // §4.15's one hard rule, applied here rather than only in Uncraft mode: whatever is inside must not be
+        // destroyed, and the bench cannot know a third-party container's capacity to check the shrink case
+        // separately. Refusing anything holding items covers both, and the screen offers to empty it.
+        ItemContainerContents contents = stack.get(DataComponents.CONTAINER);
+        if (contents != null && contents.nonEmptyItems().iterator().hasNext()) {
+            return SalvageRefusal.HAS_CONTENTS;
+        }
+
+        if (!automated) {
+            return SalvageRefusal.NONE;
+        }
+
+        // §4.14's automation refusals, which no filter may override.
+        if (stack.is(VSTags.Items.NEVER_DEPOSIT)) {
+            return SalvageRefusal.KEPT;
+        }
+        if (stack.has(DataComponents.TRIM)) {
+            return SalvageRefusal.TRIMMED;
+        }
+        if (!stack.isDamageableItem() || stack.getDamageValue() <= 0) {
+            return SalvageRefusal.NOT_DAMAGED;
+        }
+        if (percent >= VSConfig.SERVER.salvageThreshold.get()) {
+            return SalvageRefusal.ABOVE_THRESHOLD;
+        }
+        return SalvageRefusal.NONE;
+    }
+
+    // --------------------------------------------------------------- salvage
+
+    /**
+     * §4.14 — the materials, scaled.
+     *
+     * <p>Three parts, in the order the spec argues them. The <b>tier material</b> comes back whole, because
+     * vanilla cannot recover it and scaling it would feel like a punishment; underneath it, the materials of the
+     * <b>base-tier item</b> are what the durability multiplier applies to. The <b>trim</b> comes back whole for
+     * the same reason, and its template does not unless a pack says otherwise.
+     */
+    private static SalvageOutcome salvage(ServerLevel level, ItemStack stack, int percent) {
+        SalvageIndex index = SalvageIndex.of(level);
+        float fraction = SalvageMath.durabilityFraction(stack.getDamageValue(), stack.getMaxDamage());
+        double efficiency = VSConfig.SERVER.salvageEfficiency.get();
+        Rounding rounding = VSConfig.SERVER.salvageRoundingMode();
+
+        List<SalvageYield> yields = new ArrayList<>();
+
+        // The tier materials, walking down the chain: a netherite item is one step, but a modded five-tier tool
+        // is five, and each upgrade's material was paid for separately.
+        Item current = stack.getItem();
+        for (int depth = 0; depth < 8; depth++) {
+            SalvageIndex.TierStep step = index.tierStep(current);
+            if (step == null || step.base() == current) {
+                break;
+            }
+            if (step.addition() != null) {
+                add(yields, SalvageYield.whole(ItemResource.of(step.addition()), SalvageMath.fullReturn(1)));
+            }
+            current = step.base();
+        }
+
+        addTrim(level, index, stack, yields);
+        addMaterials(level, current, fraction, efficiency, rounding, yields);
+
+        if (yields.isEmpty()) {
+            return SalvageOutcome.refused(SalvageRefusal.NO_RECIPE, percent);
+        }
+        return new SalvageOutcome(SalvageRefusal.NONE, yields, percent, List.of());
+    }
+
+    /**
+     * The armour trim, if there is one (§4.14).
+     *
+     * <p>The material at 100%, always. The template only when {@code salvage.returnTemplates} says so, because a
+     * template is duplicable in vanilla and handing one back for free would be the one genuinely profitable thing
+     * in the feature.
+     */
+    private static void addTrim(
+            ServerLevel level, SalvageIndex index, ItemStack stack, List<SalvageYield> yields) {
+        ArmorTrim trim = stack.get(DataComponents.TRIM);
+        if (trim == null) {
+            return;
+        }
+        Item material = index.trimMaterialItem(trim.material());
+        if (material != null) {
+            add(yields, SalvageYield.whole(ItemResource.of(material), SalvageMath.fullReturn(1)));
+        }
+        if (VSConfig.SERVER.returnTemplates.get()) {
+            Item template = index.trimTemplateItem(trim.pattern());
+            if (template != null) {
+                add(yields, SalvageYield.whole(ItemResource.of(template), SalvageMath.fullReturn(1)));
+            }
+        }
+    }
+
+    /**
+     * The item's own crafting materials, scaled (§4.14).
+     *
+     * <p>The ingredient count is divided by the recipe's output count before the arithmetic, so an item that
+     * comes four to a craft is understood to have cost a quarter of what the recipe named. Without that, a recipe
+     * making eight of something would treat each one as having cost the whole ingredient list.
+     *
+     * <p>An ingredient with several alternatives returns its first one. "Any log" has to become a specific log,
+     * and the planner already makes the same choice for the same reason (§4.6) — there is no way to know which
+     * one was actually used, and inventing a preference here would be inventing information.
+     */
+    private static void addMaterials(
+            ServerLevel level,
+            Item item,
+            float fraction,
+            double efficiency,
+            Rounding rounding,
+            List<SalvageYield> yields) {
+        VanillaRecipeIndex recipes = VanillaRecipeIndex.of(level);
+        List<RecipeOption> options = recipes.optionsFor(VanillaRecipeIndex.keyOf(item));
+        if (options.isEmpty()) {
+            return;
+        }
+
+        RecipeOption option = options.get(0);
+        int outputCount = Math.max(1, option.outputCount());
+        for (PlanIngredient ingredient : option.ingredients()) {
+            IntList alternatives = ingredient.alternatives();
+            if (alternatives.isEmpty()) {
+                continue;
+            }
+            Item material = VanillaRecipeIndex.itemOf(alternatives.getInt(0));
+            if (material == null) {
+                continue;
+            }
+            double consumed = (double) ingredient.count() / outputCount;
+            int amount = SalvageMath.materialReturn(consumed, fraction, efficiency, rounding);
+            if (amount > 0) {
+                add(yields, SalvageYield.scaled(ItemResource.of(material), amount));
+            }
+        }
+    }
+
+    // --------------------------------------------------------------- uncraft
+
+    /**
+     * §4.15 — one tier down, and part of what that tier cost.
+     *
+     * <p>The stepped-down item is a {@link SalvageOutcome#successor}, not a yield, because the screen has a
+     * different thing to say about it: a yield is materials, and this is "you get a diamond backpack back". The
+     * chain's own efficiency wins over the config's when it names one, which is how a pack author makes one
+     * particular chain harsher without touching the rest.
+     */
+    private static SalvageOutcome uncraft(
+            ServerLevel level, ItemStack stack, int percent, boolean automated) {
+        if (automated) {
+            // §4.14: "any backpack (§4.15 is manual-only)". Rather than trying to recognise a backpack, the rule
+            // is applied to the whole feature — an uncraft is a decision about a specific item you are looking
+            // at, and there is no filter that expresses "step this down one tier and then stop".
+            return SalvageOutcome.refused(SalvageRefusal.MANUAL_ONLY, percent);
+        }
+
+        SalvageIndex index = SalvageIndex.of(level);
+        UncraftRecipe chain = index.chainFor(stack);
+        if (chain == null) {
+            return SalvageOutcome.refused(SalvageRefusal.NO_CHAIN, percent);
+        }
+
+        float fraction = SalvageMath.durabilityFraction(stack.getDamageValue(), stack.getMaxDamage());
+        double efficiency = chain.efficiency().orElseGet(() -> VSConfig.SERVER.salvageEfficiency.get());
+        Rounding rounding = VSConfig.SERVER.salvageRoundingMode();
+
+        List<SalvageYield> yields = new ArrayList<>();
+        for (ItemStackTemplate tier : chain.tierMaterials()) {
+            add(yields, SalvageYield.whole(resourceOf(tier), SalvageMath.fullReturn(tier.count())));
+        }
+        for (ItemStackTemplate returned : chain.returns()) {
+            int amount = SalvageMath.materialReturn(returned.count(), fraction, efficiency, rounding);
+            if (amount > 0) {
+                add(yields, SalvageYield.scaled(resourceOf(returned), amount));
+            }
+        }
+
+        List<SalvageYield> successor = chain.result()
+                .map(result -> List.of(SalvageYield.whole(resourceOf(result), Math.max(1, result.count()))))
+                .orElse(List.of());
+
+        return new SalvageOutcome(SalvageRefusal.NONE, yields, percent, successor);
+    }
+
+    // ----------------------------------------------------------------- shared
+
+    /**
+     * A cheap "is this worth showing in the candidates pane" test.
+     *
+     * <p>Deliberately not the full resolution: the left pane lists everything the network holds that could
+     * plausibly be salvaged, and running the whole resolver — two index lookups and a recipe walk — against a
+     * network holding ten thousand distinct resources would make opening the screen expensive. The queue is
+     * where the real answer is computed, one row at a time.
+     */
+    public static boolean candidate(ServerLevel level, ItemStack stack, Mode mode) {
+        if (stack.isEmpty() || !VSConfig.SERVER.salvageEnabled.get()) {
+            return false;
+        }
+        if (stack.is(VSTags.Items.UNSALVAGEABLE)) {
+            return false;
+        }
+        if (mode == Mode.UNCRAFT) {
+            return SalvageIndex.of(level).chainFor(stack) != null;
+        }
+        // Salvage's candidates are the damageable items: §4.14's whole framing is worn-out gear, and listing
+        // every stack of cobblestone in a base as "salvageable" would bury the four swords you meant to scrap.
+        return stack.isDamageableItem();
+    }
+
+    /** Remaining durability as a percentage, 0..100. An undamageable item is 100. */
+    public static int durabilityPercent(ItemStack stack) {
+        if (!stack.isDamageableItem()) {
+            return 100;
+        }
+        return Math.round(
+                SalvageMath.durabilityFraction(stack.getDamageValue(), stack.getMaxDamage()) * 100.0F);
+    }
+
+    private static ItemResource resourceOf(ItemStackTemplate template) {
+        return ItemResource.of(template.create());
+    }
+
+    /** Merges a yield into the list, so "3 iron, 1 iron" is one row of four rather than two rows. */
+    private static void add(List<SalvageYield> yields, SalvageYield yield) {
+        if (yield.amount() <= 0 || yield.resource().isEmpty()) {
+            return;
+        }
+        for (int index = 0; index < yields.size(); index++) {
+            SalvageYield existing = yields.get(index);
+            if (existing.scaled() == yield.scaled() && existing.resource().equals(yield.resource())) {
+                yields.set(index, existing.plus(yield.amount()));
+                return;
+            }
+        }
+        yields.add(yield);
+    }
+
+    /** Merges a whole outcome's lines into a running total, for the outcome pane. */
+    public static void accumulate(List<SalvageYield> totals, SalvageOutcome outcome) {
+        for (SalvageYield yield : outcome.everything()) {
+            add(totals, yield);
+        }
+    }
+
+    /** The successor of an uncraft, or {@code null} when there is none. Used by the commit path. */
+    public static @Nullable ItemResource successorOf(SalvageOutcome outcome) {
+        return outcome.successor().isEmpty() ? null : outcome.successor().get(0).resource();
+    }
+}

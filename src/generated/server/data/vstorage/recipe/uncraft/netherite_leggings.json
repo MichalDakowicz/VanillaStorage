@@ -1,0 +1,17 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "vstorage:salvage_enabled"
+    }
+  ],
+  "type": "vstorage:uncraft",
+  "input": "minecraft:netherite_leggings",
+  "output": {
+    "id": "minecraft:diamond_leggings"
+  },
+  "tier_material": [
+    {
+      "id": "minecraft:netherite_ingot"
+    }
+  ]
+}

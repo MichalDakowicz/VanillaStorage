@@ -1,0 +1,12 @@
+{
+  "values": [
+    "vstorage:storage_trim",
+    "vstorage:storage_link",
+    "vstorage:network_hub",
+    "vstorage:import_node",
+    "vstorage:export_node",
+    "vstorage:stock_node",
+    "vstorage:artisan_bench",
+    "vstorage:salvage_bench"
+  ]
+}

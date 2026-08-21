@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "minecraft:stone",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FCF",
+    "FKF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "stone"
+    },
+    "id": "vstorage:storage_terminal"
+  }
+}

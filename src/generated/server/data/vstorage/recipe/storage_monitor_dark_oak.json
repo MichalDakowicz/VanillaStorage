@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "F": "minecraft:dark_oak_planks",
+    "G": "minecraft:glass_pane",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FGF",
+    "FKF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "dark_oak"
+    },
+    "id": "vstorage:storage_monitor"
+  }
+}

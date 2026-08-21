@@ -1,0 +1,77 @@
+package vstorage.client;
+
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import vstorage.VanillaStorage;
+import vstorage.client.screen.HubScreen;
+import vstorage.client.screen.ArmoryRackScreen;
+import vstorage.client.screen.ArtisanBenchScreen;
+import vstorage.client.screen.NodeScreen;
+import vstorage.client.screen.SalvageScreen;
+import vstorage.client.screen.TerminalScreen;
+import vstorage.client.render.StorageMonitorRenderer;
+import vstorage.client.render.VSModelSwap;
+import vstorage.registry.VSBlockEntities;
+import vstorage.registry.VSMenus;
+
+/**
+ * Client-only entry point. Never loaded on a dedicated server, so client classes are safe to touch
+ * from here.
+ *
+ * <p>Sorting, filtering and search all run client-side against the synced item index (OVERVIEW §10),
+ * so most of this mod's CPU cost lives on this side of the wire rather than on the server tick.
+ */
+@Mod(value = VanillaStorage.MOD_ID, dist = Dist.CLIENT)
+public class VanillaStorageClient {
+    public VanillaStorageClient(IEventBus modBus, ModContainer container) {
+        // Screens are bound to their menu types here rather than by a registry entry, because a screen class is
+        // client-only and a dedicated server must never load one.
+        modBus.addListener(VanillaStorageClient::onRegisterScreens);
+        modBus.addListener(VanillaStorageClient::onRegisterRenderers);
+
+        // OVERVIEW §13.6: the strict/hard-mode toggles are config settings, reachable in-game rather
+        // than only by editing a file.
+        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+
+        // OVERVIEW §8: sneak-scroll cycles a placed block's frame material. Client-side because it is an input
+        // gesture; the server re-derives which variant results, so the packet cannot be used to ask for one.
+        VSClientInput.register(NeoForge.EVENT_BUS);
+
+        // OVERVIEW §11 — every block and item says what it does, always visible rather than shift-gated.
+        VSTooltips.register(NeoForge.EVENT_BUS);
+
+        // OVERVIEW §8 — the sixteen dyes, as a tint over one texture set.
+        VSColors.register(modBus);
+
+        // OVERVIEW §4.12 — hold the Tuner and the wiring, and the clusters it has adopted, show themselves.
+        VSReveal.register(NeoForge.EVENT_BUS);
+
+        // OVERVIEW §8 — camouflage. The models are wrapped so a facaded block draws as its donor.
+        VSModelSwap.register(modBus);
+
+        // Facades belong to a world; the next one is a different world.
+        NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                        vstorage.client.FacadeStore.clear());
+    }
+
+    private static void onRegisterRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+        // OVERVIEW §4.8 — the monitor draws its item and its count on its own face.
+        event.registerBlockEntityRenderer(VSBlockEntities.STORAGE_MONITOR.get(), StorageMonitorRenderer::new);
+    }
+
+    private static void onRegisterScreens(RegisterMenuScreensEvent event) {
+        event.register(VSMenus.TERMINAL.get(), TerminalScreen::new);
+        event.register(VSMenus.HUB.get(), HubScreen::new);
+        event.register(VSMenus.NODE.get(), NodeScreen::new);
+        event.register(VSMenus.ARTISAN_BENCH.get(), ArtisanBenchScreen::new);
+        event.register(VSMenus.ARMORY_RACK.get(), ArmoryRackScreen::new);
+        event.register(VSMenus.SALVAGE.get(), SalvageScreen::new);
+    }
+}

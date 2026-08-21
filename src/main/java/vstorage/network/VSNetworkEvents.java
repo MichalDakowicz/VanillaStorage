@@ -1,0 +1,170 @@
+package vstorage.network;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+
+/**
+ * The three game-bus hooks the network graph needs, and deliberately no more.
+ *
+ * <p>Listeners are registered explicitly rather than by annotation scanning, so the whole set of things this
+ * mod reacts to per tick is readable in one place — which for a mod whose first promise is "it must never be
+ * the reason a server lags" (OVERVIEW §10) is worth the few extra lines.
+ *
+ * <p>None of these handlers walks the network. Each one either appends to a coalescing queue or marks a dirty
+ * flag; the actual work happens later, once, and only for what changed.
+ */
+public final class VSNetworkEvents {
+    private VSNetworkEvents() {}
+
+    public static void register(IEventBus gameBus) {
+        gameBus.addListener(VSNetworkEvents::onLevelTick);
+        gameBus.addListener(VSNetworkEvents::onChunkLoad);
+        gameBus.addListener(VSNetworkEvents::onNeighborNotify);
+        gameBus.addListener(VSNetworkEvents::onChunkWatch);
+        gameBus.addListener(VSNetworkEvents::onServerStopping);
+        gameBus.addListener(VSNetworkEvents::onRightClickBlock);
+    }
+
+    /**
+     * The coalescing point (OVERVIEW §10): everything that changed this tick is resolved into one set of
+     * affected networks, so a player blowing a hole through a trim wall costs one rebuild rather than eighty.
+     */
+    private static void onLevelTick(LevelTickEvent.Post event) {
+        NetworkGraphData data = existing(event.getLevel());
+        if (data == null) {
+            return;
+        }
+        if (data.wiring().hasPendingUpdates()) {
+            data.flushPendingUpdates();
+        }
+        // After the flush, never before it: a hint answered inside the placement hook would be describing the
+        // graph as it was before the block that earned the hint existed (see PlacementNotices).
+        if (event.getLevel() instanceof ServerLevel hintLevel && !data.notices().isEmpty()) {
+            data.notices().deliver(hintLevel, data);
+        }
+        // The only recurring cost the mod has (OVERVIEW §10). It is bounded by config rather than by how much
+        // storage was built, and it does nothing at all for a level with no Storage Links.
+        if (event.getLevel() instanceof ServerLevel level) {
+            data.scanner().tick(level, data, level.getGameTime());
+            // §4.7 — the automation nodes. Not tickers of their own: one walk of the level's node set, which
+            // is empty for every world that has not built any, and each node's rate limit is checked first.
+            data.tickNodes(level, level.getGameTime());
+            // §4.6 — crafting jobs, one craft per step interval each. Same shape as the nodes above: a level
+            // with no jobs reads isEmpty and stops.
+            data.jobs().tick(level, data, level.getGameTime());
+            // Monitors (§4.8) are refreshed from here rather than from tickers of their own: one comparison of
+            // the index version covers every monitor in the level, and an idle network refreshes none of them.
+            data.refreshMonitors(level);
+        }
+    }
+
+    /**
+     * Sneak-right-clicking a Storage Monitor with an item assigns it (OVERVIEW §4.8).
+     *
+     * <p><b>This has to be an event listener, and that is not a style choice.</b> Vanilla's
+     * {@code ServerPlayerGameMode#useItemOn} computes
+     * {@code suppressUsingBlock = isSecondaryUseActive() && haveSomethingInOurHands && !doesSneakBypassUse}, so
+     * sneaking with an iron ingot in hand means the block's {@code useItemOn} is <em>never called</em>. The
+     * monitor's documented assign gesture was therefore unreachable — the first test round reported it exactly:
+     * "normal right clicking eats the item and doesn't change anything, sneak-right-clicking just doesn't do
+     * anything". The first half was the deposit working; the second half was this.
+     *
+     * <p>The opt-out vanilla offers is item-side ({@code doesSneakBypassUse}), and we do not own the iron ingot.
+     * This event fires before the suppression is computed, so it is the one place the gesture can be honoured
+     * without changing what the gesture is.
+     */
+    private static void onRightClickBlock(
+            net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+        net.minecraft.world.entity.player.Player player = event.getEntity();
+        if (!player.isShiftKeyDown() || event.getItemStack().isEmpty()) {
+            return;
+        }
+        if (!(event.getLevel() instanceof ServerLevel level) || !(player instanceof ServerPlayer)) {
+            return;
+        }
+        if (!(level.getBlockEntity(event.getPos())
+                instanceof vstorage.block.entity.StorageMonitorBlockEntity monitor)) {
+            return;
+        }
+
+        monitor.assign(net.neoforged.neoforge.transfer.item.ItemResource.of(event.getItemStack()));
+        // Cancelled so neither the block nor the held item gets a second go: the gesture is complete, and a
+        // block item would otherwise try to place itself against the monitor.
+        event.setCanceled(true);
+    }
+
+    /**
+     * The recipe indexes are caches of the server's recipes, so they go when the server does.
+     *
+     * <p>It matters in single player: the next world loaded in the same process would otherwise start with the
+     * previous world's datapack recipes in a static field.
+     */
+    private static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
+        vstorage.crafting.VanillaRecipeIndex.clear();
+        // §4.14, §4.15 — the salvage index caches tier chains, trim materials and the uncraft recipes, all of
+        // which are datapack-shaped and all of which the next world may define differently.
+        vstorage.salvage.SalvageIndex.clear();
+    }
+
+    /**
+     * A player started watching a chunk, so they are told about its facades (§8).
+     *
+     * <p>The same moment the chunk's blocks are sent, which is what makes a facaded wall look right the first
+     * frame a player sees it rather than snapping into place a tick later.
+     */
+    private static void onChunkWatch(net.neoforged.neoforge.event.level.ChunkWatchEvent.Sent event) {
+        NetworkGraphData data = existing(event.getLevel());
+        if (data == null) {
+            return;
+        }
+        java.util.List<vstorage.network.payload.FacadeSyncPayload.Entry> facades =
+                data.facadesIn(event.getPos());
+        if (!facades.isEmpty()) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                    event.getPlayer(), new vstorage.network.payload.FacadeSyncPayload(facades));
+        }
+    }
+
+    /**
+     * A chunk came back, so clusters that reach into it — carried over unverified while it was gone, because
+     * we may never force-load (§3.3) — are re-derived on next use.
+     */
+    private static void onChunkLoad(ChunkEvent.Load event) {
+        NetworkGraphData data = existing(event.getLevel());
+        if (data != null) {
+            data.onChunkLoaded(event.getChunk().getPos());
+        }
+    }
+
+    /**
+     * The only way to notice that somebody else's block changed. Containers belong to vanilla and to other
+     * mods, so there is no hook of ours to place on them; a block update near a cached cluster is the signal.
+     *
+     * <p>This fires on ordinary redstone traffic too, which is why the cluster index is built to make the
+     * common answer a single map lookup that misses. Correctness does not depend on catching every case
+     * either: the staggered diff scan re-validates behind this, so a change no hook reported is late, not lost.
+     */
+    private static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
+        NetworkGraphData data = existing(event.getLevel());
+        if (data != null) {
+            data.onContainerChanged(event.getPos());
+        }
+    }
+
+    /**
+     * The graph for a level if one already exists, without creating it.
+     *
+     * <p>Creating on read would give every dimension a network_graph file the first time it ticked, so a world
+     * that never saw a Vanilla Storage block would still carry our saved data around.
+     */
+    private static NetworkGraphData existing(Object level) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return null;
+        }
+        return serverLevel.getDataStorage().get(NetworkGraphData.TYPE);
+    }
+}

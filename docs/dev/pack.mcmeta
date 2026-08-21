@@ -1,0 +1,8 @@
+{
+  "pack": {
+    "description": "Vanilla Storage graph smoke test (development only)",
+    "pack_format": 107,
+    "min_format": 107,
+    "max_format": 999
+  }
+}

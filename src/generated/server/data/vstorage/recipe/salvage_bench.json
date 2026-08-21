@@ -1,0 +1,19 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "vstorage:salvage_enabled"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:iron_block",
+    "minecraft:grindstone",
+    "vstorage:storage_chip",
+    "minecraft:iron_ingot",
+    "minecraft:iron_ingot"
+  ],
+  "result": {
+    "id": "vstorage:salvage_bench"
+  }
+}

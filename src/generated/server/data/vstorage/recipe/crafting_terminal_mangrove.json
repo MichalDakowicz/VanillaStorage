@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "vstorage:storage_terminal",
+    "minecraft:crafting_table",
+    "minecraft:mangrove_planks"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "mangrove"
+    },
+    "id": "vstorage:crafting_terminal"
+  }
+}

@@ -1,0 +1,898 @@
+package vstorage.menu;
+
+import it.unimi.dsi.fastutil.longs.LongList;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.Slot;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import org.jspecify.annotations.Nullable;
+import vstorage.index.ClusterAccess;
+import vstorage.block.entity.CraftingTerminalBlockEntity;
+import vstorage.network.NetworkGraphData;
+import vstorage.network.graph.NetworkStatus;
+import vstorage.network.payload.CraftPlanPayload;
+import vstorage.network.payload.CraftQueryPayload;
+import vstorage.network.payload.CraftStartPayload;
+import vstorage.network.payload.ReserveWarningPayload;
+import vstorage.network.payload.TerminalActionPayload;
+import vstorage.network.payload.TerminalSyncPayload;
+import vstorage.network.sync.NetworkItemEntry;
+import vstorage.block.StorageTerminalBlock;
+import vstorage.block.entity.StorageTerminalBlockEntity;
+import vstorage.network.payload.TerminalLayoutPayload;
+import vstorage.network.payload.KeepListPayload;
+import vstorage.registry.VSAttachments;
+import vstorage.registry.VSMenus;
+import vstorage.settings.KeepList;
+import vstorage.settings.TerminalLayout;
+import vstorage.routing.NetworkRouter;
+
+/**
+ * The Storage Terminal's menu (OVERVIEW §7).
+ *
+ * <p><b>The network is not made of slots.</b> A terminal shows tens of thousands of items and vanilla's slot
+ * protocol syncs every slot it owns on every change, so a grid of real {@code Slot}s would be a per-tick cost
+ * proportional to the size of the network — the exact failure mode §10 is written against. The grid is drawn
+ * from a synced item list instead, and clicking a cell sends an intent
+ * ({@link TerminalActionPayload}) rather than moving a slot. The only real slots this menu owns are the
+ * player's own inventory, which vanilla is already syncing anyway.
+ *
+ * <p><b>Deltas, and only while open.</b> {@link #broadcastChanges()} runs once per tick per open screen; it
+ * compares the index's change counter first, and does nothing at all when nothing moved. When something did,
+ * it sends the difference against what this player was last told, not the whole list.
+ */
+public class TerminalMenu extends AbstractNetworkMenu {
+    public static final int GRID_LEFT = 8;
+    public static final int GRID_TOP = 32;
+    public static final int CELL = 18;
+
+    /** The scrollbar's column, to the right of the grid. Part of the panel's width wherever the grid ends. */
+    public static final int SCROLLBAR_WIDTH = 8;
+
+    /** Distance from the last grid row to the player inventory's first row, room for its label included. */
+    private static final int INVENTORY_GAP = 19;
+
+    /** Player inventory plus hotbar plus the panel's bottom edge. */
+    private static final int INVENTORY_BLOCK = 83;
+
+    /**
+     * The grid this player asked for (§7, §14 2.4).
+     *
+     * <p>Fixed for the life of the menu, because slot positions are final once built: applying a new size
+     * means opening a new menu, which is exactly what a resize does.
+     */
+    private final TerminalLayout layout;
+
+    /**
+     * The 3x3 and its result, or {@code null} on a plain Storage Terminal (§4.5).
+     *
+     * <p>Nullable rather than a second menu class, for the same reason the Hub screen holds seven tabs: the two
+     * screens share the frame, the item list, the delta stream, the search and every action, and the difference
+     * is one section of slots. A parallel menu would have been that whole file again for nine slots.
+     */
+    private final @Nullable NetworkCraftingGrid crafting;
+
+    // ------------------------------------------------------------ server state
+
+    /** What this player was last told, so a delta is a difference rather than a guess. */
+    private final Object2LongMap<ItemResource> lastSentCounts = new Object2LongOpenHashMap<>();
+
+    private boolean sentKeepList;
+
+    private long lastSyncedVersion = Long.MIN_VALUE;
+    private NetworkStatus lastSentStatus;
+    private boolean sentInitialSnapshot;
+
+    // ------------------------------------------------------------ client state
+
+    /** The client's item list, insertion-ordered so an unsorted view is at least stable. */
+    private final Object2ObjectMap<ItemResource, NetworkItemEntry> clientEntries =
+            new Object2ObjectLinkedOpenHashMap<>();
+
+    private NetworkStatus clientStatus = NetworkStatus.INERT;
+    private long clientRevision;
+
+    /** The keep list as the server last confirmed it, for the lock icons and the three toggles (§7). */
+    private KeepList clientKeepList = KeepList.DEFAULT;
+
+    /**
+     * A reserve break the server refused and is waiting to be confirmed (§5.3).
+     *
+     * <p>Held on the menu rather than on the screen so the refusal survives the screen being rebuilt — a
+     * resize, a resource reload — and so the payload handler does not have to touch a client-only class.
+     */
+    private @Nullable ReserveWarningPayload pendingReserveWarning;
+
+    /** Whether this network has an Artisan Bench, i.e. whether the Craft button exists at all (§4.6). */
+    private boolean canCraft;
+
+    /** The last plan the server answered with, or null. Held here so it survives the screen being rebuilt. */
+    private @Nullable CraftPlanPayload plan;
+
+    /**
+     * Whether this menu was opened from a Wireless Terminal rather than from a block (§4.11).
+     *
+     * <p>It changes exactly one thing — what {@link #stillValid} means — and that one thing could not be shared:
+     * every other menu in the mod is valid while the player is near the block, and a wireless terminal's whole
+     * point is that they are not.
+     */
+    private final boolean wireless;
+
+    public TerminalMenu(
+            int containerId, Inventory inventory, BlockPos pos, TerminalLayout layout, boolean crafting) {
+        this(containerId, inventory, pos, layout, crafting, false);
+    }
+
+    public TerminalMenu(
+            int containerId,
+            Inventory inventory,
+            BlockPos pos,
+            TerminalLayout layout,
+            boolean crafting,
+            boolean wireless) {
+        super(VSMenus.TERMINAL.get(), containerId, inventory, pos, GRID_LEFT, inventoryTopFor(layout, crafting));
+        this.wireless = wireless;
+        this.layout = layout;
+        // §4.5 — the Crafting Terminal is this terminal with a 3x3 under it, so it is a section of this menu
+        // rather than a second one. The grid's slots are added after the player's, which is what makes the
+        // index ranges quickMoveStack tests below stable: inventory first, then the nine, then the result.
+        this.crafting = crafting ? new NetworkCraftingGrid(this, inventory.player, craftTopFor(layout)) : null;
+        // §4.5 — the grid is the block's, not the screen's: whatever was laid out last time comes back. Only on
+        // the server, and only for a real block; a wireless terminal has nowhere to have remembered it.
+        if (this.crafting != null && this.craftingBlock() instanceof CraftingTerminalBlockEntity terminal) {
+            this.crafting.loadFrom(terminal.grid());
+        }
+    }
+
+    /** The Crafting Terminal this menu was opened on, server side, or {@code null}. */
+    private @Nullable BlockEntity craftingBlock() {
+        ServerLevel level = this.serverLevel();
+        return level == null || this.wireless ? null : level.getBlockEntity(this.pos);
+    }
+
+    /** The client-side constructor: the extra-data buffer carries the block, the size, and whether it crafts. */
+    public TerminalMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {
+        this(
+                containerId,
+                inventory,
+                buffer.readBlockPos(),
+                TerminalLayout.STREAM_CODEC.decode(buffer),
+                buffer.readBoolean(),
+                buffer.readBoolean());
+    }
+
+    /** Whether this terminal is in the player's hand rather than in a wall (§4.11). */
+    public boolean isWireless() {
+        return this.wireless;
+    }
+
+    /**
+     * A wireless terminal is valid while its link still reaches, not while the player is near the anchor.
+     *
+     * <p>Re-checked here rather than only on open, because §4.11 promises a terminal that loses its tier says so
+     * instead of quietly continuing to work: {@code stillValid} is vanilla's own per-tick hook for exactly this,
+     * so walking out of a Resonator's radius closes the screen the same way walking away from a chest does.
+     *
+     * <p>The block check the superclass makes still applies through {@link WirelessReach}, which refuses a link
+     * whose hub is gone — so a wireless terminal cannot operate a network that no longer has an anchor.
+     */
+    @Override
+    public boolean stillValid(Player player) {
+        if (!this.wireless) {
+            return super.stillValid(player);
+        }
+        ServerLevel level = this.serverLevel();
+        if (level == null) {
+            // Client side there is nothing to check against; the server closing the menu is what ends it.
+            return true;
+        }
+        vstorage.wireless.WirelessLink link = vstorage.item.WirelessTerminalItem.linkHeldBy(player);
+        return link != null && vstorage.wireless.WirelessReach.resolve(level, link, player).connected();
+    }
+
+    // ------------------------------------------------------------------ geometry
+
+    public TerminalLayout layout() {
+        return this.layout;
+    }
+
+    public int gridRows() {
+        return this.layout.rows();
+    }
+
+    public int gridColumns() {
+        return this.layout.columns();
+    }
+
+    /**
+     * The panel's size, derived from the grid rather than fixed.
+     *
+     * <p>Both the screen and the menu need these, and they have to agree exactly — the inventory slots are
+     * placed from the same numbers the screen draws the background with, so a disagreement would be slots
+     * hanging off the panel. One source, used twice.
+     */
+    public int imageWidth() {
+        return imageWidthFor(this.layout);
+    }
+
+    public int inventoryTop() {
+        return inventoryTopFor(this.layout, this.crafting != null);
+    }
+
+    public int imageHeight() {
+        return imageHeightFor(this.layout, this.crafting != null);
+    }
+
+    /** The 3x3's top edge, panel-relative. Null-safe so the screen can ask without checking first. */
+    public int craftingTop() {
+        return craftTopFor(this.layout);
+    }
+
+    /** Whether this terminal has a crafting grid under its item list (§4.5). */
+    public boolean hasCraftingGrid() {
+        return this.crafting != null;
+    }
+
+    /** The same arithmetic for a size that is not this menu's — what a resize drag is about to ask for. */
+    public static int imageWidthFor(TerminalLayout layout) {
+        return Math.max(194, GRID_LEFT * 2 + layout.columns() * CELL + SCROLLBAR_WIDTH + 6);
+    }
+
+    public static int imageHeightFor(TerminalLayout layout, boolean crafting) {
+        return inventoryTopFor(layout, crafting) + INVENTORY_BLOCK;
+    }
+
+    private static int inventoryTopFor(TerminalLayout layout, boolean crafting) {
+        return GRID_TOP
+                + layout.rows() * CELL
+                + (crafting ? NetworkCraftingGrid.BLOCK_HEIGHT : 0)
+                + INVENTORY_GAP;
+    }
+
+    private static int craftTopFor(TerminalLayout layout) {
+        return GRID_TOP + layout.rows() * CELL + NetworkCraftingGrid.TOP_GAP;
+    }
+
+    // -------------------------------------------------------------- client API
+
+    /** The rows the screen draws. Sorting and filtering happen above this, on the client (§10). */
+    public List<NetworkItemEntry> entries() {
+        return new ArrayList<>(this.clientEntries.values());
+    }
+
+    public NetworkStatus clientStatus() {
+        return this.clientStatus;
+    }
+
+    /**
+     * Whether the server has told this screen anything yet.
+     *
+     * <p>"No rows" and "no answer yet" are different states that looked identical for one frame: the terminal
+     * opened, drew "Nothing stored yet" against an empty map, and then filled in. Saying what is true — that
+     * nothing has arrived — costs one boolean and removes the flash.
+     */
+    public KeepList keepList() {
+        return this.clientKeepList;
+    }
+
+    public void applyKeepList(KeepList keepList) {
+        this.clientKeepList = keepList;
+    }
+
+    public boolean hasSynced() {
+        return this.clientRevision > 0;
+    }
+
+    /** Bumped whenever the list changed, so the screen knows to rebuild its filtered view and not before. */
+    public long clientRevision() {
+        return this.clientRevision;
+    }
+
+    /** Applies a snapshot or a delta from the server. */
+    public void applySync(TerminalSyncPayload payload) {
+        if (payload.full()) {
+            this.clientEntries.clear();
+        }
+        for (NetworkItemEntry entry : payload.entries()) {
+            if (entry.isRemoval()) {
+                this.clientEntries.remove(entry.resource());
+            } else {
+                this.clientEntries.put(entry.resource(), entry);
+            }
+        }
+        this.clientStatus = payload.status();
+        this.canCraft = payload.canCraft();
+        this.clientRevision++;
+    }
+
+    /** §4.6 — whether the network can craft, which is what shows the Craft button. */
+    public boolean canCraft() {
+        return this.canCraft;
+    }
+
+    /** The plan the planner overlay is drawing, or {@code null} when there is none. */
+    public @Nullable CraftPlanPayload plan() {
+        return this.plan;
+    }
+
+    public void applyPlan(@Nullable CraftPlanPayload plan) {
+        this.plan = plan;
+    }
+
+    /** The reserve break awaiting confirmation, or {@code null}. */
+    public @Nullable ReserveWarningPayload pendingReserveWarning() {
+        return this.pendingReserveWarning;
+    }
+
+    public void setPendingReserveWarning(@Nullable ReserveWarningPayload warning) {
+        this.pendingReserveWarning = warning;
+    }
+
+    /** How much of an item the network holds, as the client last heard it. */
+    public long clientCountOf(ItemResource resource) {
+        NetworkItemEntry entry = this.clientEntries.get(resource);
+        return entry == null ? 0L : entry.count();
+    }
+
+    // ------------------------------------------------------------------ syncing
+
+    /**
+     * Applies a new grid size (§7, §14 2.4).
+     *
+     * <p>Stored on the player, then the terminal is reopened: slot positions are final once a menu is built,
+     * so a resize is a new menu by construction. Reopening also re-sends the item list, which is why the screen
+     * comes back populated rather than blank.
+     */
+    public void handle(TerminalLayoutPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        if (player == null || !this.stillValid(player)) {
+            return;
+        }
+        if (payload.layout().equals(this.layout)) {
+            return;
+        }
+
+        player.setData(VSAttachments.TERMINAL_LAYOUT.get(), payload.layout());
+        if (this.wireless) {
+            // §4.11 — a resize is a new menu whichever kind of terminal you are holding, and a wireless one has
+            // no block entity to reopen from. The item reopens itself, at the size just stored.
+            vstorage.item.WirelessTerminalItem.reopen(player);
+            return;
+        }
+        if (this.level.getBlockEntity(this.pos) instanceof StorageTerminalBlockEntity terminal) {
+            StorageTerminalBlock.openTerminal(player, terminal, this.pos);
+        }
+    }
+
+    @Override
+    public void broadcastChanges() {
+        ServerPlayer keepListPlayer = this.serverPlayer();
+        if (!this.sentKeepList && keepListPlayer != null) {
+            // Sent once on open: the screen has to draw its lock icons and toggles from what the server holds,
+            // and there is no other moment the client could learn it.
+            this.sentKeepList = true;
+            PacketDistributor.sendToPlayer(
+                    keepListPlayer,
+                    new KeepListPayload(
+                            this.containerId, keepListPlayer.getData(VSAttachments.KEEP_LIST.get())));
+        }
+        super.broadcastChanges();
+        // The result slot cannot be pushed before the client has the menu (see NetworkCraftingGrid#markLive),
+        // so a grid restored from the block resolves its recipe here rather than in the constructor.
+        ServerLevel craftLevel = this.serverLevel();
+        if (this.crafting != null && craftLevel != null) {
+            this.crafting.markLive(craftLevel);
+        }
+        this.syncNetwork();
+    }
+
+    /**
+     * Sends this player whatever changed since they were last told, and nothing when nothing did.
+     *
+     * <p>The early-out is the whole point: an open terminal on an idle network is one comparison of a long per
+     * tick. §10's "no work at all happens for a network with no open terminal" has this as its other half —
+     * no traffic for a network where nothing moved either.
+     */
+    private void syncNetwork() {
+        ServerPlayer player = this.serverPlayer();
+        ServerLevel level = this.serverLevel();
+        if (player == null || level == null) {
+            return;
+        }
+
+        NetworkGraphData data = this.data();
+        NetworkStatus status = this.status();
+        if (data == null) {
+            if (this.sentInitialSnapshot && status == this.lastSentStatus) {
+                return;
+            }
+            this.sentInitialSnapshot = true;
+            this.lastSentStatus = status;
+            PacketDistributor.sendToPlayer(
+                    player, new TerminalSyncPayload(this.containerId, true, status, List.of(), false));
+            return;
+        }
+
+        if (!this.sentInitialSnapshot && status == NetworkStatus.ACTIVE) {
+            // First tick of a newly opened screen: read anything the staggered pass has never got to, so the
+            // first frame is the network rather than an empty grid (AG2). Costs nothing on a network that has
+            // been looked at before, because every link already has a snapshot.
+            data.scanner().prime(level, data, data.wiring().linksIn(this.network()), level.getGameTime());
+        }
+
+        long version = data.index().version();
+        if (this.sentInitialSnapshot && version == this.lastSyncedVersion && status == this.lastSentStatus) {
+            return;
+        }
+        this.lastSyncedVersion = version;
+
+        Object2LongOpenHashMap<ItemResource> current = new Object2LongOpenHashMap<>();
+        Object2LongOpenHashMap<ItemResource> offline = new Object2LongOpenHashMap<>();
+        if (status == NetworkStatus.ACTIVE) {
+            this.collect(level, data, current, offline);
+        }
+
+        boolean full = !this.sentInitialSnapshot || status != this.lastSentStatus;
+        List<NetworkItemEntry> entries = full
+                ? this.snapshotEntries(data, current, offline)
+                : this.deltaEntries(data, current, offline);
+
+        this.sentInitialSnapshot = true;
+        this.lastSentStatus = status;
+        this.lastSentCounts.clear();
+        this.lastSentCounts.putAll(current);
+
+        if (full || !entries.isEmpty()) {
+            PacketDistributor.sendToPlayer(
+                    player,
+                    new TerminalSyncPayload(
+                            this.containerId,
+                            full,
+                            status,
+                            entries,
+                            vstorage.block.entity.ArtisanBenchBlockEntity.hasBench(level, data, this.network())
+                                    && vstorage.config.VSConfig.SERVER.artisanBenchEnabled.get()));
+        }
+    }
+
+    /**
+     * Sums the network's clusters, splitting out what is currently unreachable.
+     *
+     * <p>Offline clusters are counted, not skipped: §3.3 says they stay listed with their last-known contents,
+     * greyed. Tracking the offline part separately is what lets the terminal grey exactly that share of a row
+     * instead of hiding the item or pretending all of it is available.
+     */
+    private void collect(
+            ServerLevel level,
+            NetworkGraphData data,
+            Object2LongOpenHashMap<ItemResource> total,
+            Object2LongOpenHashMap<ItemResource> offline) {
+        LongList links = data.wiring().linksIn(this.network());
+        for (int i = 0; i < links.size(); i++) {
+            long linkPos = links.getLong(i);
+            LongSet members = data.clusters().membersOf(linkPos);
+            boolean online = !members.isEmpty() && ClusterAccess.onlineCount(level, members) > 0;
+            for (Object2LongMap.Entry<ItemResource> entry :
+                    data.index().snapshotOf(linkPos).counts().object2LongEntrySet()) {
+                total.addTo(entry.getKey(), entry.getLongValue());
+                if (!online) {
+                    offline.addTo(entry.getKey(), entry.getLongValue());
+                }
+            }
+        }
+    }
+
+    private List<NetworkItemEntry> snapshotEntries(
+            NetworkGraphData data, Object2LongMap<ItemResource> current, Object2LongMap<ItemResource> offline) {
+        List<NetworkItemEntry> entries = new ArrayList<>(current.size());
+        for (Object2LongMap.Entry<ItemResource> entry : current.object2LongEntrySet()) {
+            entries.add(this.entryFor(data, entry.getKey(), entry.getLongValue(), offline));
+        }
+        return entries;
+    }
+
+    private List<NetworkItemEntry> deltaEntries(
+            NetworkGraphData data, Object2LongMap<ItemResource> current, Object2LongMap<ItemResource> offline) {
+        List<NetworkItemEntry> entries = new ArrayList<>();
+        for (Object2LongMap.Entry<ItemResource> entry : current.object2LongEntrySet()) {
+            if (this.lastSentCounts.getLong(entry.getKey()) != entry.getLongValue()) {
+                entries.add(this.entryFor(data, entry.getKey(), entry.getLongValue(), offline));
+            }
+        }
+        // Anything we mentioned before and no longer hold is sent as a zero, which the client reads as
+        // "drop this row" — one packet shape covers additions, changes and removals.
+        for (Object2LongMap.Entry<ItemResource> entry : this.lastSentCounts.object2LongEntrySet()) {
+            if (!current.containsKey(entry.getKey())) {
+                entries.add(new NetworkItemEntry(entry.getKey(), 0L, 0, 0L));
+            }
+        }
+        return entries;
+    }
+
+    private NetworkItemEntry entryFor(
+            NetworkGraphData data, ItemResource resource, long count, Object2LongMap<ItemResource> offline) {
+        return new NetworkItemEntry(
+                resource,
+                count,
+                NetworkRouter.reserveOf(data, this.network(), resource),
+                offline.getLong(resource));
+    }
+
+    /** Forces the next tick to resend everything — used when something outside the index changed the view. */
+    public void invalidateSync() {
+        this.sentInitialSnapshot = false;
+        this.lastSyncedVersion = Long.MIN_VALUE;
+    }
+
+    // ------------------------------------------------------------- server acts
+
+    /**
+     * Handles a client's request (§7). Everything is re-decided here: the client's amount is a suggestion, its
+     * resource is looked up in the real index, and its reserve confirmation only counts if a reserve is really
+     * in the way.
+     */
+    public void handle(TerminalActionPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        ServerLevel level = this.serverLevel();
+        NetworkGraphData data = this.data();
+        if (player == null || level == null || data == null || !this.stillValid(player)) {
+            return;
+        }
+
+        switch (payload.action()) {
+            case DEPOSIT_CARRIED -> this.depositCarried(level, data);
+            case DEPOSIT_ALL -> this.depositAll(player, level, data);
+            case WITHDRAW_TO_CURSOR -> this.withdraw(player, level, data, payload, false);
+            case WITHDRAW_TO_INVENTORY -> this.withdraw(player, level, data, payload, true);
+            case CLEAR_GRID -> this.clearGrid(player, level, data);
+        }
+    }
+
+    /**
+     * Quick deposit (§7): everything in the player's inventory the keep list allows.
+     *
+     * <p>The keep list is checked here, on the server, for every slot — the hotbar, offhand and armour
+     * toggles, the per-item pins, and the {@code vstorage:never_deposit} tag. A client cannot opt out of it by
+     * sending a different packet, because there is no packet that names slots.
+     *
+     * <p>Partial deposits are normal and are not failures: a network with no room for your cobblestone keeps
+     * the cobblestone in your pack (§5.6). What moved, moved.
+     */
+    private void depositAll(ServerPlayer player, ServerLevel level, NetworkGraphData data) {
+        KeepList keep = player.getData(VSAttachments.KEEP_LIST.get());
+        Inventory inventory = player.getInventory();
+        int network = this.network();
+        boolean moved = false;
+
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            if (this.keptSlot(inventory, slot, keep)) {
+                continue;
+            }
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.isEmpty() || keep.keeps(stack)) {
+                continue;
+            }
+
+            NetworkRouter.Result result = NetworkRouter.insert(
+                    level, data, network, ItemResource.of(stack), stack.getCount(), false);
+            int consumed = result.moved() + result.voided();
+            if (consumed > 0) {
+                inventory.setItem(slot, stack.copyWithCount(stack.getCount() - consumed));
+                moved = true;
+            }
+        }
+
+        if (moved) {
+            // §7 — the chest-open sound is the feedback that something happened, since the grid it went into
+            // is a list rather than a place you can watch.
+            level.playSound(
+                    null,
+                    this.pos,
+                    net.minecraft.sounds.SoundEvents.BARREL_CLOSE,
+                    net.minecraft.sounds.SoundSource.BLOCKS,
+                    0.4F,
+                    1.6F);
+        }
+    }
+
+    /**
+     * Whether a slot is kept by one of the three toggles.
+     *
+     * <p>Slot numbers rather than item identity, because "my hotbar" is a place: what is in it changes all
+     * day, and the point of the toggle is that the place is protected.
+     */
+    private boolean keptSlot(Inventory inventory, int slot, KeepList keep) {
+        if (keep.keepHotbar() && Inventory.isHotbarSlot(slot)) {
+            return true;
+        }
+        if (keep.keepOffhand() && slot == Inventory.SLOT_OFFHAND) {
+            return true;
+        }
+        if (!keep.keepArmour()) {
+            return false;
+        }
+        // Vanilla's own mapping of slot number to equipment slot, rather than a hardcoded range: armour, the
+        // body slot and the saddle slot all live above the main inventory and the numbers have moved before.
+        EquipmentSlot equipment = Inventory.EQUIPMENT_SLOT_MAPPING.get(slot);
+        return equipment != null && equipment != EquipmentSlot.MAINHAND && equipment != EquipmentSlot.OFFHAND;
+    }
+
+    /** Stores an edited keep list and echoes it back, so the screen draws what the server actually has. */
+    public void handle(KeepListPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        if (player == null || !this.stillValid(player)) {
+            return;
+        }
+        player.setData(VSAttachments.KEEP_LIST.get(), payload.keepList());
+        PacketDistributor.sendToPlayer(
+                player, new KeepListPayload(this.containerId, payload.keepList()));
+    }
+
+    private void depositCarried(ServerLevel level, NetworkGraphData data) {
+        ItemStack carried = this.getCarried();
+        if (carried.isEmpty()) {
+            return;
+        }
+
+        ItemResource resource = ItemResource.of(carried);
+        NetworkRouter.Result result = NetworkRouter.insert(
+                level, data, this.network(), resource, carried.getCount(), false);
+
+        int consumed = result.moved() + result.voided();
+        if (consumed <= 0) {
+            // §5.6 — a failed deposit stays on your cursor. Nothing is dropped, nothing disappears.
+            return;
+        }
+        this.setCarried(carried.copyWithCount(carried.getCount() - consumed));
+    }
+
+    private void withdraw(
+            ServerPlayer player,
+            ServerLevel level,
+            NetworkGraphData data,
+            TerminalActionPayload payload,
+            boolean toInventory) {
+        ItemResource resource = payload.resource();
+        if (resource.isEmpty()) {
+            return;
+        }
+
+        int wanted = Math.min(Math.max(1, payload.amount()), resource.getMaxStackSize());
+        if (!toInventory && !this.getCarried().isEmpty()) {
+            // Withdrawing onto a full cursor would either void what is held or silently merge into it; asking
+            // the player to put down what they are carrying first is the honest option.
+            if (!ItemResource.of(this.getCarried()).equals(resource)) {
+                return;
+            }
+            wanted = Math.min(wanted, resource.getMaxStackSize() - this.getCarried().getCount());
+            if (wanted <= 0) {
+                return;
+            }
+        }
+
+        // §5.3 — a player may always break a reserve, but never by accident.
+        int breach = NetworkRouter.reserveBreach(level, data, this.network(), resource, wanted);
+        if (breach > 0 && !payload.confirmed()) {
+            long available = data.index().totalOf(data.wiring().linksIn(this.network()), resource);
+            PacketDistributor.sendToPlayer(
+                    player,
+                    new ReserveWarningPayload(
+                            this.containerId,
+                            resource,
+                            wanted,
+                            NetworkRouter.reserveOf(data, this.network(), resource),
+                            Math.max(0L, available - wanted)));
+            return;
+        }
+
+        NetworkRouter.Result result = NetworkRouter.extract(
+                level, data, this.network(), resource, wanted, this.pos.asLong(), false, false);
+        if (result.moved() <= 0) {
+            return;
+        }
+
+        if (toInventory) {
+            this.giveToPlayer(player, resource, result.moved(), level, data);
+        } else {
+            ItemStack carried = this.getCarried();
+            this.setCarried(carried.isEmpty()
+                    ? resource.toStack(result.moved())
+                    : carried.copyWithCount(carried.getCount() + result.moved()));
+        }
+    }
+
+    /**
+     * Puts a withdrawal in the player's inventory, and puts back whatever did not fit.
+     *
+     * <p>The put-back is what stops a full inventory from eating a withdrawal: the items were already taken out
+     * of the network, so refusing to handle the remainder would destroy them.
+     */
+    private void giveToPlayer(
+            ServerPlayer player, ItemResource resource, int amount, ServerLevel level, NetworkGraphData data) {
+        int accepted;
+        try (Transaction transaction = Transaction.openRoot()) {
+            accepted = PlayerInventoryWrapper.of(player).insert(resource, amount, transaction);
+            transaction.commit();
+        }
+        int leftover = amount - accepted;
+        if (leftover > 0) {
+            NetworkRouter.Result returned =
+                    NetworkRouter.insert(level, data, this.network(), resource, leftover, false);
+            int stillHeld = leftover - returned.moved() - returned.voided();
+            if (stillHeld > 0) {
+                player.drop(resource.toStack(stillHeld), false);
+            }
+        }
+    }
+
+    // ------------------------------------------------------- the planner (§4.6)
+
+    /** "How would I make this?" — answered in {@link TerminalCrafting}, which nothing moves. */
+    public void handle(CraftQueryPayload payload) {
+        TerminalCrafting.query(this, payload);
+    }
+
+    /** "Run it." Re-planned server-side before a single item moves. */
+    public void handle(CraftStartPayload payload) {
+        TerminalCrafting.start(this, payload);
+    }
+
+    // ---------------------------------------------------------- crafting (§4.5)
+
+    /**
+     * The grid changed, so the result is re-resolved.
+     *
+     * <p>Called by the crafting container itself on every edit, which is also what a JEI transfer goes through
+     * — so filling the grid from a recipe and filling it by hand cannot end up with different results.
+     */
+    @Override
+    public void slotsChanged(net.minecraft.world.Container container) {
+        super.slotsChanged(container);
+        ServerLevel level = this.serverLevel();
+        if (this.crafting != null && level != null) {
+            this.crafting.recipeChanged(level);
+        }
+    }
+
+    /**
+     * Closing a Crafting Terminal hands the grid to the block, or to the network if there is no block.
+     *
+     * <p>A terminal in a wall remembers; a wireless one cannot, so its grid goes back to the network, then the
+     * player, then the floor (§5.6) exactly as before. Either way nothing is left anywhere it can be lost.
+     */
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (this.crafting == null) {
+            return;
+        }
+        if (this.craftingBlock() instanceof CraftingTerminalBlockEntity terminal) {
+            terminal.storeGrid(this.crafting.snapshot());
+            this.crafting.forget();
+        } else {
+            this.crafting.returnContents(this.serverLevel(), this.data(), this.network());
+        }
+    }
+
+    /**
+     * The Clear button under the 3×3 (§4.5).
+     *
+     * <p>Now that the grid persists, emptying it has to be something a player can ask for; before, closing the
+     * screen was the way. Same destination as the old close: the network, then the pack, then the floor.
+     */
+    private void clearGrid(ServerPlayer player, ServerLevel level, NetworkGraphData data) {
+        if (this.crafting != null && this.crafting.clearToNetwork(level, data, this.network())) {
+            level.playSound(
+                    null,
+                    player.blockPosition(),
+                    net.minecraft.sounds.SoundEvents.ITEM_PICKUP,
+                    net.minecraft.sounds.SoundSource.PLAYERS,
+                    0.4F,
+                    1.4F);
+        }
+    }
+
+    /** The result slot is not a place a shift-click may gather into, exactly as in a crafting table. */
+    @Override
+    public boolean canTakeItemForPickAll(ItemStack carried, Slot target) {
+        return (this.crafting == null || !this.crafting.isResultSlot(target.index))
+                && super.canTakeItemForPickAll(carried, target);
+    }
+
+    /**
+     * Adds one of the crafting section's slots.
+     *
+     * <p>{@code addSlot} is protected on vanilla's menu, so the grid — which is a field rather than a subclass —
+     * cannot call it. One package-visible line beats making the grid a subclass of the menu it belongs to.
+     */
+    void addCraftSlot(Slot slot) {
+        this.addSlot(slot);
+    }
+
+    /**
+     * Fills the crafting grid from a JEI recipe transfer (§9.3).
+     *
+     * <p>Everything the client said is re-checked: that this terminal even has a grid, that the payload names
+     * nine slots, and — inside the grid — that every named item is really in the player's inventory or on the
+     * network. A transfer that cannot be completed leaves the grid exactly as it was.
+     */
+    public void handle(vstorage.network.payload.RecipeTransferPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        ServerLevel level = this.serverLevel();
+        NetworkGraphData data = this.data();
+        if (player == null
+                || level == null
+                || data == null
+                || this.crafting == null
+                || !this.stillValid(player)
+                || payload.slots().size() != vstorage.network.payload.RecipeTransferPayload.SLOT_COUNT) {
+            return;
+        }
+
+        this.crafting.fillForTransfer(
+                level, data, this.network(), payload.slots(), payload.maxTransfer() ? 64 : 1);
+    }
+
+    /** The 3x3 and its result, or {@code null}. Package-visible: the JEI transfer handler writes into it. */
+    @Nullable NetworkCraftingGrid craftingGrid() {
+        return this.crafting;
+    }
+
+    // ----------------------------------------------------------- vanilla slots
+
+    /**
+     * Shift-clicking an inventory slot deposits it into the network (§7).
+     *
+     * <p>Always returns empty, which stops vanilla's repeat loop after one pass. The routing already moved as
+     * much as it could in one call, so a second pass would only re-run the same decision.
+     */
+    @Override
+    public ItemStack quickMoveStack(Player player, int slotIndex) {
+        Slot slot = this.slots.get(slotIndex);
+        if (!slot.hasItem()) {
+            return ItemStack.EMPTY;
+        }
+
+        ServerLevel level = this.serverLevel();
+        NetworkGraphData data = this.data();
+        if (level == null || data == null) {
+            return ItemStack.EMPTY;
+        }
+
+        // §4.5 — shift-clicking the result crafts to the limit of the materials. Handled before the deposit
+        // path below, and it has to be: depositing a result slot would hand the network a crafted item without
+        // consuming a single ingredient.
+        if (this.crafting != null && this.crafting.isResultSlot(slotIndex)) {
+            this.crafting.craftAll(level, data, this.network());
+            return ItemStack.EMPTY;
+        }
+
+        ItemStack stack = slot.getItem();
+        NetworkRouter.Result result = NetworkRouter.insert(
+                level, data, this.network(), ItemResource.of(stack), stack.getCount(), false);
+
+        int consumed = result.moved() + result.voided();
+        if (consumed > 0) {
+            slot.setByPlayer(stack.copyWithCount(stack.getCount() - consumed));
+            slot.setChanged();
+        }
+        return ItemStack.EMPTY;
+    }
+}

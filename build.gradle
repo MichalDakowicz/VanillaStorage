@@ -1,0 +1,205 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.144'
+    id 'idea'
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+// Mojang ships Java 25 to end users in 26.2, so mods target Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// Two generated roots, not one, and the reason is a trap rather than tidiness: NeoForge's data generator
+// deletes any previously-generated file under its output directory that the current run did not produce. The
+// client and server generators have to be separate JVM runs (GatherDataEvent is split by side), so pointing
+// both at one directory makes each run silently delete the other's output — whichever ran last wins, and the
+// models simply vanish. Separate roots give each run its own territory.
+sourceSets.main.resources {
+    srcDir('src/generated/client')
+    srcDir('src/generated/server')
+    exclude('**/*.bbmodel')
+    exclude('src/generated/**/.cache')
+}
+
+repositories {
+    mavenCentral()
+    // JEI, for the terminal's recipe-viewer integration (OVERVIEW §9.3). A soft dependency: the compat
+    // classes are compiled against the API and never touched unless JEI is actually present.
+    maven {
+        name = 'Jared'
+        url = 'https://maven.blamejared.com/'
+        content { includeGroup 'mezz.jei' }
+    }
+}
+
+neoForge {
+    version = project.neo_version
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        // Data generation is split because the model/blockstate providers are client assets and the tag, recipe
+        // and loot providers are server data; NeoForge fires a separate GatherDataEvent for each side. Run both
+        // with `gradlew runData runServerData`.
+        data {
+            clientData()
+            programArguments.addAll '--mod', project.mod_id, '--all',
+                    '--output', file('src/generated/client/').getAbsolutePath(),
+                    '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        serverData {
+            serverData()
+            programArguments.addAll '--mod', project.mod_id, '--all',
+                    '--output', file('src/generated/server/').getAbsolutePath(),
+                    '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        configureEach {
+            systemProperty 'forge.logging.markers', ''
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+configurations {
+    // Dependencies that should be present when running the dev client but never published as ours: the full
+    // JEI jar, so the soft integration can actually be exercised, without making JEI a hard dependency of the
+    // mod we ship.
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    // OVERVIEW §9.3 — JEI is a soft dependency. The API is compile-only so nothing in the mod links against
+    // JEI at runtime unless the player installed it; the full jar is a local runtime dependency so the
+    // integration can actually be exercised in the dev client.
+    compileOnly "mezz.jei:jei-${jei_minecraft_version}-neoforge-api:${jei_version}"
+    localRuntime "mezz.jei:jei-${jei_minecraft_version}-neoforge:${jei_version}"
+
+    // Unit tests are deliberately Minecraft-free so they stay instant: the pure-logic layers (graph
+    // connectivity, routing order, salvage arithmetic) are written without game imports and tested
+    // here, while anything that needs a live world is covered by a gametest under the `gameTestServer`
+    // run instead. fastutil is declared explicitly because it reaches main only transitively through
+    // the Minecraft artifact, which the test classpath does not carry.
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation "it.unimi.dsi:fastutil:${fastutil_version}"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    // The performance harness is opt-in: `-PvstoragePerf` enables the timing assertions so that a
+    // slow CI runner cannot fail an ordinary build.
+    systemProperty 'vstorage.perf', providers.gradleProperty('vstoragePerf').isPresent()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+    }
+}
+
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
+
+/**
+ * Copies the built jar into an external launcher profile.
+ *
+ * The dev client is the fast loop, but it is a lonely one: it has JEI and nothing else. A real profile has
+ * Sophisticated Storage and Backpacks (the OVERVIEW section 9 compat targets), Jade, Sodium and a newer JEI than
+ * the one we compile against, which is where integration and rendering problems actually show up.
+ *
+ * Opt-in and local: set vstorageDeployDir in gradle.properties or pass -PvstorageDeployDir=... on the command
+ * line. With it unset the task is skipped rather than failing, so a clean checkout builds without it.
+ */
+tasks.register('deployJar', Copy) {
+    description = 'Copies the mod jar into the launcher profile named by vstorageDeployDir.'
+    group = 'vanilla storage'
+
+    def target = providers.gradleProperty('vstorageDeployDir')
+    onlyIf { target.isPresent() }
+
+    from tasks.named('jar')
+    into target.orElse(layout.buildDirectory.dir('libs').map { it.asFile.absolutePath })
+
+    // Captured outside the action: a Copy task has no archivesName of its own, and reaching for the project's
+    // during execution is the configuration-cache mistake as well as a missing property.
+    def jarName = "${base.archivesName.get()}-${version}.jar"
+    doLast {
+        if (target.isPresent()) {
+            logger.lifecycle("Deployed ${jarName} to ${target.get()}")
+        }
+    }
+}

@@ -1,0 +1,883 @@
+package vstorage.client.screen;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.Optional;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+import vstorage.menu.TerminalMenu;
+import vstorage.network.graph.NetworkStatus;
+import vstorage.network.payload.ReserveWarningPayload;
+import vstorage.network.payload.KeepListPayload;
+import vstorage.network.payload.TerminalActionPayload;
+import vstorage.network.payload.TerminalLayoutPayload;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import vstorage.network.sync.NetworkItemEntry;
+import vstorage.settings.KeepList;
+import vstorage.settings.TerminalLayout;
+
+/**
+ * The Storage Terminal's screen (OVERVIEW §7).
+ *
+ * <p>The grid is not made of slots — see {@link TerminalMenu} for why — so this class owns the hit testing,
+ * the scrolling and the click semantics that vanilla would otherwise provide. What it gains for that is a view
+ * that costs nothing per tick and a list that can be re-filtered on every keystroke without touching the
+ * server (§10).
+ *
+ * <p>Click semantics follow §7 exactly, because they are the ones a player already knows from other storage
+ * mods: left takes a stack, right takes half, middle takes a full stack, shift sends it to the inventory, and a
+ * click with something on the cursor deposits it. Nothing here can destroy an item — a refused deposit stays on
+ * the cursor (§5.6), and a withdrawal that will not fit comes back to the network.
+ */
+public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
+    private static final int SCROLLBAR_WIDTH = TerminalMenu.SCROLLBAR_WIDTH;
+
+    /** The resize grip's square, in the panel's bottom-right corner of the grid area. */
+    private static final int GRIP = 8;
+    private static final int SEARCH_HEIGHT = 12;
+
+    private EditBox search;
+    private Button sortButton;
+    private @Nullable Button hotbarToggle;
+    private @Nullable Button offhandToggle;
+    private @Nullable Button armourToggle;
+
+    private TerminalView.Sort sort = TerminalView.Sort.NAME;
+    private boolean descending;
+
+    /** The filtered, ordered cells the grid draws, rebuilt only when the list or the query changed. */
+    private List<TerminalCell> visible = List.of();
+
+    /**
+     * Which non-stackable groups are open (§4.13).
+     *
+     * <p>Kept by item rather than by resource, because the group is the item: a pickaxe group stays open while
+     * the particular pickaxes inside it come and go.
+     */
+    private final Set<Item> expandedGroups = new HashSet<>();
+
+    private long viewRevision = Long.MIN_VALUE;
+    private String appliedQuery = "";
+    private int scrollRow;
+
+    /** The last query either side of the search sync sent, so the two boxes cannot chase each other (§9.3). */
+    private String lastBridgeQuery = "";
+
+    /**
+     * The query, sort and scroll a resize is carrying across the reopen.
+     *
+     * <p>Applying a new grid size means a new menu — slot positions are final once built — so the screen is
+     * rebuilt from scratch. Losing what you had typed at that moment would make resizing feel like a mistake,
+     * so the three pieces of view state that are the player's, rather than the network's, are handed over.
+     */
+    private static String carriedQuery = "";
+
+    private static TerminalView.Sort carriedSort;
+
+    private static boolean carriedDescending;
+
+    /** The size being dragged out, or null when no resize is in progress. */
+    private @Nullable TerminalLayout dragLayout;
+
+    public TerminalScreen(TerminalMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title, menu.imageWidth(), menu.imageHeight());
+        this.inventoryLabelY = menu.inventoryTop() - 11;
+    }
+
+    /** Where the Clear button sits: clear of the result slot, inside the narrowest panel the terminal has. */
+    private static final int CLEAR_BUTTON_X = 96;
+
+    /** §4.6 — the crafting planner, drawn over the grid when it is open. */
+    private @Nullable PlannerOverlay planner;
+
+    /** Whether clicking a grid item asks the planner about it instead of withdrawing it. */
+    private boolean craftMode;
+
+    private @Nullable Button craftButton;
+
+    @Override
+    protected void init() {
+        super.init();
+        this.planner = new PlannerOverlay(this.menu, this.font);
+
+        this.search = new EditBox(
+                this.font,
+                this.leftPos + TerminalMenu.GRID_LEFT + 1,
+                this.topPos + 16,
+                108,
+                SEARCH_HEIGHT,
+                Component.translatable("gui.vstorage.search"));
+        this.search.setBordered(false);
+        this.search.setMaxLength(64);
+        this.search.setHint(Component.translatable("gui.vstorage.search.hint"));
+
+        // §7, §9.3 — two-way search sync. Opening the terminal adopts whatever the recipe viewer is already
+        // filtering on, so "I was looking for redstone in JEI" carries into the terminal without retyping.
+        String existing = SearchBridge.pull();
+        if (existing != null && !existing.isBlank()) {
+            this.search.setValue(existing);
+            this.lastBridgeQuery = existing;
+        }
+        this.search.setResponder(this::onSearchChanged);
+
+        if (!carriedQuery.isEmpty()) {
+            // Coming back from a resize, not opening fresh.
+            this.search.setValue(carriedQuery);
+            carriedQuery = "";
+        }
+        if (carriedSort != null) {
+            this.sort = carriedSort;
+            this.descending = carriedDescending;
+            carriedSort = null;
+        }
+
+        // Focused on open: the first thing anybody does with a terminal is look for something.
+        this.setInitialFocus(this.search);
+        this.addRenderableWidget(this.search);
+
+        // §7's keep-list toggles: hotbar, offhand, armour. Three letters rather than three words, on the
+        // inventory's own label row, because that is the inventory they are talking about.
+        int toggleY = this.topPos + this.menu.inventoryTop() - 13;
+        int toggleX = this.leftPos + this.menu.imageWidth() - 8 - 3 * 17;
+        this.hotbarToggle = this.keepToggle("gui.vstorage.keep.hotbar", toggleX, toggleY, keep -> keep.withHotbar(!keep.keepHotbar()));
+        this.offhandToggle = this.keepToggle("gui.vstorage.keep.offhand", toggleX + 17, toggleY, keep -> keep.withOffhand(!keep.keepOffhand()));
+        this.armourToggle = this.keepToggle("gui.vstorage.keep.armour", toggleX + 34, toggleY, keep -> keep.withArmour(!keep.keepArmour()));
+
+        this.sortButton = Button.builder(this.sortLabel(), button -> this.cycleSort())
+                .bounds(this.leftPos + this.menu.imageWidth() - 68, this.topPos + 14, 60, 16)
+                .build();
+        this.addRenderableWidget(this.sortButton);
+
+        // §4.6 — the Craft toggle. On the keep-toggle row rather than beside Sort, because that row has the
+        // space at every grid width the terminal can be resized to and the top row does not.
+        this.craftButton = Button.builder(
+                        Component.translatable("gui.vstorage.craft.toggle.short"),
+                        button -> this.toggleCraftMode())
+                .bounds(toggleX - 18, toggleY, 16, 16)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.craft.toggle")))
+                .build();
+        this.craftButton.visible = this.menu.canCraft();
+        this.addRenderableWidget(this.craftButton);
+
+        // §4.5 — Clear, to the right of the result slot. It exists because the grid now persists across a
+        // close: emptying it used to be a side effect of shutting the screen, and a behaviour a player relied
+        // on cannot simply vanish — it has to become a button.
+        if (this.menu.hasCraftingGrid()) {
+            this.addRenderableWidget(Button.builder(
+                            Component.literal("x"),
+                            button -> this.send(
+                                    TerminalActionPayload.Action.CLEAR_GRID, ItemResource.EMPTY, 0, false))
+                    .bounds(
+                            this.leftPos + CLEAR_BUTTON_X,
+                            this.topPos + this.menu.craftingTop() + 19,
+                            14,
+                            14)
+                    .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                            Component.translatable("gui.vstorage.craft.clear")))
+                    .build());
+        }
+    }
+
+    /**
+     * Turns the grid from "click to withdraw" into "click to plan" (§4.6).
+     *
+     * <p>A mode rather than a modifier, because the two actions are not variations of each other: one takes
+     * items out and one asks a question, and a shift-click that sometimes emptied a chest and sometimes opened a
+     * diagram would be the worst of both.
+     */
+    private void toggleCraftMode() {
+        this.craftMode = !this.craftMode;
+        if (!this.craftMode && this.planner != null) {
+            this.planner.close();
+        }
+    }
+
+    /** One keep-list toggle: a letter that is bright when the thing it names is being kept. */
+    private Button keepToggle(String key, int x, int y, java.util.function.UnaryOperator<KeepList> edit) {
+        Button button = Button.builder(
+                        Component.translatable(key + ".short"),
+                        pressed -> this.sendKeepList(edit.apply(this.menu.keepList())))
+                .bounds(x, y, 16, 16)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(key)))
+                .build();
+        this.addRenderableWidget(button);
+        return button;
+    }
+
+    private void sendKeepList(KeepList keepList) {
+        ClientPacketDistributor.sendToServer(new KeepListPayload(this.menu.containerId, keepList));
+    }
+
+    private Component sortLabel() {
+        return Component.translatable(
+                "gui.vstorage.sort",
+                Component.translatable(this.sort.translationKey()),
+                Component.literal(this.descending ? "▼" : "▲"));
+    }
+
+    /**
+     * One button, two axes: clicking cycles the sort, and shift-clicking flips the direction.
+     *
+     * <p>A separate direction toggle would be a second control for something a player changes far less often
+     * than the sort itself, on a screen where horizontal space is the scarce thing.
+     */
+    private void cycleSort() {
+        if (this.minecraft != null && this.minecraft.hasShiftDown()) {
+            this.descending = !this.descending;
+        } else {
+            this.sort = this.sort.next();
+        }
+        this.sortButton.setMessage(this.sortLabel());
+        this.viewRevision = Long.MIN_VALUE;
+    }
+
+    // ------------------------------------------------------------------- state
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        this.syncSearchFromBridge();
+        this.refreshView();
+        this.refreshKeepToggles();
+        if (this.planner != null) {
+            this.planner.tick();
+        }
+        if (this.craftButton != null) {
+            // The button appears the moment a bench joins the network and goes when it leaves; the mode goes
+            // with it, so a network that stopped being able to craft cannot leave the grid in planning mode.
+            this.craftButton.visible = this.menu.canCraft();
+            this.craftButton.setMessage(toggleLabel("gui.vstorage.craft.toggle.short", this.craftMode));
+            if (!this.menu.canCraft() && this.craftMode) {
+                this.craftMode = false;
+                if (this.planner != null) {
+                    this.planner.close();
+                }
+            }
+        }
+    }
+
+    /** Keeps the three toggles reading what the server stored, not what was clicked. */
+    private void refreshKeepToggles() {
+        KeepList keep = this.menu.keepList();
+        if (this.hotbarToggle != null) {
+            this.hotbarToggle.setMessage(toggleLabel("gui.vstorage.keep.hotbar.short", keep.keepHotbar()));
+            this.offhandToggle.setMessage(toggleLabel("gui.vstorage.keep.offhand.short", keep.keepOffhand()));
+            this.armourToggle.setMessage(toggleLabel("gui.vstorage.keep.armour.short", keep.keepArmour()));
+        }
+    }
+
+    private static Component toggleLabel(String key, boolean on) {
+        return Component.translatable(key)
+                .withStyle(on ? net.minecraft.ChatFormatting.WHITE : net.minecraft.ChatFormatting.DARK_GRAY);
+    }
+
+    /** The terminal's half of the sync: our query goes out to the recipe viewer as it is typed. */
+    private void onSearchChanged(String query) {
+        if (!query.equals(this.lastBridgeQuery)) {
+            this.lastBridgeQuery = query;
+            SearchBridge.push(query);
+        }
+    }
+
+    /**
+     * The other half: a query typed into the recipe viewer comes back here.
+     *
+     * <p>Polled rather than pushed because JEI has no "filter text changed" callback, and guarded by the last
+     * value either side sent so the two boxes cannot chase each other in a loop.
+     */
+    private void syncSearchFromBridge() {
+        if (this.search == null || !SearchBridge.isConnected()) {
+            return;
+        }
+        String external = SearchBridge.pull();
+        if (external == null || external.equals(this.lastBridgeQuery)) {
+            return;
+        }
+        this.lastBridgeQuery = external;
+        this.search.setValue(external);
+    }
+
+    /** Rebuilds the filtered list, but only when the synced list or the query actually changed. */
+    private void refreshView() {
+        String query = this.search == null ? "" : this.search.getValue();
+        if (this.viewRevision == this.menu.clientRevision() && query.equals(this.appliedQuery)) {
+            return;
+        }
+        this.viewRevision = this.menu.clientRevision();
+        this.appliedQuery = query;
+        this.visible = TerminalView.build(
+                this.menu.entries(), query, this.sort, this.descending, this.expandedGroups);
+        this.scrollRow = Math.min(this.scrollRow, this.maxScrollRow());
+    }
+
+    private int maxScrollRow() {
+        int rows = Math.ceilDiv(this.visible.size(), this.menu.gridColumns());
+        return Math.max(0, rows - this.menu.gridRows());
+    }
+
+    /**
+     * One grid cell and where it is on screen, for recipe viewers (§9.3).
+     *
+     * <p>The grid is not made of slots, so JEI cannot find what the mouse is over on its own; this is what it
+     * is told instead.
+     */
+    public record HoveredCell(ItemResource resource, int x, int y) {}
+
+    /** The cell under the mouse, in screen coordinates, or {@code null}. */
+    public @org.jspecify.annotations.Nullable HoveredCell hoveredCell(double mouseX, double mouseY) {
+        int index = this.cellAt(mouseX, mouseY);
+        if (index < 0) {
+            return null;
+        }
+        int column = ((int) mouseX - this.leftPos - TerminalMenu.GRID_LEFT) / TerminalMenu.CELL;
+        int row = ((int) mouseY - this.topPos - TerminalMenu.GRID_TOP) / TerminalMenu.CELL;
+        return new HoveredCell(
+                this.visible.get(index).resource(),
+                this.leftPos + TerminalMenu.GRID_LEFT + column * TerminalMenu.CELL,
+                this.topPos + TerminalMenu.GRID_TOP + row * TerminalMenu.CELL);
+    }
+
+    /** The row index at a screen position, or -1 if the position is not over the grid. */
+    private int cellAt(double mouseX, double mouseY) {
+        int x = (int) mouseX - this.leftPos - TerminalMenu.GRID_LEFT;
+        int y = (int) mouseY - this.topPos - TerminalMenu.GRID_TOP;
+        if (x < 0 || y < 0) {
+            return -1;
+        }
+        int column = x / TerminalMenu.CELL;
+        int row = y / TerminalMenu.CELL;
+        if (column >= this.menu.gridColumns() || row >= this.menu.gridRows()) {
+            return -1;
+        }
+        int index = (this.scrollRow + row) * this.menu.gridColumns() + column;
+        return index < this.visible.size() ? index : -1;
+    }
+
+    // ----------------------------------------------------------------- drawing
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+        super.extractBackground(graphics, mouseX, mouseY, partial);
+
+        VSPanel.panel(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
+        VSPanel.inset(graphics, this.leftPos + TerminalMenu.GRID_LEFT - 1, this.topPos + 14, 110, SEARCH_HEIGHT + 2);
+
+        for (int row = 0; row < this.menu.gridRows(); row++) {
+            for (int column = 0; column < this.menu.gridColumns(); column++) {
+                VSPanel.slot(
+                        graphics,
+                        this.leftPos + TerminalMenu.GRID_LEFT + column * TerminalMenu.CELL,
+                        this.topPos + TerminalMenu.GRID_TOP + row * TerminalMenu.CELL);
+            }
+        }
+
+        this.drawScrollbar(graphics);
+        this.drawGrip(graphics);
+        for (int i = 0; i < this.menu.slots.size(); i++) {
+            VSPanel.slot(
+                    graphics,
+                    this.leftPos + this.menu.slots.get(i).x,
+                    this.topPos + this.menu.slots.get(i).y);
+        }
+    }
+
+    /**
+     * The resize handle, and the outline of the size a drag is about to ask for (§7).
+     *
+     * <p>The outline is what makes a resize that only applies on release feel immediate: you are choosing a
+     * size and watching it, and the reopen that actually applies it happens once, at the end, instead of forty
+     * times on the way there.
+     */
+    private void drawGrip(GuiGraphicsExtractor graphics) {
+        int x = this.leftPos + this.gripX();
+        int y = this.topPos + this.gripY();
+        for (int i = 0; i < 3; i++) {
+            int offset = i * 3;
+            graphics.fill(x + offset, y + GRIP - offset - 2, x + GRIP - offset, y + GRIP - offset - 1, VSPanel.SHADOW);
+        }
+
+        TerminalLayout dragged = this.dragLayout;
+        if (dragged == null) {
+            return;
+        }
+        // The grid, not the panel. Outlining the whole window — inventory included — was technically the size
+        // the terminal would become, and it read as "your inventory is about to resize", which is not a thing
+        // that can happen. The grid is what the drag is choosing.
+        int width = dragged.columns() * TerminalMenu.CELL + SCROLLBAR_WIDTH + 6;
+        int height = dragged.rows() * TerminalMenu.CELL;
+        graphics.outline(
+                this.leftPos + TerminalMenu.GRID_LEFT,
+                this.topPos + TerminalMenu.GRID_TOP,
+                width,
+                height,
+                0xFFFFFFFF);
+    }
+
+    /**
+     * A corner mark on every inventory slot holding a pinned item (§7).
+     *
+     * <p>Quick deposit is one key away, so what it will not take has to be visible without hovering anything:
+     * the mark is the answer to "will Space eat this".
+     *
+     * <p><b>Drawn from the tooltip pass, not the background one.</b> It used to be drawn in
+     * {@code extractBackground} — before the slot sprites and long before the items — so every mark was painted
+     * over twice and the first test round reported it as "amber corner doesn't appear but doesn't deposit": the
+     * behaviour was right and the only thing missing was the pixel that says so. This pass runs above
+     * everything, which is the only place a mark on top of an item can go.
+     */
+    private void drawPins(GuiGraphicsExtractor graphics) {
+        KeepList keep = this.menu.keepList();
+        for (Slot slot : this.menu.slots) {
+            if (slot.hasItem() && keep.keeps(slot.getItem())) {
+                int x = this.leftPos + slot.x;
+                int y = this.topPos + slot.y;
+                graphics.fill(x + 13, y - 1, x + 17, y + 3, 0xFFE0A030);
+            }
+        }
+    }
+
+    private void drawScrollbar(GuiGraphicsExtractor graphics) {
+        int x = this.leftPos + this.menu.imageWidth() - SCROLLBAR_WIDTH - 6;
+        int y = this.topPos + TerminalMenu.GRID_TOP;
+        int height = this.menu.gridRows() * TerminalMenu.CELL;
+        VSPanel.inset(graphics, x, y, SCROLLBAR_WIDTH, height);
+
+        int max = this.maxScrollRow();
+        int knobHeight = max == 0 ? height : Math.max(12, height / (max + this.menu.gridRows()));
+        int travel = height - knobHeight;
+        int offset = max == 0 ? 0 : Math.round((float) this.scrollRow / max * travel);
+        graphics.fill(x + 1, y + offset + 1, x + SCROLLBAR_WIDTH - 1, y + offset + knobHeight - 1, 0xFFDBDBDB);
+    }
+
+    /**
+     * Item icons, counts and the empty-state message.
+     *
+     * <p>Drawn here rather than in the background pass because {@code extractLabels} runs inside the screen's
+     * translated pose, so everything is in GUI-relative coordinates and stays correct if the panel moves.
+     */
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        graphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, VSPanel.LABEL, false);
+        graphics.text(
+                this.font,
+                this.playerInventoryTitle,
+                this.inventoryLabelX,
+                this.inventoryLabelY,
+                VSPanel.LABEL,
+                false);
+
+        if (!this.menu.hasSynced()) {
+            // The first packet is one tick away. Drawing "nothing stored yet" until it lands would be a
+            // statement about the network rather than about the connection, and it is not true yet.
+            graphics.centeredText(
+                    this.font,
+                    Component.translatable("gui.vstorage.empty.loading"),
+                    this.imageWidth / 2,
+                    TerminalMenu.GRID_TOP + 38,
+                    VSPanel.LABEL);
+            return;
+        }
+        if (this.menu.clientStatus() != NetworkStatus.ACTIVE) {
+            this.drawEmptyState(graphics);
+            return;
+        }
+        if (this.visible.isEmpty()) {
+            graphics.centeredText(
+                    this.font,
+                    Component.translatable(
+                            this.appliedQuery.isBlank()
+                                    ? "gui.vstorage.empty.network"
+                                    : "gui.vstorage.empty.search"),
+                    this.imageWidth / 2,
+                    TerminalMenu.GRID_TOP + 38,
+                    VSPanel.LABEL);
+            return;
+        }
+
+        for (int row = 0; row < this.menu.gridRows(); row++) {
+            for (int column = 0; column < this.menu.gridColumns(); column++) {
+                int index = (this.scrollRow + row) * this.menu.gridColumns() + column;
+                if (index >= this.visible.size()) {
+                    return;
+                }
+
+                TerminalCell cell = this.visible.get(index);
+                NetworkItemEntry entry = cell.entry();
+                int x = TerminalMenu.GRID_LEFT + column * TerminalMenu.CELL;
+                int y = TerminalMenu.GRID_TOP + row * TerminalMenu.CELL;
+
+                ItemStack stack = entry.resource().toStack(1);
+                graphics.item(stack, x, y);
+                graphics.itemDecorations(this.font, stack, x, y, VSPanel.shortCount(cell.total()));
+
+                if (cell.isGroup()) {
+                    // §4.13 — a hundred looted axes are one row with a corner marker, not a hundred rows. Open
+                    // it and the members appear under it, still in the grid, still one click from a withdrawal.
+                    graphics.fill(x, y, x + 3, y + 3, cell.expanded() ? 0xFFFFD24A : 0xFF8B8B8B);
+                }
+
+                // §3.3 — an item that only exists in unloaded chunks is listed, but marked, because clicking it
+                // would do nothing and a row that looks available and is not is worse than no row.
+                if (entry.availableNow() <= 0) {
+                    graphics.fill(x, y, x + 16, y + 16, 0x66000000);
+                }
+            }
+        }
+    }
+
+    /** §7 — an empty screen says what to do about it rather than just being empty. */
+    private void drawEmptyState(GuiGraphicsExtractor graphics) {
+        String key = this.menu.clientStatus() == NetworkStatus.HUB_CONFLICT
+                ? "gui.vstorage.empty.conflict"
+                : "gui.vstorage.empty.no_hub";
+        graphics.centeredText(
+                this.font,
+                Component.translatable(key),
+                this.imageWidth / 2,
+                TerminalMenu.GRID_TOP + 38,
+                VSPanel.LABEL);
+    }
+
+    @Override
+    protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        super.extractTooltip(graphics, mouseX, mouseY);
+        // Above the items, and before any of the early returns below: a pin mark is not a tooltip and must not
+        // disappear because a dialog happens to be open.
+        this.drawPins(graphics);
+
+        ReserveWarningPayload warning = this.menu.pendingReserveWarning();
+        if (warning != null) {
+            this.drawReserveWarning(graphics, warning);
+            return;
+        }
+
+        // §4.6 — the planner sits above the grid and owns the frame while it is open. Drawn from here for the
+        // same reason the reserve dialog is: this pass runs outside the panel's translation and above the slots.
+        if (this.planner != null && this.planner.isOpen()) {
+            this.planner.draw(graphics, this.leftPos, this.topPos, this.menu.imageWidth());
+            ItemResource hovered = this.planner.hovered(mouseX, mouseY, this.leftPos, this.topPos, this.menu.imageWidth());
+            if (hovered != null) {
+                graphics.setTooltipForNextFrame(
+                        this.font, List.of(hovered.getHoverName()), Optional.empty(), mouseX, mouseY);
+            }
+            return;
+        }
+
+        int index = this.cellAt(mouseX, mouseY);
+        if (index < 0) {
+            return;
+        }
+
+        TerminalCell cell = this.visible.get(index);
+        NetworkItemEntry entry = cell.entry();
+
+        // The item's own tooltip first — enchantments, durability, lore, everything a chest slot would show.
+        // The grid is not made of slots (see TerminalMenu), so none of that arrives for free, and the first test
+        // round asked for it by name: withdrawing "that pickaxe, not a pickaxe" is only possible if you can see
+        // which pickaxe it is. Our own counts go underneath.
+        ItemStack hovered = entry.resource().toStack(1);
+        List<Component> lines = new ArrayList<>(
+                this.minecraft == null ? List.of(hovered.getHoverName()) : getTooltipFromItem(this.minecraft, hovered));
+        lines.add(Component.translatable("gui.vstorage.tooltip.stored", VSPanel.fullCount(cell.total()))
+                .withStyle(net.minecraft.ChatFormatting.GRAY));
+        if (cell.isGroup()) {
+            // The count above is the group's, so the tooltip has to say that it is a group — otherwise "12
+            // stored" on a picture of one pickaxe reads as a lie.
+            lines.add(Component.translatable("gui.vstorage.tooltip.group", cell.members().size())
+                    .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+        }
+        if (entry.reserved() > 0) {
+            lines.add(Component.translatable("gui.vstorage.tooltip.reserved", VSPanel.fullCount(entry.reserved()))
+                    .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+        }
+        if (entry.offline() > 0) {
+            lines.add(Component.translatable("gui.vstorage.tooltip.offline", VSPanel.fullCount(entry.offline()))
+                    .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+        }
+        graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+    }
+
+    /**
+     * The reserve confirmation of §5.3, drawn over the grid.
+     *
+     * <p>Deliberately blocking: while it is up, clicks go to it and not to the grid. A confirmation you can
+     * click past by accident is not a confirmation.
+     */
+    private void drawReserveWarning(GuiGraphicsExtractor graphics, ReserveWarningPayload warning) {
+        graphics.nextStratum();
+        int width = 180;
+        int height = 62;
+        int x = this.leftPos + (this.imageWidth - width) / 2;
+        int y = this.topPos + 50;
+
+        VSPanel.panel(graphics, x, y, width, height);
+        graphics.centeredText(
+                this.font,
+                Component.translatable("gui.vstorage.reserve.title"),
+                x + width / 2,
+                y + 8,
+                VSPanel.LABEL);
+        graphics.textWithWordWrap(
+                this.font,
+                Component.translatable(
+                        "gui.vstorage.reserve.body",
+                        warning.resource().getHoverName(),
+                        VSPanel.fullCount(warning.reserve()),
+                        VSPanel.fullCount(warning.wouldLeave())),
+                x + 6,
+                y + 20,
+                width - 12,
+                VSPanel.LABEL);
+        graphics.centeredText(
+                this.font,
+                Component.translatable("gui.vstorage.reserve.keys"),
+                x + width / 2,
+                y + height - 12,
+                VSPanel.LABEL);
+    }
+
+    // ------------------------------------------------------------------- input
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.planner != null && this.planner.isOpen()) {
+            return this.planner.scroll(scrollY);
+        }
+        if (scrollY != 0.0 && this.cellAtOrGrid(mouseX, mouseY)) {
+            this.scrollRow = Math.clamp(this.scrollRow - (int) Math.signum(scrollY), 0, this.maxScrollRow());
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    /** Whether the position is anywhere over the grid, including its empty cells. */
+    private boolean cellAtOrGrid(double mouseX, double mouseY) {
+        int x = (int) mouseX - this.leftPos - TerminalMenu.GRID_LEFT;
+        int y = (int) mouseY - this.topPos - TerminalMenu.GRID_TOP;
+        return x >= 0
+                && y >= 0
+                && x < this.menu.gridColumns() * TerminalMenu.CELL + SCROLLBAR_WIDTH + 6
+                && y < this.menu.gridRows() * TerminalMenu.CELL;
+    }
+
+    /** Where the resize grip sits: under the scrollbar, at the grid's bottom-right corner. */
+    private int gripX() {
+        return this.menu.imageWidth() - SCROLLBAR_WIDTH - 6;
+    }
+
+    private int gripY() {
+        return TerminalMenu.GRID_TOP + this.menu.gridRows() * TerminalMenu.CELL + 1;
+    }
+
+    private boolean overGrip(double mouseX, double mouseY) {
+        int x = (int) mouseX - this.leftPos - this.gripX();
+        int y = (int) mouseY - this.topPos - this.gripY();
+        return x >= 0 && y >= 0 && x < GRIP + 2 && y < GRIP + 2;
+    }
+
+    /** The size the current drag is asking for: one column per cell width, one row per cell height. */
+    private TerminalLayout layoutForDrag(double mouseX, double mouseY) {
+        int width = (int) mouseX - this.leftPos - TerminalMenu.GRID_LEFT;
+        int height = (int) mouseY - this.topPos - TerminalMenu.GRID_TOP;
+        return new TerminalLayout(
+                Math.round((float) height / TerminalMenu.CELL),
+                Math.round((float) width / TerminalMenu.CELL));
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (this.overGrip(event.x(), event.y())) {
+            this.dragLayout = this.menu.layout();
+            return true;
+        }
+        // Clicking anywhere that is not the search box drops its focus. The box auto-focuses on open, which is
+        // right for the common case of opening a terminal to look for something, but a box you cannot leave
+        // swallows every key the rest of the screen wants — including the space bar.
+        if (this.search != null && this.search.isFocused() && !this.search.isMouseOver(event.x(), event.y())) {
+            this.search.setFocused(false);
+            this.setFocused(null);
+        }
+        if (this.menu.pendingReserveWarning() != null) {
+            // The dialog owns every click while it is up; clicking elsewhere cancels rather than confirms.
+            this.menu.setPendingReserveWarning(null);
+            return true;
+        }
+        if (this.planner != null && this.planner.isOpen()) {
+            return this.planner.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
+        }
+
+        int index = this.cellAt(event.x(), event.y());
+        if (index >= 0) {
+            if (this.craftMode && this.planner != null && this.menu.canCraft()) {
+                this.planner.open(this.visible.get(index).entry().resource());
+                return true;
+            }
+            this.clickCell(this.visible.get(index), event.button(), event.hasShiftDown());
+            return true;
+        }
+        // §7 — right-clicking one of your own slots pins that item: "this always stays with me". The gesture
+        // is on the inventory rather than on the grid because a pin is a statement about your pack.
+        Slot slot = this.getHoveredSlot();
+        // Only over your own inventory: a Crafting Terminal's nine input slots are hovered slots too (§4.5), and
+        // pinning "this always stays with me" from a workbench slot means nothing while swallowing the click
+        // that was trying to place an ingredient.
+        if (slot != null
+                && slot.container instanceof net.minecraft.world.entity.player.Inventory
+                && slot.hasItem()
+                && event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
+                && this.minecraft != null
+                && this.minecraft.hasShiftDown()) {
+            this.sendKeepList(this.menu.keepList().togglePin(slot.getItem().getItem()));
+            return true;
+        }
+
+        if (this.cellAtOrGrid(event.x(), event.y()) && !this.menu.getCarried().isEmpty()) {
+            // Dropping a stack onto empty grid space deposits it — the natural gesture, and the only way to
+            // deposit into a network that currently holds nothing.
+            this.send(TerminalActionPayload.Action.DEPOSIT_CARRIED, ItemResource.EMPTY, 0, false);
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (this.dragLayout != null) {
+            this.dragLayout = this.layoutForDrag(event.x(), event.y());
+            return true;
+        }
+        return super.mouseDragged(event, dragX, dragY);
+    }
+
+    /**
+     * Ends a resize, and asks the server for the size that was dragged out.
+     *
+     * <p>Sent on release rather than while dragging: every applied size is a new menu, and reopening the
+     * screen forty times during one drag would be unusable. The outline drawn while dragging is what makes the
+     * delay invisible — you see the size you are choosing, and it lands when you let go.
+     */
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        TerminalLayout requested = this.dragLayout;
+        this.dragLayout = null;
+        if (requested == null) {
+            return super.mouseReleased(event);
+        }
+        if (!requested.equals(this.menu.layout())) {
+            carriedQuery = this.search == null ? "" : this.search.getValue();
+            carriedSort = this.sort;
+            carriedDescending = this.descending;
+            ClientPacketDistributor.sendToServer(
+                    new TerminalLayoutPayload(this.menu.containerId, requested));
+        }
+        return true;
+    }
+
+    private void clickCell(TerminalCell cell, int button, boolean toInventory) {
+        if (!this.menu.getCarried().isEmpty()) {
+            this.send(TerminalActionPayload.Action.DEPOSIT_CARRIED, ItemResource.EMPTY, 0, false);
+            return;
+        }
+
+        if (cell.isGroup()) {
+            // A group header is not a thing you can take: clicking it opens the pile. Withdrawing "an iron
+            // pickaxe" without saying which would pick one for you, and with tools that is exactly the
+            // decision a player wants to make themselves.
+            Item item = cell.resource().getItem();
+            if (!this.expandedGroups.remove(item)) {
+                this.expandedGroups.add(item);
+            }
+            this.viewRevision = Long.MIN_VALUE;
+            return;
+        }
+
+        NetworkItemEntry entry = cell.entry();
+        int max = entry.resource().getMaxStackSize();
+        int amount = switch (button) {
+            case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> Math.max(1, max / 2);
+            case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> max;
+            default -> max;
+        };
+        this.send(
+                toInventory
+                        ? TerminalActionPayload.Action.WITHDRAW_TO_INVENTORY
+                        : TerminalActionPayload.Action.WITHDRAW_TO_CURSOR,
+                entry.resource(),
+                amount,
+                false);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        // Escape shuts the planner before it shuts the terminal: the overlay is what the player is looking at,
+        // and losing the whole screen to a key meant for the diagram is the wrong answer.
+        if (this.planner != null && this.planner.isOpen() && event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            this.planner.close();
+            return true;
+        }
+
+        ReserveWarningPayload warning = this.menu.pendingReserveWarning();
+        if (warning != null) {
+            if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+                this.menu.setPendingReserveWarning(null);
+                this.send(
+                        TerminalActionPayload.Action.WITHDRAW_TO_CURSOR,
+                        warning.resource(),
+                        warning.amount(),
+                        true);
+                return true;
+            }
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+                this.menu.setPendingReserveWarning(null);
+                return true;
+            }
+        }
+
+        // §7 — quick deposit. Only when the search box does not have focus, or the key would be a space.
+        if (event.key() == GLFW.GLFW_KEY_SPACE && (this.search == null || !this.search.isFocused())) {
+            this.send(TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false);
+            return true;
+        }
+
+        // Escape leaves the search box before it closes the screen, so the first press is always undo-ish
+        // rather than destructive — and a player who wanted out presses it twice, which is what they would
+        // have done anyway.
+        if (this.search != null && this.search.isFocused() && event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            this.search.setFocused(false);
+            this.setFocused(null);
+            return true;
+        }
+
+        // The search box swallows keys that would otherwise close the screen or swap hotbar slots, but escape
+        // still has to close: typing into a box you cannot leave is a trap.
+        if (this.search != null && this.search.isFocused() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
+            if (this.search.keyPressed(event)) {
+                return true;
+            }
+            if (event.key() != GLFW.GLFW_KEY_TAB) {
+                return true;
+            }
+        }
+        return super.keyPressed(event);
+    }
+
+    private void send(TerminalActionPayload.Action action, ItemResource resource, int amount, boolean confirmed) {
+        ClientPacketDistributor.sendToServer(
+                new TerminalActionPayload(this.menu.containerId, action, resource, amount, confirmed));
+    }
+}

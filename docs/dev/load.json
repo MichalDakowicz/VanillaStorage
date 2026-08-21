@@ -1,0 +1,3 @@
+{
+  "values": ["vstest:smoke", "vstest:perf"]
+}

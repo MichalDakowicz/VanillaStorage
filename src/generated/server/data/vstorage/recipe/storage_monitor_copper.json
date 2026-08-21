@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "F": "minecraft:copper_ingot",
+    "G": "minecraft:glass_pane",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FGF",
+    "FKF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "copper"
+    },
+    "id": "vstorage:storage_monitor"
+  }
+}

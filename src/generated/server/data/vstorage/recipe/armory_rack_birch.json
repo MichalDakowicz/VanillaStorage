@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "minecraft:birch_planks",
+    "N": "minecraft:iron_nugget"
+  },
+  "pattern": [
+    "FNF",
+    "NCN",
+    "FNF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "birch"
+    },
+    "id": "vstorage:armory_rack"
+  }
+}

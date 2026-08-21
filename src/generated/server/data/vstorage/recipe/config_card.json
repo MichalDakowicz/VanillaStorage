@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:paper",
+    "minecraft:paper",
+    "minecraft:paper",
+    "minecraft:paper",
+    "vstorage:storage_chip"
+  ],
+  "result": {
+    "count": 4,
+    "id": "vstorage:config_card"
+  }
+}

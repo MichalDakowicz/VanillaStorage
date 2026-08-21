@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:iron_block",
+    "vstorage:storage_chip",
+    "vstorage:storage_chip",
+    "minecraft:redstone_block"
+  ],
+  "result": {
+    "id": "vstorage:network_hub"
+  }
+}

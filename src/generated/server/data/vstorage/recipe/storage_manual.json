@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:book",
+    "vstorage:storage_chip"
+  ],
+  "result": {
+    "id": "vstorage:storage_manual"
+  }
+}

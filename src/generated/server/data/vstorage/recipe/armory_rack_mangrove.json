@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "minecraft:mangrove_planks",
+    "N": "minecraft:iron_nugget"
+  },
+  "pattern": [
+    "FNF",
+    "NCN",
+    "FNF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "mangrove"
+    },
+    "id": "vstorage:armory_rack"
+  }
+}

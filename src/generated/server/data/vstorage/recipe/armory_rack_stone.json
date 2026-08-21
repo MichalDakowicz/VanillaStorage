@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "minecraft:stone",
+    "N": "minecraft:iron_nugget"
+  },
+  "pattern": [
+    "FNF",
+    "NCN",
+    "FNF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "stone"
+    },
+    "id": "vstorage:armory_rack"
+  }
+}

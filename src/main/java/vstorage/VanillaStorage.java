@@ -1,0 +1,53 @@
+package vstorage;
+
+import com.mojang.logging.LogUtils;
+import net.minecraft.resources.Identifier;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.NeoForge;
+import org.slf4j.Logger;
+import vstorage.command.VSCommands;
+import vstorage.config.VSConfig;
+import vstorage.data.VSDataGeneration;
+import vstorage.network.VSNetworkEvents;
+import vstorage.network.VSPayloads;
+import vstorage.network.graph.PackedPosSelfCheck;
+import vstorage.registry.VSRegistries;
+
+/**
+ * Entry point for Vanilla Storage.
+ *
+ * <p>The mod deliberately owns no ticking block entities for network wiring: connectivity is derived
+ * from blockstates and cached in per-level saved data, so placing or breaking a block costs one
+ * bounded graph update instead of a per-tick traversal.
+ */
+@Mod(VanillaStorage.MOD_ID)
+public class VanillaStorage {
+    public static final String MOD_ID = "vstorage";
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    public VanillaStorage(IEventBus modBus, ModContainer container) {
+        // The graph core duplicates BlockPos's packing so it can be tested without the game; refuse to
+        // start if that duplication has drifted, rather than silently corrupting clusters.
+        PackedPosSelfCheck.run();
+
+        VSRegistries.register(modBus);
+        VSDataGeneration.register(modBus);
+        VSPayloads.register(modBus);
+        VSNetworkEvents.register(NeoForge.EVENT_BUS);
+        VSCommands.register(NeoForge.EVENT_BUS);
+
+        // Server-side, because every value in it either changes gameplay or changes server cost, and a
+        // client must never hold a different opinion about them than the server does (OVERVIEW §13.6).
+        container.registerConfig(ModConfig.Type.SERVER, VSConfig.SERVER_SPEC);
+
+        LOGGER.info("Vanilla Storage loading");
+    }
+
+    /** Builds an {@link Identifier} in this mod's namespace. */
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
+}

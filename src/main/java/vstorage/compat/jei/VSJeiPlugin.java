@@ -1,0 +1,101 @@
+package vstorage.compat.jei;
+
+import java.util.List;
+import java.util.Optional;
+import mezz.jei.api.IModPlugin;
+import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.gui.builder.IClickableIngredientFactory;
+import mezz.jei.api.gui.handlers.IGuiContainerHandler;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.registration.IRecipeTransferRegistration;
+import mezz.jei.api.runtime.IClickableIngredient;
+import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import vstorage.VanillaStorage;
+import vstorage.client.screen.SearchBridge;
+import vstorage.client.screen.TerminalScreen;
+
+/**
+ * JEI integration (OVERVIEW §9.3).
+ *
+ * <p>A soft dependency in the strict sense: this is the only class in the mod that names a JEI type, it is
+ * loaded by JEI's own plugin scan, and nothing else links to it. With JEI absent the class is never touched.
+ *
+ * <p>Phase 1 ships the two halves that make sense without a crafting grid:
+ *
+ * <ul>
+ *   <li><b>Ingredient under mouse.</b> The terminal's grid is not made of slots (see {@code TerminalMenu}), so
+ *       JEI cannot find what you are pointing at by itself. This handler tells it, which is what makes R and U
+ *       work over a network item exactly as they do over a chest slot.</li>
+ *   <li><b>Two-way search sync.</b> Typing in the terminal filters JEI and the other way round, through
+ *       {@link SearchBridge} so the screen never names a JEI class.</li>
+ * </ul>
+ *
+ * <p>Phase 3 added the third half: <b>recipe transfer</b> into the Crafting Terminal's 3×3 (§4.5). It lives in
+ * {@link CraftingTransferHandler}, which is the only other class here that names a JEI type.
+ */
+@JeiPlugin
+public class VSJeiPlugin implements IModPlugin {
+    private static final Identifier UID = VanillaStorage.id("jei");
+
+    @Override
+    public Identifier getPluginUid() {
+        return UID;
+    }
+
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGuiContainerHandler(TerminalScreen.class, new TerminalGuiHandler());
+    }
+
+    @Override
+    public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
+        // §4.5 — R and U already worked over the grid; this is the other half, filling the 3x3 from a recipe.
+        // Registered for the one terminal menu type: a plain Storage Terminal has no grid and the handler says
+        // so rather than being registered for a different class.
+        registration.addRecipeTransferHandler(
+                new CraftingTransferHandler(registration.getTransferHelper()),
+                mezz.jei.api.constants.RecipeTypes.CRAFTING);
+    }
+
+    @Override
+    public void onRuntimeAvailable(IJeiRuntime runtime) {
+        SearchBridge.connect(
+                query -> runtime.getIngredientFilter().setFilterText(query),
+                () -> runtime.getIngredientFilter().getFilterText());
+    }
+
+    @Override
+    public void onRuntimeUnavailable() {
+        SearchBridge.connect(null, null);
+    }
+
+    /**
+     * Tells JEI what the terminal is showing where.
+     *
+     * <p>{@code getGuiExtraAreas} is empty because the terminal draws nothing outside its own panel; if the
+     * resizable layout of Phase 2 (§14, 2.4) ever puts a control outside the frame, it goes here so JEI's
+     * overlay moves out of its way instead of overlapping it.
+     */
+    private static final class TerminalGuiHandler implements IGuiContainerHandler<TerminalScreen> {
+        @Override
+        public List<Rect2i> getGuiExtraAreas(TerminalScreen screen) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
+                IClickableIngredientFactory factory, TerminalScreen screen, double mouseX, double mouseY) {
+            TerminalScreen.HoveredCell cell = screen.hoveredCell(mouseX, mouseY);
+            if (cell == null) {
+                return Optional.empty();
+            }
+            // A stack of one: JEI wants an identity to look recipes up by, and the network's count is not part
+            // of that identity — showing "3,412 iron ingots" in a recipe lookup would be noise.
+            ItemStack stack = cell.resource().toStack(1);
+            return factory.createBuilder(stack).buildWithArea(cell.x(), cell.y(), 16, 16);
+        }
+    }
+}

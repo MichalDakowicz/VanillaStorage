@@ -1,0 +1,89 @@
+package vstorage.registry;
+
+import net.minecraft.world.item.Item;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import vstorage.VanillaStorage;
+import vstorage.crafting.CraftingUpgrade;
+import vstorage.item.ConfigCardItem;
+import vstorage.item.CraftingUpgradeItem;
+import vstorage.item.StorageManualItem;
+import vstorage.item.TunerItem;
+import vstorage.item.WirelessTerminalItem;
+
+/**
+ * Item registry.
+ *
+ * <p>Everything registered here shows up in the mod's creative tab automatically, because
+ * {@link VSCreativeTab} is fed from {@link #ITEMS}'s entry list rather than from a hand-maintained
+ * second list.
+ */
+public final class VSItems {
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(VanillaStorage.MOD_ID);
+
+    /**
+     * OVERVIEW §4.12 — the shared crafting component (amethyst shard + copper ingot + redstone) that
+     * makes the whole family read as one set. It has no behaviour of its own; it exists so that every
+     * recipe in §12 can point at the same intermediate.
+     */
+    public static final DeferredItem<Item> STORAGE_CHIP = ITEMS.registerSimpleItem("storage_chip");
+
+    /**
+     * OVERVIEW §4.12 — the only handheld, and it carries no settings of its own. Single-stack because it is a
+     * tool, not a resource.
+     */
+    public static final DeferredItem<TunerItem> TUNER =
+            ITEMS.registerItem("tuner", TunerItem::new, properties -> properties.stacksTo(1));
+
+    /** OVERVIEW §11 — the guide book, with no third-party book mod behind it. */
+    public static final DeferredItem<Item> STORAGE_MANUAL =
+            ITEMS.registerItem("storage_manual", StorageManualItem::new, properties -> properties.stacksTo(1));
+
+    /**
+     * OVERVIEW §4.7 — a node's setup, copyable. Stacks to sixteen: it is a template you make several of, not
+     * a tool, and a wall of export nodes wants one card per pattern rather than one card per node.
+     */
+    public static final DeferredItem<ConfigCardItem> CONFIG_CARD =
+            ITEMS.registerItem("config_card", ConfigCardItem::new, properties -> properties.stacksTo(16));
+
+    /**
+     * OVERVIEW §4.11, §4.12 — a full terminal in your hand.
+     *
+     * <p>Single-stack, because it holds a link: two of them in one slot would be two links in one stack, and
+     * vanilla would let you split them into two identical terminals pointing at the same hub. Not damageable —
+     * §4.11 pays for wireless in build cost, never in charge.
+     */
+    public static final DeferredItem<WirelessTerminalItem> WIRELESS_TERMINAL = ITEMS.registerItem(
+            "wireless_terminal", WirelessTerminalItem::new, properties -> properties.stacksTo(1));
+
+    /**
+     * OVERVIEW §4.6 — the five Artisan Bench upgrades.
+     *
+     * <p>Registered from the enum rather than one field each, so an upgrade cannot exist in
+     * {@link CraftingUpgrade} without an item or the other way round. {@link #upgrade} looks one up when the
+     * recipe and model providers need it by name.
+     */
+    private static final java.util.Map<CraftingUpgrade, DeferredItem<CraftingUpgradeItem>> UPGRADES =
+            registerUpgrades();
+
+    private VSItems() {}
+
+    private static java.util.Map<CraftingUpgrade, DeferredItem<CraftingUpgradeItem>> registerUpgrades() {
+        java.util.EnumMap<CraftingUpgrade, DeferredItem<CraftingUpgradeItem>> map =
+                new java.util.EnumMap<>(CraftingUpgrade.class);
+        for (CraftingUpgrade upgrade : CraftingUpgrade.all()) {
+            map.put(
+                    upgrade,
+                    ITEMS.registerItem(
+                            upgrade.itemName(),
+                            properties -> new CraftingUpgradeItem(upgrade, properties),
+                            properties -> properties.stacksTo(16)));
+        }
+        return java.util.Collections.unmodifiableMap(map);
+    }
+
+    /** The item carrying one upgrade. */
+    public static DeferredItem<CraftingUpgradeItem> upgrade(CraftingUpgrade upgrade) {
+        return UPGRADES.get(upgrade);
+    }
+}

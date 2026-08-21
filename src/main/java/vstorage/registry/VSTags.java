@@ -1,0 +1,79 @@
+package vstorage.registry;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import vstorage.VanillaStorage;
+
+/**
+ * Every tag the mod reads.
+ *
+ * <p>These are the mod's datapack seams: which blocks count as storage, which containers must never be
+ * networked, what priority a third-party drawer gets, what a rack refuses, what may not be salvaged.
+ * A pack author changes behaviour by editing data, not by asking for a code change — which is why
+ * cluster membership and container defaults are tag-driven in the first place (OVERVIEW §3.1, §5.5).
+ */
+public final class VSTags {
+    private VSTags() {}
+
+    public static final class Blocks {
+        /**
+         * OVERVIEW §3.1 — blocks that count as cluster members, i.e. whose touching faces fuse two
+         * containers into one cluster. Pack-configurable so "does a shulker box count" stays a data
+         * decision.
+         */
+        public static final TagKey<Block> CLUSTER_MEMBERS = block("cluster_members");
+
+        /**
+         * OVERVIEW §4.2 — containers that must never be networked at all, whatever else they expose.
+         * Checked before {@link #CLUSTER_MEMBERS}.
+         */
+        public static final TagKey<Block> BLACKLISTED_CONTAINERS = block("blacklisted_containers");
+
+        /** OVERVIEW §5.5 — drawer-like storage: default +20 insert / +20 extract, so drawer-first needs no setup. */
+        public static final TagKey<Block> PRIORITY_DRAWER_LIKE = block("priority/drawer_like");
+
+        /** OVERVIEW §5.5 — racks: default +25 / +25, so gear never touches a chest while rack space exists. */
+        public static final TagKey<Block> PRIORITY_RACK = block("priority/rack");
+
+        /** OVERVIEW §5.5 — high-capacity bulk storage: default +10 / +10. */
+        public static final TagKey<Block> PRIORITY_BULK = block("priority/bulk");
+
+        /** OVERVIEW §5.5 — archive storage, kept out of the working set: default −10 insert / −50 extract. */
+        public static final TagKey<Block> PRIORITY_ARCHIVE = block("priority/archive");
+
+        /**
+         * OVERVIEW §4.10 — workstations a Tool Link refuses even though they provide a menu. The Tool
+         * Link's rule is otherwise open-ended by design, so this tag is the exception list rather than
+         * the allow list.
+         */
+        public static final TagKey<Block> UNLINKABLE_STATIONS = block("unlinkable_stations");
+
+        private Blocks() {}
+
+        private static TagKey<Block> block(String path) {
+            return TagKey.create(Registries.BLOCK, VanillaStorage.id(path));
+        }
+    }
+
+    public static final class Items {
+        /**
+         * OVERVIEW §4.13 — items an Armory Rack refuses on top of its inherent rule (max stack size 1
+         * and no container contents). Rejected items route onward normally; nothing is lost.
+         */
+        public static final TagKey<Item> ARMORY_RACK_DENIED = item("armory_rack_denied");
+
+        /** OVERVIEW §4.14 — items the Salvage Bench must never consume: irreplaceables and abuse cases. */
+        public static final TagKey<Item> UNSALVAGEABLE = item("unsalvageable");
+
+        /** OVERVIEW §7 — items quick deposit always keeps on the player, alongside the per-player keep list. */
+        public static final TagKey<Item> NEVER_DEPOSIT = item("never_deposit");
+
+        private Items() {}
+
+        private static TagKey<Item> item(String path) {
+            return TagKey.create(Registries.ITEM, VanillaStorage.id(path));
+        }
+    }
+}

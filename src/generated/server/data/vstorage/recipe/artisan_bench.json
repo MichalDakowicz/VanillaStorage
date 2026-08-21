@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "vstorage:crafting_terminal",
+    "minecraft:iron_block",
+    "vstorage:storage_chip",
+    "vstorage:storage_chip"
+  ],
+  "result": {
+    "id": "vstorage:artisan_bench"
+  }
+}

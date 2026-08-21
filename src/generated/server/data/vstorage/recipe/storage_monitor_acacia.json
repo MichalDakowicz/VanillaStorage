@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "F": "minecraft:acacia_planks",
+    "G": "minecraft:glass_pane",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FGF",
+    "FKF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "acacia"
+    },
+    "id": "vstorage:storage_monitor"
+  }
+}

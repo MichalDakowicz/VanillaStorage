@@ -1,0 +1,164 @@
+package vstorage.block;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import org.jspecify.annotations.Nullable;
+import vstorage.block.entity.StorageMonitorBlockEntity;
+import vstorage.network.graph.NodeKind;
+
+/**
+ * Storage Monitor — one item's count, on the wall, without opening anything (OVERVIEW §4.8).
+ *
+ * <p>Item-frame thin, so a row of them reads as a label board rather than as machinery, and the three gestures
+ * are the ones the block is for: sneak-right-click assigns the item it watches, left-click withdraws a stack,
+ * right-click deposits what you are holding. No screen, because a monitor that opened a screen would just be a
+ * worse terminal.
+ *
+ * <p>It is an access block on the network like the terminal is, so it belongs to the graph as
+ * {@link NodeKind#TERMINAL} — the kind is "something that opens a view on the network", and a monitor is
+ * exactly that with the view fixed to one row.
+ */
+public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock {
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+
+    /** Two pixels deep, flat against the wall behind it. */
+    private static final VoxelShape NORTH = Block.box(0.0, 0.0, 14.0, 16.0, 16.0, 16.0);
+    private static final VoxelShape SOUTH = Block.box(0.0, 0.0, 0.0, 16.0, 16.0, 2.0);
+    private static final VoxelShape WEST = Block.box(14.0, 0.0, 0.0, 16.0, 16.0, 16.0);
+    private static final VoxelShape EAST = Block.box(0.0, 0.0, 0.0, 2.0, 16.0, 16.0);
+
+    public StorageMonitorBlock(Properties properties) {
+        super(NodeKind.TERMINAL, properties);
+        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(FACING);
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return super.getStateForPlacement(context)
+                .setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return switch (state.getValue(FACING)) {
+            case SOUTH -> SOUTH;
+            case WEST -> WEST;
+            case EAST -> EAST;
+            default -> NORTH;
+        };
+    }
+
+    @Override
+    protected BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    protected BlockState mirror(BlockState state, Mirror mirror) {
+        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new StorageMonitorBlockEntity(pos, state);
+    }
+
+    /**
+     * Right-click with something in hand: assign it while sneaking, deposit it otherwise (§4.8).
+     *
+     * <p>Assigning is the sneak gesture because it is the rarer one — you set a monitor up once and then use
+     * it for weeks — and because putting the destructive-looking action behind a modifier means a mis-click
+     * while ferrying items cannot silently repoint the display.
+     */
+    @Override
+    protected InteractionResult useItemOn(
+            ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hit) {
+        if (stack.isEmpty() || holdingTuner(player)) {
+            // With the Tuner in hand the click is a cosmetic one (see NetworkNodeBlock#cosmeticsUnlocked);
+            // without it, a monitor's job is to take what you are holding, and it should not eat a dye to
+            // repaint itself when you meant to deposit sixteen of them.
+            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+        if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!(level.getBlockEntity(pos) instanceof StorageMonitorBlockEntity monitor)) {
+            return InteractionResult.SUCCESS_SERVER;
+        }
+
+        if (player.isShiftKeyDown()) {
+            // Reached only when the held item opts out of the sneak bypass. The gesture that actually works for
+            // an ordinary item is handled in VSNetworkEvents, which sees the click before vanilla suppresses it;
+            // this branch stays so that both routes do the same thing rather than one of them depositing.
+            monitor.assign(ItemResource.of(stack));
+            return InteractionResult.SUCCESS_SERVER;
+        }
+        monitor.deposit(serverLevel, serverPlayer, hand);
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /** Empty-handed right-click deposits nothing and says what the monitor is showing instead. */
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (level instanceof ServerLevel serverLevel
+                && player instanceof ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof StorageMonitorBlockEntity monitor) {
+            monitor.describe(serverLevel, serverPlayer);
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    /**
+     * Left-click withdraws a stack (§4.8).
+     *
+     * <p>{@code attack} rather than a break: a monitor you cannot punch for a stack of iron is missing the
+     * point of the block, and it is the one place in the mod where hitting something is a use rather than a
+     * mistake. Breaking it still works — that is a held swing against a block with almost no hardness.
+     *
+     * <p>One item a click, a stack while sneaking. The amount comes from the block entity so that the two
+     * gestures cannot disagree with the tooltip about which is which.
+     */
+    @Override
+    protected void attack(BlockState state, Level level, BlockPos pos, Player player) {
+        if (level instanceof ServerLevel serverLevel
+                && player instanceof ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof StorageMonitorBlockEntity monitor) {
+            monitor.withdraw(serverLevel, serverPlayer, monitor.withdrawAmount(serverPlayer));
+        }
+    }
+}

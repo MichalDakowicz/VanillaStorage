@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "minecraft:copper_ingot",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FCF",
+    "FKF"
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "copper"
+    },
+    "id": "vstorage:storage_terminal"
+  }
+}

@@ -1,0 +1,800 @@
+# Vanilla Storage — Design Overview
+
+**Mod id:** `vstorage` · **Display name:** Vanilla Storage
+**Target:** Minecraft 26.2 (Java) / NeoForge 26.2.x · single-player + dedicated server
+**Genre:** vanilla-styled logistics — networked storage access, no tech-mod framing
+
+---
+
+## 1. Pitch
+
+Tom's Simple Storage gives you a terminal and wires. Refined Storage gives you a real logistics
+network but replaces your chests with drives, energy, and machines.
+
+Vanilla Storage sits deliberately in between: **the network capability of Refined Storage, the
+vanilla physicality of Tom's.** Storage stays chests, barrels, and Sophisticated Storage limited
+barrels sitting in a room. Containers that touch each other are already one storage cluster; a
+single link block puts the whole cluster on the network; trims bridge clusters that stand apart.
+One terminal searches, withdraws, deposits, and crafts against all of it — with real insert and
+extract routing, priorities, filters, and a configuration screen you never have to walk to.
+
+### Non-goals (hard rules)
+
+| Not in the mod | Why |
+| --- | --- |
+| Energy / power / FE | Breaks vanilla feel, adds a second progression system |
+| Storage disks / cells / "disk space" | Capacity must be the containers you actually built |
+| Machines, processing chains, multiblocks | That is AE2/RS territory |
+| Channels / bandwidth bookkeeping | Punishes building, no fun payoff |
+| Glowing sci-fi textures | Art direction is vanilla 16×: wood, copper, iron |
+| Wrench-walking to configure anything | All tuning happens in one screen (§6) |
+
+Unlimited range and cross-dimension access are **in scope**, but gated behind a real vanilla
+build cost — see §4.11.
+
+### Pillars
+
+1. **Vanilla materially** — wood, iron, copper, redstone, amethyst, beacons. No new ore, no tiers.
+2. **Powerful logically** — priorities, filters, sub-recipe crafting, remote tool blocks.
+3. **Zero-config default that is already correct** — drawer-first insert works out of the box.
+4. **One configuration surface** — the Hub screen, visual and clickable, never a handheld wrench.
+5. **It should look like it shipped with the game** — trim-style camouflage, wood variants, dyes.
+6. **It must never be the reason a server lags** — see §10.
+
+---
+
+## 2. Feature comparison
+
+| Capability | Tom's Simple Storage | Refined Storage | **Vanilla Storage** |
+| --- | --- | --- | --- |
+| Storage medium | real containers | disks / cells | **real containers, auto-clustered** |
+| Energy | none | required | **none** |
+| Wiring per container | one connector per container | one per drive | **one link per touching cluster** |
+| Per-inventory priority | global / trim only | per-drive | **per-cluster insert *and* extract priority, drag-ordered in GUI** |
+| Item reserves | no | no | **per-item, network-wide, with confirm-to-break** |
+| Auto-routing (drawer-first) | no | partial | **yes — two-pass, container-type defaults** |
+| Autocrafting | no | full patterns + machines | **upgrade-gated, vanilla recipes, player picks the sub-recipe path** |
+| Remote workstations | no | no | **Tool Links: furnace, anvil, enchanting table… opened from anywhere** |
+| Wireless | yes | yes (energy) | **local by default; unlimited + cross-dimension via beacon uplink** |
+| Non-stackable storage | plain chests | plain disks | **Armory Rack: 54 tools/armour per block, terminal groups them** |
+| Worn-out gear | vendor trash | vendor trash | **Salvage Bench: player-chosen, durability-scaled partial return, disableable** |
+| Surplus upgraded gear | — | — | **Uncraft by tier: step backpacks and storage blocks down one tier at a time** |
+| Cosmetics | none | none | **trim-click camouflage, 12 wood families, 16 dyes** |
+| Backpack integration | no | no | **Sophisticated backpack upgrade — thin terminal beside the backpack UI** |
+
+---
+
+## 3. Core concepts
+
+### 3.1 Clusters — containers are the wiring
+
+**Any two containers that share a block face are the same cluster.** A 40-chest wall, a barrel
+stack, a drawer bank — one contiguous mass, no per-container blocks, no 3×3×3 box, no size limit.
+
+- One **Storage Link** anywhere on a cluster puts the entire cluster on the network.
+- Clusters grow and shrink as you build. Place a chest against the wall and it joins; break it and
+  it leaves. No re-linking, no re-configuring.
+- **Exclusion** is explicit and per-container: right-click a container with the **Tuner** to mark
+  it excluded (subtle red corner marker while holding the Tuner, invisible otherwise). Excluded
+  containers do not join clusters, do not propagate adjacency, and are ignored by all routing.
+  This is the only thing the handheld tool does to storage — no settings live on it.
+- Cluster membership rule is a datapack tag, so "does a shulker box count as a cluster member"
+  stays configurable per pack.
+
+### 3.2 Trims — bridging clusters
+
+**Storage Trim** joins clusters that do not touch, and joins clusters to the hub and terminals.
+
+- **A trim is a full block, one per block position.** No thin parts, no multiple trims sharing a
+  space, no multipart geometry — place it like any other block and it links whatever it touches.
+  Storage rooms are built out of solid blocks, which is exactly why it stays cheap to compute (§10).
+- **Facadeable** (§8): right-click it with any block and it wears that block's texture, so a trim run
+  through a wall reads as the wall. The Tuner reveals every facaded trim while held.
+- Waterloggable, no redstone behaviour, **no block-entity ticker**.
+- Dye tinting, 16 colours. Optional network toggle `colorSegregation` makes differently-coloured
+  trims refuse to connect — clean sub-networks with no new concept to learn (§13, Q4).
+
+### 3.3 Network
+
+A **network** is one connected graph of clusters, trims, and access blocks, anchored by exactly one
+**Network Hub**. No hub → inert. Two hubs on one graph → both flag a conflict (red outline, chat
+warning, no partial function); failures are never silent.
+
+- Nodes participate while their chunk is loaded. The mod **never force-loads chunks**. Offline
+  clusters stay listed with **last-known contents, greyed out**, excluded from extraction and
+  insertion, labelled "offline — chunk not loaded".
+- Soft caps (server config, generous): `maxClustersPerNetwork = 512`, unlimited trim length.
+  These exist for server admins, not as progression.
+
+---
+
+## 4. Blocks and items
+
+### 4.1 Network Hub — one per network, and the only config surface
+
+The brain, and the screen where the entire network is tuned. See §6 for the UI in detail.
+
+### 4.2 Storage Link
+
+One per cluster. Placed against any container; adopts that container's whole cluster. Shows the
+cluster's item count on hover (Jade/WTHIT) and a faint particle outline of cluster bounds while the
+Tuner is held. Facadeable. All of its settings — priority, filters, mode — are edited in the Hub
+screen, not on the block.
+
+Compatible containers: anything exposing an item-handler capability — vanilla chests, barrels,
+shulkers, hoppers, droppers, furnace-likes(*), Sophisticated Storage barrels/chests/**limited
+barrels**, Iron Chests, third-party blocks. `vstorage:blacklisted_containers` excludes blocks that
+must never be networked.
+
+(*) furnace-likes default to Read-only so fuel is never drained by routing.
+
+### 4.3 Storage Trim
+
+See §3.2.
+
+### 4.4 Storage Terminal
+
+The main UI (§7). Wood-variant frames. Facadeable back face so it sits flush in a wall.
+
+### 4.5 Crafting Terminal
+
+Terminal plus a 3×3 grid backed by the network: ingredients pulled from the network, results pushed
+back. JEI/EMI recipe transfer fills the grid from network contents. Shift-craft crafts to the limit
+of available materials. Favourites bar for your eight most-used recipes.
+
+### 4.6 Artisan Bench + crafting upgrades (the RS-adjacent part)
+
+Place an Artisan Bench on the network and terminals gain a **Craft** button on any item craftable
+from network contents using **vanilla recipes**. No patterns to encode, no processing chains, no
+fluids.
+
+**The crafting planner** (this is the fun part you asked for):
+
+- Request "32 torches" → the planner resolves a recipe tree and shows it as a clickable diagram.
+- Every node is coloured: green = in stock, amber = must be crafted, red = dead end.
+- Where an amber item has **more than one vanilla recipe**, the node shows the alternatives as
+  chips ("planks ← oak log / birch log / bamboo"), with in-stock counts on each. Click to choose
+  the path. Choices are remembered per player as preferences for next time.
+- Red nodes tell you exactly what is missing and how much.
+- Nothing runs until you press **Craft** and confirm the summarised plan.
+
+**Upgrades** (crafted items slotted into the Artisan Bench, capacity 4 by default):
+
+| Upgrade | Effect |
+| --- | --- |
+| **Sub-recipe Upgrade** | Unlocks tree depth beyond 1 — i.e. the whole multi-step planner above. Without it the bench only does one-step crafts |
+| **Substitution Upgrade** | Auto-picks alternate paths when the preferred one is short, instead of stopping and asking |
+| **Speed Upgrade** ×3 | Each cuts per-step craft time (default 20 ticks → 4 ticks at three upgrades) |
+| **Bulk Upgrade** | Raises the per-job item cap and lets jobs queue while you walk away |
+| **Workstation Upgrade** | Lets the planner use **Tool Link** blocks (§4.10) — furnace smelting, blasting, smithing, stonecutting — as recipe steps |
+
+Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `maxJobsPerNetwork`,
+`allowWorkstationSteps`.
+
+### 4.7 Automation nodes (no energy — fixed rate, hopper-flavoured)
+
+- **Import Node** — pulls from the container it faces into the network. 8 items per operation, one
+  operation per 8 ticks (config). Ghost-slot filter, round-robin toggle.
+- **Export Node** — pushes filtered network items into the container it faces.
+- **Stock Node** — "keep 64 iron ingots in this chest"; with an Artisan Bench it crafts to maintain
+  stock.
+- Redstone modes on all three: Always / High / Low / Pulse.
+
+### 4.8 Storage Monitor
+
+Wall-mounted, item-frame-thin. Live network count for one item, rendered in world. Left-click
+withdraws a stack, right-click deposits, sneak-right-click assigns the item. Camouflageable frame.
+
+### 4.9 Backpack Dock
+
+Holds one Sophisticated backpack; the docked backpack becomes a cluster, default priority −20 so it
+is never a dump target. "Stock from network" fills it from a Config Card filter for expeditions.
+
+### 4.10 Tool Link — remote workstations (deliberately expensive)
+
+A link block that adopts **exactly one** adjacent workstation block. Strictly 1 : 1 — no cluster
+propagation, no chaining, one Tool Link per station.
+
+**The supported list is open-ended, by rule rather than by enumeration: if the block has a UI, it can
+be linked and opened remotely.** Concretely, a block qualifies when its state provides a menu
+(vanilla's `MenuProvider` path) — which covers furnace, blast furnace, smoker, anvil, smithing table,
+enchanting table, grindstone, stonecutter, loom, cartography table, brewing stand, beacon, **and any
+modded workstation that opens a screen**, with no compatibility patch from us. A campfire has no UI,
+so it cannot be linked and cannot be opened; if a mod gives campfires a screen, it starts working
+automatically. The `vstorage:unlinkable_stations` tag exists for pack authors who want exceptions.
+
+- Any terminal (including wireless) lists linked stations in a **Workstations** tab. Click one and
+  its real vanilla menu opens, backed by the real block at its real position — so the enchanting
+  table still counts its bookshelves and the anvil still costs levels.
+- Furnace-likes gain network feeding: pull input and fuel from the network, push output back, with
+  a filter. This is the one place the mod touches a machine, and only because you asked for it.
+- **XP-producing stations claim, they do not drop.** A remote grindstone (or furnace) cannot throw
+  orbs at a player who is 400 blocks away, so the Tool Link banks the XP and the station's screen
+  grows a **Claim XP** button showing the stored amount. Disenchanting for XP is therefore a
+  grindstone operation, exactly as in vanilla — the Salvage Bench never converts enchantments (§4.14).
+- **Banked XP cap: 1,395 points** (`toolLink.xpBankCap`) — exactly the experience of levels 0→30, so
+  a full enchantment's worth always fits and you are never punished for disenchanting one good item
+  before walking home. When the bank is full the station refuses further XP-producing operations with
+  "XP bank full — claim it first" rather than voiding the experience. Banked XP persists across
+  restarts and is dropped as orbs if the Tool Link is broken.
+- Cost matches the power: iron block + amethyst block + Storage Chip + the station's own material,
+  and `maxToolLinksPerNetwork` (default 12) in config.
+- Remote use requires the station's chunk to be loaded (no force-loading, ever). Offline stations
+  grey out with "chunk not loaded".
+
+### 4.11 Wireless: Resonator, and the Beacon Uplink
+
+Three tiers, all without energy — you pay in build, not in batteries.
+
+| Tier | Requirement | Range |
+| --- | --- | --- |
+| **Local** | **Resonator** block on the network | 32-block radius per Resonator, same dimension |
+| **Unlimited (in-dimension)** | **Beacon Uplink** block on the network, within 16 blocks of an **active full-pyramid beacon** (4 layers, 164 mineral blocks, clear sky) | whole dimension |
+| **Cross-dimension** | Beacon Uplink as above, plus an **Echo Anchor** (echo shards + amethyst block) on the network, and the player carrying a linked Wireless Terminal | all dimensions |
+
+- The uplink validates its beacon continuously but cheaply — it listens for beacon block updates
+  and re-checks on a slow timer, never scanning per tick. Break the pyramid or block the sky and
+  the terminal falls back to local range with a clear message: "Uplink offline — beacon obstructed".
+- Every tier is switchable in server config (`wireless.local/unlimited/crossDimension`), so pack
+  authors can cap it wherever they like.
+- No durability, no charging, no fuel. Build the beacon, keep it standing.
+
+### 4.12 Items
+
+| Item | Function |
+| --- | --- |
+| **Tuner** | The *only* handheld, and it holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, and shows conflict markers |
+| **Config Card** | Named filter template stored in a data component — reusable across Export/Stock nodes and the Backpack Dock |
+| **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
+| **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
+| **Storage Manual** | The guide book (§11) |
+
+### 4.13 Armory Rack — dense storage for non-stackables
+
+Tools, weapons, armour, and other max-stack-1 items are the worst thing that can happen to a chest
+room: 200 items, 200 slots, all identical-looking, none stackable. The Armory Rack is the answer.
+
+- **54 slots in one block** — a double chest's worth of gear in a single block, because tool and
+  armour hoards get genuinely huge — and it accepts **only items with a max stack size of 1**; the filter is
+  inherent to the block, not configured. It is a rack, not a magic box: no compression, no hidden
+  capacity, just a purpose-built cabinet.
+- **Container items are excluded**: shulker boxes and bundles are max-stack-1 by nature but are
+  storage, not gear, and letting them in would turn a rack into 54 nested inventories. The rule is
+  "max stack size 1 **and** carries no container contents", plus the `vstorage:armory_rack_denied`
+  tag for anything else a pack wants kept out. Rejected items route onward normally — nothing is lost,
+  a shulker just goes to a chest like it always did.
+- Default priority **+25 insert / +25 extract**, so routing sends every tool and every piece of
+  armour to racks first and only spills into chests once racks are full. Zero configuration needed,
+  same as the drawer case.
+- Wood-variant frames and camouflageable back face; the model displays the last few items placed
+  (a sword, a bow, a helmet on pegs), so a wall of racks reads as an armoury rather than as a wall
+  of identical blocks.
+- Cluster-compatible like any container, so racks next to chests are one cluster with the rack's
+  hard filter doing the sorting for you.
+- Variant idea for Phase 5: a wide **Display Rack** that shows all its contents on the block face
+  for trophy walls, at lower slot count.
+
+**Terminal support matters as much as the block.** The terminal **collapses non-stackables into one
+grouped entry** — "Iron Pickaxe ×12 ▸" — expandable to the individual items with durability bars,
+enchantments, and custom names. Sort and search extend to match: `!damaged`, `>50%`,
+`*mending`, `#sword`, and "sort by durability". A hundred looted swords stop being a hundred rows.
+
+### 4.14 Salvage Bench — get something back from worn-out gear
+
+Optional, disableable, and deliberately lossy: feed it a used tool and get part of its crafting
+materials back, scaled by remaining durability.
+
+**Return formula**
+
+```
+return(item) = for each material ingredient in the item's vanilla crafting recipe:
+                 count × durabilityFraction × efficiency
+               rounded per config (floor by default)
+
+durabilityFraction = remaining durability / max durability
+efficiency         = config, default 0.5      (never 1.0 — see below)
+```
+
+An iron pickaxe costs 3 ingots. Undamaged it salvages for `3 × 1.0 × 0.5 = 1.5 → 1` ingot;
+half-worn, `3 × 0.5 × 0.5 = 0.75 → 0`. **Crafting then salvaging is a loss at every durability
+level, for every item** — that invariant is a CI test, not a hope, and it is what keeps the block
+from becoming an infinite-material loop.
+
+**Rules that keep it honest**
+
+- Materials come from the item's own recipe, so it works for modded tools with no per-item table.
+- `efficiency < 1.0` is enforced in code; setting it to 1 or higher clamps to 0.99.
+- `vstorage:unsalvageable` tag blocks the obvious abuse cases and irreplaceables (elytra, totem,
+  shulker-related, anything a pack author adds). Items with no crafting recipe return nothing.
+- **Enchantments and names are never destroyed.** The bench **refuses** enchanted or renamed items
+  outright, with the reason in the GUI ("Enchanted — use a grindstone first"). Disenchanting and its
+  XP payout stay a grindstone operation, remote grindstones included, where the XP is claimed with a
+  button (§4.10). The bench has no XP mechanic at all.
+- **Upgrade and trim materials come back in full, not scaled.** Vanilla cannot recover them, so
+  losing them to a durability multiplier would feel like a punishment:
+  - **Armour trim (decoration)** — the trim material is always returned, at 100%, regardless of
+    durability. Smithing *templates* are **not** returned: `salvage.returnTemplates = false` by
+    default, since templates are duplicable in vanilla, with the config there for packs that disagree.
+  - **Tier upgrade material** — a netherite item always returns its **netherite ingot** in full, and
+    the diamond-tier base materials underneath are then scaled by durability × efficiency as usual.
+    Same rule for any modded tier material the recipe used.
+  - So nothing in the mod ever eats a netherite ingot or a trim, and nothing about that is profitable
+    either: the recoverable part is exactly what you put in, never more.
+- Manual use always confirms with a preview: "Iron Pickaxe (47% durability) → 1 iron ingot.
+  Salvage?" Nothing is consumed before you click.
+
+**The Salvage screen — the player picks, always**
+
+Salvaging is a decision made in its own dedicated menu, never a thing that quietly happens to your
+gear. The bench's screen has three panes:
+
+- **Left — candidates.** Everything salvageable, browsable from the network as well as from your
+  inventory, grouped like the terminal's non-stackable rows, sorted by durability by default.
+  Filters for "damaged only", "below X%", item type, and "in network / in inventory".
+- **Middle — the queue.** Click an item to add it. Each queued row shows the item, its durability
+  bar, and the exact yield. Remove rows, clear all, or shift-click to queue every match.
+- **Right — the outcome.** Totals for the whole queue ("7 items → 4 iron ingots, 2 sticks,
+  1 diamond"), plus warnings in plain language for anything refused ("2 items skipped: enchanted").
+  One **Salvage** button, one confirmation, and only then is anything consumed. Results go to the
+  network through normal routing, or to your inventory if the bench is offline.
+
+Nothing in this flow has a default that destroys an item you did not click. There is no
+"salvage everything" button.
+
+**Automation, optional and paranoid** (off by default)
+
+The bench can also act as a network node, for players who want a mob-farm loot pipeline:
+
+- `salvageBench.automation = false` by default. Turning it on is a deliberate server-side choice.
+- Requires a filter — an empty filter salvages nothing, ever.
+- Durability threshold slider ("only below 10% remaining").
+- Hard refusals no filter can override: enchanted, renamed, trimmed, damage-0 items, anything in the
+  unsalvageable tag, anything pinned by your keep list (§7), and any backpack (§4.15 is manual-only).
+- Redstone modes and a per-block on/off switch.
+
+### 4.15 Uncrafting by tier — backpacks and other upgrade chains
+
+Wandering mobs drop Sophisticated backpacks, and a chest full of surplus iron backpacks is dead
+weight. The Salvage screen gains an **Uncraft** mode for items that were built by *upgrading* rather
+than by crafting from raw materials: it steps the item **down exactly one tier** and returns part of
+what that tier cost.
+
+```
+netherite backpack → diamond backpack + netherite ingot (in full — tier material, never scaled)
+diamond  backpack → gold     backpack + (diamond upgrade materials × efficiency)
+gold     backpack → iron     backpack + (gold    upgrade materials × efficiency)
+iron     backpack → leather  backpack + (iron    upgrade materials × efficiency)
+leather  backpack → leather + string        (base-tier teardown — the backpack is consumed)
+```
+
+Base tier does not survive: a leather backpack tears down into leather and string and is gone, so a
+pile of mob-dropped backpacks reduces all the way to raw materials rather than leaving a floor of
+useless leather backpacks behind.
+
+- **One click, one tier.** Queue the same backpack four times to walk it down to base — each step is
+  its own confirmed row with its own yield, so you can stop at any tier you actually want.
+- **Contents and upgrades are never destroyed.** A non-empty backpack is refused with a
+  **"Move contents to network"** button right there in the warning; installed upgrades must be
+  removed first (or pulled out by the same button). A downgrade that would shrink capacity below the
+  contents cannot be started at all. This is the one hard rule of the feature.
+- Efficiency and rounding follow §4.14 — including its tier-material rule, so netherite (or any modded
+  tier material) always comes back whole while the ordinary materials are lossy. Upgrade-then-downgrade
+  loops still never pay.
+- Also applies to the **Sophisticated Storage tier chain** (netherite → diamond → gold → iron →
+  vanilla barrel/chest), for the same reason: found and surplus storage blocks become useful again.
+
+**Datapack-driven, not hardcoded.** The tier chains live in a `vstorage:uncraft` datapack recipe
+type — `{input, output, returns[], efficiency?}` — so Sophisticated's chains ship as data files, pack
+authors can add chains for any modded gear, and removing the data file removes the behaviour. Nothing
+about this feature requires Sophisticated to be installed; with it absent, the chains simply do not
+load and the Uncraft tab shows only whatever chains other packs define.
+
+**Fully disableable**: `salvageBench.enabled = false` in server config makes the block inert and its
+recipe unavailable; the whole feature can also be removed by datapack. Pack authors who consider it
+too generous lose nothing else in the mod.
+
+---
+
+## 5. Routing: priorities, filters, reserves
+
+### 5.1 Insert algorithm
+
+```
+candidates = clusters where mode allows insert
+           && filter accepts stack
+           && capacity guard not breached
+           && (not sticky || cluster already contains stack.item)
+
+PASS 1 — top-up:   candidates that ALREADY contain the item and can merge into
+                   an existing non-full slot
+PASS 2 — new home: candidates with a free slot
+
+within each pass, sort by:
+   insertPriority DESC
+   then fewest free slots remaining   (fill up, don't smear)
+        [config: most-free instead, for round-robin spreading]
+   then stable cluster id            (deterministic, no target flicker)
+```
+
+**Why drawer-first needs no configuration:** limited barrels and drawers already contain their
+item, so Pass 1 finds them before any chest is considered. Chests only receive items with no drawer
+home. Priorities then override the details. `insertPassOrder = priority-first` disables the top-up
+pass for players who want blunt control.
+
+### 5.2 Extract algorithm
+
+```
+candidates = clusters where mode allows extract && filter accepts
+
+sort by:
+   extractPriority DESC
+   then extractStrategy:
+        CONSOLIDATE (default) — partial stacks first, so storage self-tidies
+        DRAIN_FULL            — fullest cluster first
+        NEAREST               — shortest trim distance from the terminal in use
+   then stable cluster id
+```
+
+Insert and extract priorities are independent fields, so drawers can be insert-first *and*
+extract-first, or split. Classic setup: drawers +20/+20, chests 0/0, shulker archive −10/−50,
+overflow chest −100/0.
+
+### 5.3 Item Reserves — per item, network-wide
+
+Reserves live on the **item**, not on a container, and are edited in one table in the Hub screen:
+
+| Item | Reserve | Behaviour |
+| --- | --- | --- |
+| Iron ingot | 128 | Automation (Export/Stock nodes, crafting jobs) may never take the network below 128 |
+| Oak log | 64 | Same |
+
+- Automation nodes (Export, Stock) treat a reserve as a hard floor and silently route around it.
+- **Crafting jobs may dip into a reserve, but only with your confirmation.** The planner shows it in
+  the plan — "needs 40 iron ingots; 16 of them come out of your 128 reserve" — and the Craft button
+  requires the extra confirm. Cancel and the job simply does not start. Automated stock-keeping jobs
+  never get this permission; only a job you personally confirmed does.
+- **A player may always break a reserve manually.** Withdrawing past the floor pops a confirmation:
+  "This takes iron ingots below your reserve of 128 (would leave 96). Withdraw anyway?" with
+  Confirm / Cancel and a "don't ask again this session" checkbox.
+- Reserved amounts are shown in the terminal as a dimmed sub-count under the item ("1,024 · 128
+  reserved").
+
+### 5.4 Per-cluster settings (all edited in the Hub screen)
+
+| Setting | Meaning |
+| --- | --- |
+| Insert priority / Extract priority | Independent integers, drag-ordered in the GUI |
+| Mode | Both / Insert only / Extract only / Read-only |
+| Filter | Whitelist or blacklist; items, `#tags`, `@modid`; component-sensitive toggle |
+| Capacity guard | Leave N slots free so hoppers and players still have room |
+| Sticky | Accept only items already present — turns a chest into "the arrows chest" |
+| Group | Inherit from a named Cluster Group |
+| Void overflow | Explicit, off by default, double confirmation — for cobble sinks |
+
+### 5.5 Container-type defaults (ships pre-tuned)
+
+| Container | Insert | Extract | Note |
+| --- | --- | --- | --- |
+| **Armory Rack** | **+25** | **+25** | tools and armour never touch a chest while rack space exists |
+| Sophisticated Storage **limited barrel** (drawer) | **+20** | **+20** | drawer-first out of the box |
+| Sophisticated Storage barrel / chest (upgraded) | +10 | +10 | high capacity |
+| Vanilla barrel / chest / trapped chest | 0 | 0 | baseline |
+| Shulker box | −10 | −50 | archive, not working storage |
+| Backpack Dock | −20 | −20 | mobile storage |
+| Furnace-likes, brewing stands | read-only | read-only | never auto-touched |
+
+Tag-driven (`vstorage:priority/drawer_like`, `/bulk`, `/archive`), so other mods' drawers get
+correct behaviour by joining a tag — no code change.
+
+### 5.6 Safety
+
+- Every sort ends on a stable id → no oscillation or flapping targets.
+- Items no candidate accepts are **rejected, never voided** (unless an explicit Void Overflow
+  cluster exists). Failed terminal deposits stay on your cursor.
+- Routing is inspectable: hover an item → per-cluster breakdown; ctrl-hover → where the next insert
+  would go and why ("Drawer bank — top-up pass, priority 20").
+
+---
+
+## 6. The Hub screen — one place, clickable, visual
+
+Everything configurable lives here. No wrench, no walking, no per-block screens.
+
+**Tab 1 — Map.** A live 2D graph of the network: cluster nodes sized by slot count, trims as edges,
+terminals and nodes as icons, hub at centre. Nodes are colour-coded by fill (green → amber → red)
+and greyed when offline. Click a node to select it; the inspector panel opens on the right. Ctrl-
+click "show in world" fires a particle beam to the real block. Pan, zoom, and a search box that
+highlights matching clusters.
+
+**Tab 2 — Priority ladder.** The core of intuitive configuration: a vertical list of clusters
+ordered by insert priority, **drag to reorder** — the numbers are written for you. Two columns
+(insert ladder, extract ladder) with a link toggle to keep them in sync. Each row shows container
+type icon, item count, fill bar, mode chips, and filter summary. Multi-select with shift, then set
+mode/filter/group for all selected at once.
+
+**Tab 3 — Flow.** "Where does this go?" — type or drop an item and the map animates the routing
+decision: which clusters are candidates, which pass wins, which is chosen, and *why*, as a
+readable chain ("Drawer bank wins: top-up pass, priority 20, 3 free slots"). The same panel run in
+reverse answers "where would this come from?". This makes priority tuning a thing you can see
+instead of guess.
+
+**Tab 4 — Reserves.** The per-item reserve table from §5.3, with add-by-search and live counts.
+
+**Tab 5 — Groups.** Named Cluster Groups ("Drawers", "Bulk", "Overflow"): set priority, filter, and
+mode once; assign by drag, or by "assign every cluster matching this container type". Solves the
+50-drawer problem in two clicks.
+
+**Tab 6 — Diagnostics.** Slots used/total, scan cost per tick in ms, structural rebuilds per
+minute, conflicts, offline clusters, uplink/beacon status, Tool Link status, crafting job queue.
+
+Every tab is keyboard-navigable, every value has a tooltip explaining it, and every destructive
+action (void overflow, exclusion, clearing a group) confirms first.
+
+---
+
+## 7. Terminal UX
+
+Vanilla 16× sprite work, standard container screens, and every ergonomic detail Tom's is missing.
+
+- Scrollable grid, **resizable** 3–12 rows × 9–16 columns by dragging the corner; layout saved per
+  player.
+- Search bar, auto-focus toggle, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`.
+  Two-way sync with JEI/EMI search.
+- Sort by Name / Count / Mod / Recently added / Durability / Cluster order, direction toggle,
+  persisted.
+- **Non-stackables collapse into grouped rows** ("Diamond Sword ×7 ▸") with durability bars and
+  enchantment icons on expand; search extends to `*enchantment`, `>50%`, `!damaged`, `#sword`. Ten
+  looted stone axes take one row, not ten.
+- **Quick deposit** (`Space`): dumps your inventory into the network through the routing rules —
+  and respects a **Keep List** you control:
+  - Always-keep toggles: hotbar, offhand, armour, and anything in `vstorage:never_deposit`.
+  - Per-item pins: right-click an inventory slot in the terminal to pin/unpin ("always stays with
+    me"), stored per player, shown with a small lock icon.
+  - **From a backpack:** deposits everything *except* what the backpack's own memory slots claim,
+    so an adventuring loadout refills itself and the loot goes to the network. Works from the
+    Sophisticated backpack UI too (§9).
+  - Preview on hover: a ghost count of what would move, before you press it.
+- Withdraw: click = stack, right = half, middle = max stack, shift = to inventory, drag-split.
+  Reserve breaks confirm (§5.3).
+- Tooltips show per-cluster breakdown plus totals; click through to highlight in world.
+- Empty states that say what to do ("No hub found — place a Network Hub and connect it with trims").
+- Chest-open sound on deposit; subtle item-fly particles from terminal toward the receiving cluster
+  (config, on) so routing reads at a glance.
+- Full keyboard navigation, narration strings, rebindable keys.
+
+---
+
+## 8. Cosmetics: trim-click camouflage, wood families, dyes
+
+**Camouflage works like an armour trim: hold any block, right-click the facadeable block, done.**
+No GUI, no slot, no crafting step. Right-click with an empty hand + sneak to strip it back (the
+donor block pops out). Facadeable: trims, Storage Links, Tool Links, Import/Export/Stock nodes,
+terminal back faces, monitor frames.
+
+- Rendering samples the donor block's baked quads, preserving biome tint and connected-texture
+  behaviour where the donor supports it. A whole storage wall can read as plain oak planks.
+- **Facades never hide the network from you.** Holding the Tuner (or any Vanilla Storage block)
+  switches facaded blocks to an X-ray outline overlay: the trim run, its colour, cluster bounds,
+  and link positions are all clearly visible while held, and invisible the moment you put it away.
+  Maintenance never means breaking walls to find a trim.
+- **Wood families** — trims, terminals, links, monitors, hub, docks in oak, spruce, birch, jungle,
+  acacia, dark oak, mangrove, cherry, pale oak, bamboo, crimson, warped, plus stone, deepslate, and
+  copper frames. A variant is a data component on one item (no 40-item creative tab); sneak-scroll
+  cycles a placed block through variants in world.
+- **Dye tinting** — 16 vanilla dyes on trims and frames by right-click.
+
+Art rules: no emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes
+readable from 8 blocks. No hardcoded colours; all sprites in standard paths for resource packs.
+
+---
+
+## 9. Sophisticated integration
+
+### 9.1 Backpack Terminal Upgrade (the split-menu answer)
+
+Instead of fighting Minecraft's one-menu-at-a-time limit, the integration ships as **a Sophisticated
+Backpacks upgrade item**: craft the **Terminal Upgrade** (Storage Chip + Wireless Terminal
+components), slot it into a backpack, link it to a hub, and the backpack UI gains a **thin vertical
+terminal strip beside it** — search field, a narrow item column, quick-deposit button.
+
+- Exactly the adventurer/builder case you described: tools and keepsakes stay in the backpack,
+  network items stay one click away while you build.
+- Reach follows §4.11 — Resonator range normally, anywhere (and cross-dimension) once a Beacon
+  Uplink is up. Out of reach, the strip greys with the reason.
+- Quick deposit from this screen honours the backpack's memory slots (§7).
+- Two layouts: strip (narrow screens) and full side-by-side panel (wide), auto-chosen, overridable.
+- Fallback if the upgrade route proves unworkable: a swap button that flips between backpack and
+  terminal in one keypress, preserving search and scroll state. Ships as the guaranteed baseline.
+
+**Spike first.** Sophisticated Backpacks and Storage share **Sophisticated Core**, which is where
+the upgrade-registration and slot-composition API lives; the spike reads that module and answers
+whether third-party upgrades can add a GUI region, or whether we need a shim per major version.
+Everything else in the mod works with Sophisticated absent.
+
+### 9.2 Sophisticated Storage specifics
+
+- **Limited barrels are drawers**: honour per-slot limits, upgrade-modified capacity, and their
+  void/compacting upgrades rather than fighting them. They carry the drawer priority tag.
+- Respect their controller/storage-link system — a container already claimed by a Sophisticated
+  controller makes our Storage Link warn instead of double-managing it.
+- Read their display and lock state so terminal counts match the block.
+
+### 9.3 Other compat
+
+JEI / EMI / REI (recipe transfer, search sync, ghost-slot drag), Jade / WTHIT (cluster info on
+look), Iron Chests, Curios (wireless terminal in a slot), Modonomicon or Patchouli for the manual
+(§11). All soft dependencies.
+
+---
+
+## 10. Performance — the part that decides whether this mod is good
+
+Naïve implementations walk every connector and poll every container every tick. That is the failure mode
+to engineer against from commit one.
+
+**No per-tick traversal, ever.** The network graph is event-driven:
+
+- Trims and links have **no block-entity ticker**. Connectivity comes from blockstate, and the graph
+  lives in per-level saved data keyed by packed `BlockPos` longs.
+- Placement/breakage does an **incremental** update: a union-find style merge for additions;
+  removals do a **bounded local re-walk** from the affected node only, with an early-out when both
+  sides are still reachable. Full rebuild happens only on hub placement or an explicit rescan.
+- Cluster membership is cached per cluster id with a dirty flag; a chest placed against a wall
+  touches one cluster, not the network.
+- Neighbour updates are **coalesced per tick** — a player breaking a wall with an explosion produces
+  one rebuild, not eighty.
+
+**Index, not polling.** Each network keeps an aggregate item map plus per-cluster slot snapshots.
+
+- Our own operations update the index synchronously — free, and always correct.
+- External changes (a player opening a chest, a hopper feeding it) are caught by a **staggered diff
+  scan**: each cluster is diffed at most every `scanInterval` ticks (default 20), clusters spread
+  across the tick window, with a hard `maxScansPerTick` budget and an adaptive back-off for
+  clusters that never change. Containers exposing change notifications skip polling entirely.
+- Terminals get **deltas only**, only while open, and only for the clusters they can see.
+- No work at all happens for a network with no open terminal and no active automation node.
+
+**Client-side is where the CPU goes.** Sorting, filtering, and search run on the client against the
+synced index, so typing stays instant regardless of server tick rate.
+
+**Budgets are visible, not hidden.** The Diagnostics tab reports actual measured scan cost per tick
+and rebuild count per minute, so a laggy setup is diagnosable by the player rather than a mystery.
+
+**Targets, benchmarked in CI:** 512 clusters / 50k items / 8 open terminals under 0.5 ms per tick
+server-side; terminal open-to-interactive under 100 ms; zero allocation churn in the scan loop;
+graph update for a single block place under 50 µs.
+
+---
+
+## 11. Onboarding: tooltips and the Storage Manual
+
+With this many blocks, discoverability is a feature.
+
+- **Every block and item has a one-line "what it does" tooltip**, always visible (not shift-gated),
+  plus shift-detail with the mechanics. Example: *Storage Link — "Puts a whole cluster of touching
+  containers on the network."*
+- **In-world hints**: placing a link with no hub on the network, or a trim that connects nothing,
+  shows an actionbar hint with the fix.
+- **Storage Manual** — a guide book (Modonomicon, or a built-in book screen if we keep it
+  dependency-free), given on first Storage Chip craft, containing:
+  1. Quick start: hub, trim, link, terminal in four pages.
+  2. Clusters and exclusion, with pictures of right and wrong builds.
+  3. The priority ladder, worked example: drawer bank + chest overflow.
+  4. Reserves and the keep list.
+  5. Crafting planner and every upgrade, with a torch example.
+  6. Tool Links and remote workstations.
+  7. Wireless: Resonator, beacon uplink, cross-dimension.
+  8. Armory Racks, non-stackable grouping, the Salvage Bench, and uncrafting by tier.
+  9. Camouflage and decoration.
+  10. Sophisticated integration.
+  11. Troubleshooting and the Diagnostics tab.
+- Every book entry links to the recipe, and every screen has a "?" that opens the relevant page.
+
+---
+
+## 12. Progression and recipes
+
+Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper ingot + redstone).
+
+| Item | Sketch |
+| --- | --- |
+| Storage Trim ×8 | 6 copper ingots + 1 redstone + 1 iron nugget |
+| Storage Link | copper block + chip + iron ingot |
+| Network Hub | iron block + 2 chips + redstone block |
+| Storage Terminal | chest + chip + 4 planks (variant follows the wood used) |
+| Crafting Terminal | Storage Terminal + crafting table |
+| Artisan Bench | Crafting Terminal + iron block + 2 chips |
+| Sub-recipe / Substitution / Speed / Bulk / Workstation upgrades | chip + book / lapis / redstone block / chest / iron block |
+| Import / Export Node | Storage Link + hopper / dropper |
+| Stock Node | Export Node + comparator |
+| Storage Monitor | Storage Link + item frame + glass pane |
+| **Armory Rack** | 4 planks (variant) + 2 iron ingots + chip + 2 sticks |
+| **Salvage Bench** | iron block + grindstone + chip + 2 iron ingots |
+| **Tool Link** | iron block + amethyst block + chip + the station's own material |
+| Tuner | iron ingot + amethyst shard + stick |
+| Wireless Terminal | Storage Terminal + ender pearl + amethyst block |
+| Resonator | amethyst block + 4 copper ingots + chip |
+| **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
+| **Echo Anchor** | 4 echo shards + amethyst block + chip |
+| Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
+
+Trims are deliberately cheap. The real gates are the hub, the Tool Links, and the beacon tier.
+
+---
+
+## 13. Decisions and remaining questions
+
+**Resolved**
+
+1. **Split menu** → shipped as a Sophisticated Backpacks **upgrade** with a thin terminal strip;
+   Sophisticated Core is the API to read during the spike; swap-button fallback guaranteed (§9.1).
+2. **Cluster size** → no 3×3×3 limit. Touching containers are one cluster, unlimited; trims bridge
+   gaps; a Tuner right-click excludes a container (§3.1).
+3. **Workstation crafting** → allowed, but only through Tool Links plus the Workstation Upgrade;
+   the player picks the recipe when several exist, and confirms before the job runs (§4.6, §4.10).
+4. **Colour segregation** → yes, coloured trims form separate sub-networks (opt-in toggle).
+5. **Offline clusters** → listed with last-known contents, greyed, extraction refused (§3.3).
+6. **Hard mode** → config settings (file + in-game config screen), never an item, and **split into
+   separate toggles** rather than one master switch: `strict.noTopUpPass`,
+   `strict.noContainerDefaults`, `strict.noAutoClustering`. Each is documented with what it changes
+   and what it costs you, so a pack author can harden exactly one axis.
+7. **Range** → unlimited and cross-dimension are in, gated by an active full beacon and an Echo
+   Anchor (§4.11).
+
+8. **Trim shape** → a **full block, one per block position**, facadeable. No thin parts, no multipart,
+   no several trims sharing a block (§3.2).
+9. **Hard mode granularity** → three separate toggles, per item 6 above.
+10. **Tool Link scope** → **open-ended by rule**: any block that provides a menu can be linked and
+    opened remotely, modded blocks included; blocks with no UI (campfire) cannot (§4.10).
+11. **Reserve vs crafting job** → allowed, with an explicit confirmation on the Craft button; automated
+    stock jobs never get it (§5.3).
+12. **Armory Rack capacity** → **54 slots**, a double chest in one block (§4.13).
+13. **XP** → grindstone operation only, with a **Claim XP** button on remote stations. The Salvage
+    Bench has no XP mechanic (§4.10, §4.14).
+14. **Trims and tier materials on salvage** → decoration trim material always returned in full; tier
+    material (netherite or modded equivalent) always returned in full; only ordinary materials scale
+    with durability × efficiency (§4.14, §4.15).
+15. **Base-tier teardown** → leather backpack tears down to leather + string and is consumed; no
+    useless base backpacks left over (§4.15).
+
+16. **Smithing templates** → `salvage.returnTemplates = false` by default, config-exposed (§4.14).
+17. **Banked XP cap** → 1,395 points, i.e. levels 0→30, configurable; full bank refuses new XP jobs
+    instead of voiding XP (§4.10).
+18. **Shulkers and bundles in racks** → excluded. Racks are gear-only: max-stack-1 **and** no container
+    contents, plus a deny tag (§4.13).
+
+**Still open**
+
+Nothing blocking. The design is settled enough to start Phase 1; the remaining unknowns are
+implementation spikes rather than design choices:
+
+- **Sophisticated Core API spike** (§9.1) — can a third-party upgrade add a GUI region, or is a
+  per-version shim needed? Decides how the backpack terminal strip is built, not whether it ships.
+- **Facade rendering spike** (§8) — quad sampling from an arbitrary donor block, verified against
+  connected-texture and biome-tinted donors on 26.2's render pipeline.
+- **Graph update benchmark** (§10) — confirm the incremental add / bounded-re-walk removal hits the
+  50 µs target on a 512-cluster network before any of the UI work depends on it.
+
+---
+
+## 14. Roadmap
+
+**Phase 1 — Core (playable alpha).** Hub, trims, clusters + Storage Link, exclusion Tuner, Storage
+Terminal, insert/extract routing, container-type defaults, item reserves, Hub screen tabs 1–2 and 4,
+wood variants, JEI/EMI transfer, tooltips. Performance harness from day one.
+
+**Phase 2 — UX polish.** Flow tab, Groups tab, Diagnostics tab, resizable persisted terminal layout,
+search syntax, non-stackable grouping + durability sort/search, **Armory Rack**, keep list + quick
+deposit, Storage Monitor, trim-click camouflage, Tuner reveal overlay, dyes, colour segregation,
+Storage Manual.
+
+**Phase 3 — Automation and crafting.** Import/Export/Stock nodes, Crafting Terminal, Artisan Bench,
+crafting planner with sub-recipe choice, all upgrades, Config Card, **Salvage Bench** with its
+three-pane salvage screen and the **Uncraft-by-tier** datapack recipes (automation mode last, and
+only after the safety rules are tested).
+
+**Phase 4 — Reach and integration.** Resonator, Beacon Uplink, Echo Anchor, Tool Links + Workstation
+Upgrade, Backpack Dock, Sophisticated spike then Backpack Terminal Upgrade, Jade/Curios.
+
+**Phase 5 — Long tail.** Display Rack variant, fluid clusters (tanks only, still no energy),
+datapack priority presets, per-player terminal profiles, blueprint helpers.

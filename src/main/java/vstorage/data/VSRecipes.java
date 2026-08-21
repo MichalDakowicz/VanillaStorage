@@ -1,0 +1,358 @@
+package vstorage.data;
+
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.data.PackOutput;
+import net.minecraft.data.recipes.RecipeCategory;
+import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.data.recipes.RecipeProvider;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ItemLike;
+import vstorage.VanillaStorage;
+import vstorage.cosmetic.WoodVariant;
+import vstorage.registry.VSBlocks;
+import vstorage.registry.VSDataComponents;
+import vstorage.registry.VSItems;
+import vstorage.salvage.UncraftRecipe;
+
+/**
+ * Recipes (OVERVIEW §12).
+ *
+ * <p>Two things the shapes are doing deliberately:
+ *
+ * <ul>
+ *   <li><b>Trims are cheap.</b> They are the block you place hundreds of, so they cost copper and come out eight
+ *       at a time. The real gates in this mod are the hub, the Tool Links and the beacon tier — not the wiring.</li>
+ *   <li><b>Every recipe goes through the Storage Chip.</b> Amethyst, copper and redstone, once, so the whole
+ *       family reads as one set rather than a pile of unrelated blocks (§4.12).</li>
+ * </ul>
+ *
+ * <p>The terminal is the one recipe whose <em>material decides the frame</em> (§12), so it is fifteen recipes
+ * whose result carries a wood-variant component. Everything else is crafted plain and cycled in world with a
+ * sneak-scroll (§8), because a copper trim has no wood in its recipe to take a hint from.
+ */
+public class VSRecipes extends RecipeProvider {
+    /**
+     * The frame material each variant is built from. Four of these plus a chest and a chip is a terminal, so the
+     * mapping has to name something you can actually hold: planks for the woods, and the obvious block or ingot
+     * for the three mineral frames.
+     */
+    private static final Map<WoodVariant, ItemLike> FRAME_MATERIALS = Map.ofEntries(
+            Map.entry(WoodVariant.OAK, Items.OAK_PLANKS),
+            Map.entry(WoodVariant.SPRUCE, Items.SPRUCE_PLANKS),
+            Map.entry(WoodVariant.BIRCH, Items.BIRCH_PLANKS),
+            Map.entry(WoodVariant.JUNGLE, Items.JUNGLE_PLANKS),
+            Map.entry(WoodVariant.ACACIA, Items.ACACIA_PLANKS),
+            Map.entry(WoodVariant.DARK_OAK, Items.DARK_OAK_PLANKS),
+            Map.entry(WoodVariant.MANGROVE, Items.MANGROVE_PLANKS),
+            Map.entry(WoodVariant.CHERRY, Items.CHERRY_PLANKS),
+            Map.entry(WoodVariant.PALE_OAK, Items.PALE_OAK_PLANKS),
+            Map.entry(WoodVariant.BAMBOO, Items.BAMBOO_PLANKS),
+            Map.entry(WoodVariant.CRIMSON, Items.CRIMSON_PLANKS),
+            Map.entry(WoodVariant.WARPED, Items.WARPED_PLANKS),
+            Map.entry(WoodVariant.STONE, Items.STONE),
+            Map.entry(WoodVariant.DEEPSLATE, Items.DEEPSLATE),
+            Map.entry(WoodVariant.COPPER, Items.COPPER_INGOT));
+
+    /**
+     * Vanilla's one upgrade chain, netherite over diamond (§4.15).
+     *
+     * <p>Every entry returns its netherite ingot <b>in full</b> and nothing else: the diamond-tier materials
+     * underneath belong to the diamond item, which is handed back whole rather than broken up. Stepping a
+     * netherite pickaxe down and then salvaging the diamond pickaxe is two decisions, and §4.15 is explicit that
+     * each step is its own confirmed row.
+     */
+    private static final Map<ItemLike, ItemLike> NETHERITE_CHAIN = Map.ofEntries(
+            Map.entry(Items.NETHERITE_HELMET, Items.DIAMOND_HELMET),
+            Map.entry(Items.NETHERITE_CHESTPLATE, Items.DIAMOND_CHESTPLATE),
+            Map.entry(Items.NETHERITE_LEGGINGS, Items.DIAMOND_LEGGINGS),
+            Map.entry(Items.NETHERITE_BOOTS, Items.DIAMOND_BOOTS),
+            Map.entry(Items.NETHERITE_SWORD, Items.DIAMOND_SWORD),
+            Map.entry(Items.NETHERITE_PICKAXE, Items.DIAMOND_PICKAXE),
+            Map.entry(Items.NETHERITE_AXE, Items.DIAMOND_AXE),
+            Map.entry(Items.NETHERITE_SHOVEL, Items.DIAMOND_SHOVEL),
+            Map.entry(Items.NETHERITE_HOE, Items.DIAMOND_HOE));
+
+    protected VSRecipes(HolderLookup.Provider registries, RecipeOutput output) {
+        super(registries, output);
+    }
+
+    @Override
+    protected void buildRecipes() {
+        this.shapeless(RecipeCategory.MISC, VSItems.STORAGE_CHIP.get())
+                .requires(Items.AMETHYST_SHARD)
+                .requires(Items.COPPER_INGOT)
+                .requires(Items.REDSTONE)
+                .unlockedBy("has_amethyst", this.has(Items.AMETHYST_SHARD))
+                .save(this.output);
+
+        this.shapeless(RecipeCategory.TOOLS, VSItems.TUNER.get())
+                .requires(Items.IRON_INGOT)
+                .requires(Items.AMETHYST_SHARD)
+                .requires(Items.STICK)
+                .unlockedBy("has_amethyst", this.has(Items.AMETHYST_SHARD))
+                .save(this.output);
+
+        this.shaped(RecipeCategory.REDSTONE, VSBlocks.STORAGE_TRIM.get(), 8)
+                .define('C', Items.COPPER_INGOT)
+                .define('R', Items.REDSTONE)
+                .define('N', Items.IRON_NUGGET)
+                .pattern("CCC")
+                .pattern("CRC")
+                .pattern("CN ")
+                .unlockedBy("has_copper", this.has(Items.COPPER_INGOT))
+                .save(this.output);
+
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.STORAGE_LINK.get())
+                // 26.2 made copper a weathering collection, so the recipe has to name the unoxidised block.
+                .requires(Items.COPPER_BLOCK.weathering().unaffected())
+                .requires(VSItems.STORAGE_CHIP.get())
+                .requires(Items.IRON_INGOT)
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.NETWORK_HUB.get())
+                .requires(Items.IRON_BLOCK)
+                .requires(VSItems.STORAGE_CHIP.get(), 2)
+                .requires(Items.REDSTONE_BLOCK)
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        // §11 — the manual is a book and a chip: you write it the moment you have something to read about.
+        this.shapeless(RecipeCategory.MISC, VSItems.STORAGE_MANUAL.get())
+                .requires(Items.BOOK)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        // §4.7 — the nodes. A chip, a hopper and a dropper: the recipe says what each one does before you have
+        // read a tooltip, and none of them is gated behind anything the hub was not already gated behind.
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.IMPORT_NODE.get())
+                .requires(Items.HOPPER)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.EXPORT_NODE.get())
+                .requires(Items.DROPPER)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        // The Stock Node is the one that has to decide "how much", so it costs a comparator on top.
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.STOCK_NODE.get())
+                .requires(Items.DROPPER)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .requires(Items.COMPARATOR)
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        // §4.7 — a template you make several of, so it comes out four at a time and costs paper.
+        this.shapeless(RecipeCategory.MISC, VSItems.CONFIG_CARD.get(), 4)
+                .requires(Items.PAPER, 4)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        FRAME_MATERIALS.forEach(this::terminal);
+        // §4.6, §12 — the bench: a Crafting Terminal, an iron block and two chips. The one recipe in the mod
+        // that consumes another of our blocks and does not carry its wood variant forward, because the bench is
+        // metal and has no frame material of its own.
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.ARTISAN_BENCH.get())
+                .requires(VSBlocks.CRAFTING_TERMINAL.get())
+                .requires(Items.IRON_BLOCK)
+                .requires(VSItems.STORAGE_CHIP.get(), 2)
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
+        // §12 — one upgrade each: chip + book / lapis / redstone block / chest / iron block.
+        this.upgrade(vstorage.crafting.CraftingUpgrade.SUB_RECIPE, Items.BOOK);
+        this.upgrade(vstorage.crafting.CraftingUpgrade.SUBSTITUTION, Items.LAPIS_LAZULI);
+        this.upgrade(vstorage.crafting.CraftingUpgrade.SPEED, Items.REDSTONE_BLOCK);
+        this.upgrade(vstorage.crafting.CraftingUpgrade.BULK, Items.CHEST);
+        this.upgrade(vstorage.crafting.CraftingUpgrade.WORKSTATION, Items.IRON_BLOCK);
+
+        // §4.14, §12 — the Salvage Bench: iron block + grindstone + chip + 2 iron ingots. Conditional on the
+        // server config, because §4.14 asks for "enabled = false" to take the recipe away as well as make the
+        // block inert; a craftable block that opens nothing would be worse than no block.
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.SALVAGE_BENCH.get())
+                .requires(Items.IRON_BLOCK)
+                .requires(Items.GRINDSTONE)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .requires(Items.IRON_INGOT, 2)
+                .unlockedBy("has_grindstone", this.has(Items.GRINDSTONE))
+                .save(this.output.withConditions(SalvageEnabledCondition.INSTANCE));
+
+        // §4.15 — the vanilla tier chain, as data. Nine files that say "a netherite tool is a diamond tool plus
+        // an ingot", which is what the smithing recipe already says; writing it out as an uncraft chain is what
+        // makes the Uncraft tab work with no third-party mod installed, and is the worked example a pack author
+        // copies for their own gear.
+        NETHERITE_CHAIN.forEach(this::netheriteChain);
+
+        FRAME_MATERIALS.forEach(this::craftingTerminal);
+        FRAME_MATERIALS.forEach(this::armoryRack);
+        FRAME_MATERIALS.forEach(this::monitor);
+    }
+
+    /**
+     * One terminal recipe per frame material, its result carrying the matching wood variant so that building a
+     * cherry terminal is a matter of using cherry planks rather than of configuring anything afterwards.
+     */
+    private void terminal(WoodVariant variant, ItemLike frame) {
+        ItemStackTemplate result = new ItemStackTemplate(
+                VSBlocks.STORAGE_TERMINAL.get().asItem(),
+                DataComponentPatch.builder()
+                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
+                        .build());
+
+        this.shaped(RecipeCategory.REDSTONE, result)
+                .define('F', frame)
+                .define('C', Items.CHEST)
+                .define('K', VSItems.STORAGE_CHIP.get())
+                .pattern("FCF")
+                .pattern("FKF")
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                // Not save(output, String): that overload defaults to the minecraft namespace, which would file
+                // fifteen of our recipes under data/minecraft/.
+                .save(this.output, ResourceKey.create(
+                        Registries.RECIPE,
+                        VanillaStorage.id("storage_terminal_" + variant.getSerializedName())));
+    }
+
+    /**
+     * One Artisan Bench upgrade (§4.6, §12): a Storage Chip and the one item that says what it does.
+     *
+     * <p>A book for depth, lapis for choosing, a redstone block for speed, a chest for bulk, an iron block for
+     * machinery. Each is legible before you have read the tooltip, which is the whole reason for the mapping.
+     */
+    private void upgrade(vstorage.crafting.CraftingUpgrade upgrade, ItemLike marker) {
+        this.shapeless(RecipeCategory.MISC, VSItems.upgrade(upgrade).get())
+                .requires(VSItems.STORAGE_CHIP.get())
+                .requires(marker)
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+    }
+
+    /**
+     * One Crafting Terminal per frame material (§4.5, §12).
+     *
+     * <p>§12 sketches this as "Storage Terminal + crafting table". It is that plus <b>one piece of the frame
+     * material</b>, and the extra item is doing real work: a vanilla shapeless ingredient matches an item, not
+     * its components, so a recipe with only a terminal in it cannot tell a cherry terminal from an oak one and
+     * would have to pick a variant for you. Naming the material is the same rule the terminal's own recipe
+     * already uses — "variant follows the wood used" — so the answer is predictable rather than arbitrary.
+     */
+    private void craftingTerminal(WoodVariant variant, ItemLike frame) {
+        ItemStackTemplate result = new ItemStackTemplate(
+                VSBlocks.CRAFTING_TERMINAL.get().asItem(),
+                DataComponentPatch.builder()
+                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
+                        .build());
+
+        this.shapeless(RecipeCategory.REDSTONE, result)
+                .requires(VSBlocks.STORAGE_TERMINAL.get())
+                .requires(Items.CRAFTING_TABLE)
+                .requires(frame)
+                .unlockedBy("has_terminal", this.has(VSBlocks.STORAGE_TERMINAL.get()))
+                .save(this.output, ResourceKey.create(
+                        Registries.RECIPE,
+                        VanillaStorage.id("crafting_terminal_" + variant.getSerializedName())));
+    }
+
+    /**
+     * One Armory Rack per frame material (§4.13).
+     *
+     * <p>Iron nuggets rather than ingots, and no Storage Chip: a rack is furniture, not network hardware. It
+     * works as a plain gear cabinet with no network at all, and pricing it as if it were part of the network
+     * would make players postpone the one block that fixes their tool problem.
+     */
+    private void armoryRack(WoodVariant variant, ItemLike frame) {
+        ItemStackTemplate result = new ItemStackTemplate(
+                VSBlocks.ARMORY_RACK.get().asItem(),
+                DataComponentPatch.builder()
+                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
+                        .build());
+
+        this.shaped(RecipeCategory.DECORATIONS, result)
+                .define('F', frame)
+                .define('N', Items.IRON_NUGGET)
+                .define('C', Items.CHEST)
+                .pattern("FNF")
+                .pattern("NCN")
+                .pattern("FNF")
+                .unlockedBy("has_chest", this.has(Items.CHEST))
+                .save(this.output, ResourceKey.create(
+                        Registries.RECIPE,
+                        VanillaStorage.id("armory_rack_" + variant.getSerializedName())));
+    }
+
+    /**
+     * One Storage Monitor per frame material (§4.8).
+     *
+     * <p>Cheap on purpose: a monitor is a label, and a label you hesitate to build is a label you do not build.
+     * The chip is what puts it on the network; the glass pane is the face you read.
+     */
+    private void monitor(WoodVariant variant, ItemLike frame) {
+        ItemStackTemplate result = new ItemStackTemplate(
+                VSBlocks.STORAGE_MONITOR.get().asItem(),
+                DataComponentPatch.builder()
+                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
+                        .build());
+
+        this.shaped(RecipeCategory.REDSTONE, result)
+                .define('F', frame)
+                .define('G', Items.GLASS_PANE)
+                .define('K', VSItems.STORAGE_CHIP.get())
+                .pattern("FGF")
+                .pattern("FKF")
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output, ResourceKey.create(
+                        Registries.RECIPE,
+                        VanillaStorage.id("storage_monitor_" + variant.getSerializedName())));
+    }
+
+    /**
+     * One {@code vstorage:uncraft} file (§4.15).
+     *
+     * <p>Filed under {@code uncraft/} so the chains are obviously a set a pack author can delete wholesale, and
+     * conditional on the same config switch as the bench: chains for a feature that is off would be dead data.
+     */
+    private void netheriteChain(ItemLike from, ItemLike to) {
+        String name = "uncraft/" + net.minecraft.core.registries.BuiltInRegistries.ITEM
+                .getKey(from.asItem())
+                .getPath();
+        this.output
+                .withConditions(SalvageEnabledCondition.INSTANCE)
+                .accept(
+                        ResourceKey.create(Registries.RECIPE, VanillaStorage.id(name)),
+                        new UncraftRecipe(
+                                net.minecraft.world.item.crafting.Ingredient.of(from),
+                                java.util.Optional.of(new ItemStackTemplate(to.asItem())),
+                                java.util.List.of(new ItemStackTemplate(Items.NETHERITE_INGOT)),
+                                java.util.List.of(),
+                                java.util.Optional.empty()),
+                        null);
+    }
+
+    /** ModDevGradle drives providers through a runner; this is the only reason the class is not the provider. */
+    public static class Runner extends RecipeProvider.Runner {
+        public Runner(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
+            super(output, registries);
+        }
+
+        @Override
+        protected RecipeProvider createRecipeProvider(HolderLookup.Provider registries, RecipeOutput output) {
+            return new VSRecipes(registries, output);
+        }
+
+        @Override
+        public String getName() {
+            return "Vanilla Storage Recipes";
+        }
+    }
+}

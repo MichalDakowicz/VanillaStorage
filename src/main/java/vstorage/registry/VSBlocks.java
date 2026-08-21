@@ -1,0 +1,197 @@
+package vstorage.registry;
+
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import vstorage.VanillaStorage;
+import vstorage.automation.NodeRole;
+import vstorage.block.ArmoryRackBlock;
+import vstorage.block.AutomationNodeBlock;
+import vstorage.block.ArtisanBenchBlock;
+import vstorage.block.CraftingTerminalBlock;
+import vstorage.block.NetworkHubBlock;
+import vstorage.block.ResonatorBlock;
+import vstorage.block.SalvageBenchBlock;
+import vstorage.block.StorageMonitorBlock;
+import vstorage.block.StorageLinkBlock;
+import vstorage.block.StorageTerminalBlock;
+import vstorage.block.StorageTrimBlock;
+
+/**
+ * Block registry.
+ *
+ * <p>None of this mod's network-carrying blocks tick (OVERVIEW §10): connectivity is read off
+ * blockstates and cached in per-level saved data, so a block only ever needs a block entity when it
+ * holds state of its own — contents, settings, a facade donor.
+ */
+public final class VSBlocks {
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(VanillaStorage.MOD_ID);
+
+    /**
+     * OVERVIEW §3.2 — the wiring. Cheap on purpose: trims are the block you place hundreds of, so they are
+     * copper-tier to craft and, more importantly, a plain full block to compute.
+     */
+    public static final DeferredBlock<StorageTrimBlock> STORAGE_TRIM = registerWithItem(
+            "storage_trim",
+            StorageTrimBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.TERRACOTTA_LIGHT_GRAY)
+                    .strength(2.5F)
+                    .sound(SoundType.COPPER)
+                    .requiresCorrectToolForDrops());
+
+    /** OVERVIEW §4.2 — one per cluster; adopts the whole touching mass it is placed against. */
+    public static final DeferredBlock<StorageLinkBlock> STORAGE_LINK = registerWithItem(
+            "storage_link",
+            StorageLinkBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.COLOR_ORANGE)
+                    .strength(3.0F)
+                    .sound(SoundType.COPPER)
+                    .requiresCorrectToolForDrops());
+
+    /** OVERVIEW §4.1 — the anchor, and the only configuration surface. Exactly one per network. */
+    public static final DeferredBlock<NetworkHubBlock> NETWORK_HUB = registerWithItem(
+            "network_hub",
+            NetworkHubBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.METAL)
+                    .strength(3.5F)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops());
+
+    /** OVERVIEW §4.4 — the block you actually use the network from. */
+    public static final DeferredBlock<StorageTerminalBlock> STORAGE_TERMINAL = registerWithItem(
+            "storage_terminal",
+            StorageTerminalBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.WOOD)
+                    .strength(2.5F)
+                    .sound(SoundType.WOOD));
+
+    /**
+     * OVERVIEW §4.5 — the terminal with a 3x3 under it. Same wood family as the terminal, because it is one:
+     * the recipe is a terminal plus a crafting table (§12), and the two should sit side by side in a wall.
+     */
+    public static final DeferredBlock<CraftingTerminalBlock> CRAFTING_TERMINAL = registerWithItem(
+            "crafting_terminal",
+            CraftingTerminalBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.WOOD)
+                    .strength(2.5F)
+                    .sound(SoundType.WOOD));
+
+    /**
+     * OVERVIEW §4.6 — the block that lets a network craft, and the four slots that decide how cleverly.
+     *
+     * <p>Metal and heavier than the terminal beside it: this is the block a base is built around once, not one
+     * you place a dozen of, and it should look like the expensive one.
+     */
+    public static final DeferredBlock<ArtisanBenchBlock> ARTISAN_BENCH = registerWithItem(
+            "artisan_bench",
+            ArtisanBenchBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.METAL)
+                    .strength(3.5F)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops());
+
+    /**
+     * OVERVIEW §4.14 — get something back from worn-out gear, deliberately lossy.
+     *
+     * <p>Stone rather than metal, and heavy: §12 prices it as an iron block plus a grindstone, and it should read
+     * as the workshop block it is rather than as more network hardware. It is the one block in the mod a server
+     * can switch off entirely ({@code salvageBench.enabled}), which is also why it looks like something you could
+     * choose not to build.
+     */
+    public static final DeferredBlock<SalvageBenchBlock> SALVAGE_BENCH = registerWithItem(
+            "salvage_bench",
+            SalvageBenchBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.STONE)
+                    .strength(3.5F)
+                    .sound(SoundType.STONE)
+                    .requiresCorrectToolForDrops());
+
+    /**
+     * OVERVIEW §4.11 — local wireless range, 32 blocks of it.
+     *
+     * <p>No block entity, no ticker, no screen: its whole behaviour is being on the network at a position, which
+     * the graph already records. Amethyst-coloured, because the recipe is an amethyst block and the block should
+     * say what it is from across a room.
+     */
+    public static final DeferredBlock<ResonatorBlock> RESONATOR = registerWithItem(
+            "resonator",
+            ResonatorBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.COLOR_PURPLE)
+                    .strength(3.0F)
+                    .sound(SoundType.AMETHYST)
+                    .requiresCorrectToolForDrops());
+
+    /** OVERVIEW §4.8 — one item's count, on a wall. Thin, so a row of them reads as a label board. */
+    public static final DeferredBlock<StorageMonitorBlock> STORAGE_MONITOR = registerWithItem(
+            "storage_monitor",
+            StorageMonitorBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.WOOD)
+                    .strength(1.5F)
+                    .sound(SoundType.WOOD)
+                    .noOcclusion());
+
+    /**
+     * OVERVIEW §4.13 — dense storage for the non-stackables. Wood rather than metal: it is furniture for a
+     * gear room, and it should read as part of the same family as the terminal beside it.
+     */
+    public static final DeferredBlock<ArmoryRackBlock> ARMORY_RACK = registerWithItem(
+            "armory_rack",
+            ArmoryRackBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.WOOD)
+                    .strength(2.5F)
+                    .sound(SoundType.WOOD));
+
+    /**
+     * OVERVIEW §4.7 — the three automation nodes.
+     *
+     * <p>Metal rather than wood, and stronger than a trim: these are the only blocks in the mod that move items
+     * on their own, and they should read as machinery in a wall of storage rather than as more wiring. One
+     * block class covers all three; the role is the constructor argument (see {@link AutomationNodeBlock}).
+     */
+    public static final DeferredBlock<AutomationNodeBlock> IMPORT_NODE = node(NodeRole.IMPORT);
+
+    public static final DeferredBlock<AutomationNodeBlock> EXPORT_NODE = node(NodeRole.EXPORT);
+
+    public static final DeferredBlock<AutomationNodeBlock> STOCK_NODE = node(NodeRole.STOCK);
+
+    private VSBlocks() {}
+
+    private static DeferredBlock<AutomationNodeBlock> node(NodeRole role) {
+        return registerWithItem(
+                role.blockName(),
+                properties -> new AutomationNodeBlock(role, properties),
+                properties -> properties
+                        .mapColor(MapColor.METAL)
+                        .strength(3.0F)
+                        .sound(SoundType.COPPER)
+                        .requiresCorrectToolForDrops());
+    }
+
+    /**
+     * Registers a block together with its {@link net.minecraft.world.item.BlockItem}, so the two can
+     * never drift apart in name or existence.
+     */
+    public static <B extends Block> DeferredBlock<B> registerWithItem(
+            String name,
+            Function<BlockBehaviour.Properties, ? extends B> factory,
+            UnaryOperator<BlockBehaviour.Properties> properties) {
+        DeferredBlock<B> block = BLOCKS.registerBlock(name, factory, properties);
+        VSItems.ITEMS.registerSimpleBlockItem(name, block);
+        return block;
+    }
+}
