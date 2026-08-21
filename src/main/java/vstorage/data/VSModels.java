@@ -119,6 +119,9 @@ public class VSModels extends ModelProvider {
         itemModels.generateFlatItem(VSItems.TUNER.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.STORAGE_MANUAL.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.WIRELESS_TERMINAL.get(), ModelTemplates.FLAT_ITEM);
+        // §9.1 — generated unconditionally, like the item itself: this run has no Sophisticated on its
+        // classpath and never will, so a conditional model would mean no model at all.
+        itemModels.generateFlatItem(VSItems.BACKPACK_TERMINAL_UPGRADE.get(), ModelTemplates.FLAT_ITEM);
     }
 
     /**

@@ -423,6 +423,18 @@ def wireless_terminal():
     return pixels
 
 
+def backpack_terminal_upgrade():
+    """An upgrade card carrying a terminal screen: a leather-brown frame around a lit display."""
+    pixels = transparent()
+    fill_rect(pixels, 2, 2, 13, 13, (0x6B, 0x4A, 0x2E))
+    fill_rect(pixels, 3, 3, 12, 12, (0x9A, 0x6F, 0x45))
+    fill_rect(pixels, 4, 4, 11, 11, (0x1E, 0x28, 0x30))
+    for y in range(5, 11, 2):
+        fill_rect(pixels, 5, y, 10, y, (0x3C, 0x6E, 0x7A))
+    fill_rect(pixels, 5, 5, 6, 6, AMETHYST)
+    return pixels
+
+
 BLOCK_SPRITES = {
     "storage_trim": trim,
     "storage_link": link,
@@ -474,7 +486,10 @@ def main() -> None:
     write_png(items / "storage_manual.png", storage_manual())
     write_png(items / "config_card.png", config_card())
     write_png(items / "wireless_terminal.png", wireless_terminal())
-    written += 5
+    # §9.1 — the Backpack Terminal Upgrade. Drawn whether or not Sophisticated is installed, because the item
+    # is registered either way (see VSItems) and a missing texture would be the visible half of that.
+    write_png(items / "backpack_terminal_upgrade.png", backpack_terminal_upgrade())
+    written += 6
 
     # One upgrade sprite per upgrade, accent-coloured by what it does: a book is paper, choosing is lapis,
     # speed is redstone, bulk is wood, machinery is iron.

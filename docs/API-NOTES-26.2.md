@@ -630,3 +630,89 @@ another menu opening on top — which is the only place a grant on somebody else
 `AbstractContainerScreen#getGuiLeft()` / `getGuiTop()` are deprecated for removal since NeoForge 26.1.2 in favour
 of **`getLeftPos()` / `getTopPos()`** (and `getSlotUnderMouse()` in favour of `getHoveredSlot()`). They still
 compile, with a warning, so this one is easy to leave behind by accident.
+
+## 21. Sophisticated Core's upgrade API — spike S1, and the answer to §9.1
+
+**The spike's question was "can a third-party upgrade add a GUI region, or do we need a shim per major
+version?". The answer is yes, cleanly, with no shim** — and the mechanism is public, keyed by *our* item's
+registry id, and needs no cooperation from Sophisticated at all. Read against
+`sophisticatedcore-26.2-1.4.101.2276.jar`, which is the module both Backpacks and Storage depend on, so one
+integration covers both.
+
+There is no maven of the author's, but **Modrinth exposes every published file under a maven layout**:
+`https://api.modrinth.com/maven`, group `maven.modrinth`, artifact = project slug, version = the version
+string. `maven.modrinth:sophisticated-core:26.2-1.4.101.2276` resolves, and a distribution jar is a usable
+compile classpath entry as it ships because a NeoForge mod jar is already compiled against official mappings.
+
+### The four pieces of an upgrade
+
+| Piece | Type | What it must do |
+| --- | --- | --- |
+| the item | `UpgradeItemBase<W>` (which is an `Item`) | return a shared `UpgradeType<W>` from `getType()`, plus `getUpgradeConflicts()` |
+| its state | `UpgradeWrapperBase<W, I>` | ctor `(IStorageWrapper, ItemStack, Consumer<ItemStack>)`; `protected upgrade` is the stack, `save()` writes it back |
+| the menu part | `UpgradeContainerBase<W, C>` | ctor `(Player, int, W, UpgradeContainerType<W, C>)`, plus `handlePacket(CompoundTag)` |
+| the screen part | `UpgradeSettingsTab<C>` | ctor `(C, Position, StorageScreenBase<?>, Component title, Component closedTooltip)`, plus `moveSlotsToTab()` |
+
+Registration is two calls, and **both registries are plain `HashMap`s with no synchronisation**, so both belong
+in `event.enqueueWork` from a setup listener:
+
+```java
+UpgradeContainerRegistry.register(Identifier, UpgradeContainerType<W, C>);   // common
+UpgradeGuiManager.registerTab(UpgradeContainerType<W, C>, factory);          // client
+```
+
+**The registry key is the upgrade item's own registry name.** `UpgradeContainerRegistry.instantiateContainer`
+does `BuiltInRegistries.ITEM.getKey(wrapper.getUpgradeStack().getItem())` and looks that up, so
+`vstorage:backpack_terminal_upgrade` is the key and there is no allow list to be added to. `UpgradeGuiManager`
+also has `registerInventoryControl`, which is how the Crafting Upgrade draws a 3×3 in the storage screen's own
+inventory area; a tab was the right shape for §9.1's strip.
+
+### Details that cost time
+
+- **`IUpgradeCountLimitConfig` is required by the item's constructor**, not optional:
+  `getMaxUpgradesPerStorage(String storageType, Identifier upgradeId)` and
+  `getMaxUpgradesInGroupPerStorage(String, UpgradeGroup)`. A constant implementation returning 1 is fine.
+  `getUpgradeGroup()` defaults to `UpgradeGroup.NONE`, whose `isSolo()` short-circuits the group limit, so there
+  is no NPE waiting there.
+- **The tab's icon is built for you** from the upgrade container's stack — the `UpgradeSettingsTab` constructor
+  passes a lambda over the container down to `SettingsTabBase`. You supply a title and a closed-state tooltip and
+  nothing else.
+- **An open tab is sized from its `hideableChildren`**, in `refreshOpenTabDimension`, and the open size is
+  `openTabDimension` (a protected field). So anything you draw has to be a child widget added with
+  `addHideableChild`, or the panel is the wrong size and clicks fall through to the slots behind it.
+- **`UpgradeSettingsTabControl` is anchored at `new Position(leftPos + imageWidth, topPos + 4)`** — the upgrade
+  tabs are on the **right** of the storage screen and fly out rightwards. (The *settings* tabs are the ones on the
+  left.) Sophisticated's own tabs place their controls at `(x + 3, y + 24)`.
+- **Widget coordinates are absolute screen coordinates** and `WidgetBase#actuallyExtractRenderState` computes
+  `isHovered` from raw `mouseX/mouseY` against them, so there is no pose translation to trip over — which also
+  means no `enableScissor` trap of the kind that cost the Hub screen a round (§13).
+- **`TextBox` takes its size in the constructor and exposes no setter.** `WidgetBase#updateDimensions` is
+  protected, so a two-line subclass is the whole fix for a resizable one.
+- **`CompoundTag` accessors return `Optional`** here as everywhere in 26.2: `tag.getInt("k")` is
+  `Optional<Integer>`.
+- **Memory slots are a settings category, not a stack property.**
+  `wrapper.getSettingsHandler().getTypeCategory(MemorySettingsCategory.class).getSlotIndexes()` is the set of slot
+  indexes a pack has claimed, which is what §7's "deposits everything except what the backpack's own memory slots
+  claim" actually means. `InventoryHandler` gives `size()`, `getInternalStack(int)`, `setStackInSlot(int,
+  ItemStack)` and `isSlotAccessible(int)`.
+- **`StorageContainerMenuBase#getUpgradeContainers()`** returns `Map<Integer, UpgradeContainerBase<?,?>>`, which
+  is how the server finds our upgrade in whatever pack the player has open — the security seam for a payload with
+  no container id of its own.
+
+### One thing the verifier will punish you for
+
+A soft dependency is not "guard the call site". **The JVM verifies a whole class when it loads it**, and
+verification resolves the types a method's bytecode assigns between — so a single method mentioning
+`UpgradeItemBase` makes its *whole class* unloadable without Sophisticated, however carefully the call is
+guarded. The guard therefore has to live in a class whose every method verifies against vanilla types only, with
+each Sophisticated-typed member behind a static call whose descriptor is vanilla (`vstorage.compat.sophisticated`
+splits exactly this way, and again on the dist line for `UpgradeGuiManager`, which reaches
+`AbstractContainerScreen`).
+
+## 22. `TagAppender#addOptional` takes a `ResourceKey`, not an `Identifier`
+
+`TagsProvider#tag` returns `TagAppender<T>`, whose optional-entry method is `addOptional(ResourceKey<T>)` —
+which reads oddly for an entry whose whole point is that the item may be absent, but nothing resolves the key at
+generation time, so `ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("othermod", "thing"))`
+is the way to name a foreign item from datagen. Useful whenever a recipe has to reference a soft dependency's
+item: an `Ingredient` needs the item to exist, a tag entry is a string.

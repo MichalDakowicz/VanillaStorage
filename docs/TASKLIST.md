@@ -676,7 +676,38 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
       node and the link that adopted it may be at the far end of a wall. It walks the level's links, which is
       affordable only because nothing asks it on a tick — the note in that method says where the reverse index
       goes if that ever changes.)*
-- [ ] 4.9 Sophisticated Core API spike → Backpack Terminal Upgrade, swap-button fallback (§9.1)
+- [x] 4.9 Sophisticated Core API spike → Backpack Terminal Upgrade, swap-button fallback (§9.1)
+      *(**the spike is the headline: no shim is needed.** `UpgradeGuiManager.registerTab` takes a third-party
+      upgrade's GUI region directly and `UpgradeContainerRegistry` keys it by *our own* item's registry id, so
+      there is no allow list to be added to and nothing to re-patch per Sophisticated release. Written up in
+      `docs/API-NOTES-26.2.md` §21, along with the Modrinth-maven coordinate that makes the API compilable in
+      CI. §9.1's swap button therefore ships **beside** the strip rather than instead of it — a column is the
+      right shape for glancing at the network while you build, a terminal for sorting it out — and it carries
+      the search text across.
+      Five things worth remembering:
+      **A soft dependency is not "guard the call site".** The JVM verifies a whole class when it loads it, so
+      one method naming `UpgradeItemBase` makes that class unloadable in a game without Sophisticated however
+      carefully the branch is guarded. The guard has to live in a class that verifies against vanilla types
+      only, with every Sophisticated-typed member behind a static call whose descriptor is vanilla — and split
+      again on the dist line, because `UpgradeGuiManager` reaches `AbstractContainerScreen`.
+      **The item is registered whether or not Sophisticated is installed, and only the class behind the id
+      changes.** Data generation runs with no Sophisticated on its classpath, so a conditional registration
+      would mean no model, no language line and no creative entry; worse, an id that exists in one install and
+      not the other is a world that cannot be opened in the other. The recipe carries `mod_loaded` instead, and
+      the inert form's tooltip says what it needs. Its recipe names the foreign upgrade base through a tag with
+      **optional** entries, because an `Ingredient` needs the item to exist and a tag entry is a string.
+      **The strip has no menu of ours**, so there is no container id to route by and no `broadcastChanges` to
+      push from. It polls once a second with the index version it already has and a server whose index has not
+      moved answers with nothing — the same early-out the terminal's deltas have, reached from the other side.
+      The security seam that replaces the container id is that the link is read from the upgrade in the
+      player's real open backpack, never from the packet.
+      **Quick deposit needed Sophisticated's memory slots**, which are a settings category listing slot
+      indexes rather than anything visible through an item handler — so §7's "deposits everything except what
+      the backpack's own memory slots claim" needed a four-method adapter and could not have been an
+      `ItemResource` view. Shift makes the same button empty the player's inventory instead, keep list and all.
+      **The reserve confirmation is a second click, not a dialog** (§5.3). A modal over a backpack screen would
+      be a modal over somebody else's screen; the refusal is an actionbar sentence and clicking the same row
+      again carries the confirmation. The check stays entirely server-side.)*
 - [ ] 4.10 Sophisticated Storage limited-barrel drawer semantics (§9.2)
 - [ ] 4.11 Jade/WTHIT + Curios compat (§9.3)
 
@@ -716,7 +747,13 @@ The graph's own tests are Minecraft-free and instant, so the game-facing half is
   checking immediately would prove nothing either way.
 
 ## Open spikes (§13)
-- [ ] S1 Sophisticated Core API — can a third-party upgrade add a GUI region? (gates 4.9)
+- [x] S1 Sophisticated Core API — can a third-party upgrade add a GUI region? (gated 4.9)
+      *(resolved, and better than the question assumed: **yes, and no shim is needed**.
+      `UpgradeGuiManager.registerTab` registers a third-party `UpgradeSettingsTab` and
+      `UpgradeContainerRegistry` keys the container by the upgrade item's own registry id, so a mod Sophisticated
+      has never heard of plugs in with no cooperation from it. `registerInventoryControl` is the other half, for
+      an upgrade that wants to draw inside the storage inventory area instead. Every signature is recorded in
+      `docs/API-NOTES-26.2.md` §21, read against `sophisticatedcore-26.2-1.4.101.2276`.)*
 - [x] S2 Facade rendering — quad sampling from arbitrary donor on 26.2's render pipeline (gates 2.10)
       *(resolved, and better than the question assumed: **no quad sampling is needed**. 26.2's
       `BlockStateModel.collectParts` receives the level and the position, so a wrapper model can look up a

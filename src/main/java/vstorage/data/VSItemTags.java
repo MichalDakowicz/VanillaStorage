@@ -3,7 +3,9 @@ package vstorage.data;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -32,6 +34,17 @@ public class VSItemTags extends ItemTagsProvider {
         return item.builtInRegistryHolder().key();
     }
 
+    /**
+     * A key for an item that may not exist.
+     *
+     * <p>{@code addOptional} takes a {@link ResourceKey} rather than an {@link Identifier}, which reads oddly
+     * for an entry whose whole point is that the item might be absent — the key is just a namespaced id with a
+     * registry attached, and nothing resolves it at generation time.
+     */
+    private static ResourceKey<Item> foreign(String namespace, String path) {
+        return ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(namespace, path));
+    }
+
     @Override
     protected void addTags(HolderLookup.Provider registries) {
         // §4.14 — irreplaceables and the obvious abuse cases. Shulker boxes are excluded because salvaging a
@@ -50,5 +63,11 @@ public class VSItemTags extends ItemTagsProvider {
         // §4.9 — the dock takes anything whose item exposes an item handler, which is what makes Sophisticated's
         // packs and a vanilla shulker box work with no code either side. Ships empty and exists as the seam.
         this.tag(VSTags.Items.UNDOCKABLE);
+
+        // §9.1 — both Sophisticated modules' blank upgrades, optionally: a required entry for a mod that is not
+        // installed makes the whole tag fail to load, which would take the four tags above down with it.
+        this.tag(VSTags.Items.UPGRADE_BASE)
+                .addOptional(foreign("sophisticatedbackpacks", "upgrade_base"))
+                .addOptional(foreign("sophisticatedstorage", "upgrade_base"));
     }
 }

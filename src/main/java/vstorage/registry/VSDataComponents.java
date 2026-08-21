@@ -49,5 +49,19 @@ public final class VSDataComponents {
                     .persistent(WirelessLink.CODEC)
                     .networkSynchronized(WirelessLink.STREAM_CODEC));
 
+    /**
+     * OVERVIEW §9.1 — how wide the backpack terminal strip draws, in item columns. Zero means "decide from the
+     * screen".
+     *
+     * <p>On the upgrade rather than on the player, unlike the terminal's own layout (§14 2.4), because the strip
+     * belongs to a backpack: two packs with two different jobs — a mining pack and a building pack — are the case
+     * this is for, and a per-player number could not tell them apart. It also means the preference travels with
+     * the pack when it changes hands, which is the same thing every other setting on an item does.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> STRIP_COLUMNS =
+            DATA_COMPONENTS.registerComponentType("strip_columns", builder -> builder
+                    .persistent(com.mojang.serialization.Codec.INT)
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT));
+
     private VSDataComponents() {}
 }

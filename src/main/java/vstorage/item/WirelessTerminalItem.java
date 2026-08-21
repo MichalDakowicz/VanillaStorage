@@ -120,7 +120,7 @@ public class WirelessTerminalItem extends Item {
 
         WirelessReach.Result reach = WirelessReach.resolve(serverLevel, link, player);
         if (!reach.connected()) {
-            hint(serverPlayer, refusalKey(reach));
+            hint(serverPlayer, WirelessReach.refusalKey(reach));
             return InteractionResult.SUCCESS_SERVER;
         }
 
@@ -136,12 +136,24 @@ public class WirelessTerminalItem extends Item {
      */
     public static void reopen(ServerPlayer player) {
         WirelessLink link = linkHeldBy(player);
+        // §9.1 — a terminal opened from a backpack strip has nothing in hand to re-read, so the resize drag
+        // would close it instead of resizing it. The session is what remembers which network it was.
+        boolean fromSession = link == null;
+        if (fromSession) {
+            link = vstorage.wireless.WirelessSession.of(player);
+        }
         if (link == null || !(player.level() instanceof ServerLevel level)) {
             return;
         }
         WirelessReach.Result reach = WirelessReach.resolve(level, link, player);
-        if (reach.connected()) {
-            open(player, link, reach.tier());
+        if (!reach.connected()) {
+            return;
+        }
+        open(player, link, reach.tier());
+        if (fromSession) {
+            // Re-granted *after* the open, not before: opening a menu closes the one that was open, and the
+            // menu that just closed was this same terminal — which is exactly the case that clears the grant.
+            vstorage.wireless.WirelessSession.grant(player, link);
         }
     }
 
@@ -158,7 +170,7 @@ public class WirelessTerminalItem extends Item {
      * is "into the network, then the player, then the floor", which needs a block position that is not thirty
      * blocks away. A Wireless Terminal is the item list, the search and the actions.
      */
-    private static void open(ServerPlayer player, WirelessLink link, WirelessTier tier) {
+    public static void open(ServerPlayer player, WirelessLink link, WirelessTier tier) {
         BlockPos anchor = WirelessReach.anchorOf(link);
         TerminalLayout layout = StorageTerminalBlockEntity.layoutOf(player);
         MenuProvider provider = new SimpleMenuProvider(
@@ -173,23 +185,6 @@ public class WirelessTerminalItem extends Item {
             buffer.writeBoolean(true);
         });
         player.sendSystemMessage(Component.translatable(tier.translationKey()), true);
-    }
-
-    /**
-     * Which sentence a refusal earns.
-     *
-     * <p>Ordered by what the player has to <em>do</em>, not by how bad the failure is. A standing uplink whose
-     * beacon has been built over comes first because it is the only case where something that used to work has
-     * stopped (§4.11 promises that message by name); then "walk closer", which needs no building at all; and
-     * only then "build an emitter", which is the answer for a network that has never had one.
-     */
-    private static String refusalKey(WirelessReach.Result reach) {
-        if (reach.uplinkObstructed()) {
-            return "message.vstorage.wireless.uplink_offline";
-        }
-        return reach.outOfRange()
-                ? "message.vstorage.wireless.out_of_range"
-                : "message.vstorage.wireless.no_emitter";
     }
 
     private static void hint(ServerPlayer player, String key) {

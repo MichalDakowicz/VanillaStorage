@@ -1,0 +1,127 @@
+package vstorage.compat.sophisticated;
+
+import java.util.Set;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerBase;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerRegistry;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerType;
+import net.p3pp3rf1y.sophisticatedcore.inventory.InventoryHandler;
+import net.p3pp3rf1y.sophisticatedcore.settings.memory.MemorySettingsCategory;
+import org.jspecify.annotations.Nullable;
+import vstorage.VanillaStorage;
+import vstorage.network.payload.StripActionPayload;
+import vstorage.wireless.WirelessLink;
+
+/**
+ * Everything that names a Sophisticated type (OVERVIEW §9.1).
+ *
+ * <p>Loaded only from inside {@link SophisticatedSupport}'s {@code loaded()} branches, which is what keeps a game
+ * without Sophisticated from ever resolving one of these classes — see that class for why the guard has to be
+ * somewhere else rather than here.
+ *
+ * <p><b>The registration is keyed by our own item id.</b> {@code UpgradeContainerRegistry} maps an
+ * {@link net.minecraft.resources.Identifier} to a container factory and looks it up by the registry name of the
+ * upgrade item it finds installed, so a third-party upgrade needs no cooperation from Sophisticated beyond being
+ * an {@code IUpgradeItem}: there is no allow list to be added to and no per-version shim. That is the answer to
+ * spike S1, and it is a better answer than the question assumed.
+ */
+public final class SophisticatedHooks {
+    private SophisticatedHooks() {}
+
+    /** The upgrade's container type, registered under the upgrade item's own id. */
+    public static final UpgradeContainerType<BackpackTerminalUpgradeWrapper, BackpackTerminalContainer>
+            CONTAINER_TYPE = new UpgradeContainerType<>(BackpackTerminalContainer::new);
+
+    static void register(IEventBus modBus) {
+        modBus.addListener(SophisticatedHooks::onCommonSetup);
+    }
+
+    private static void onCommonSetup(FMLCommonSetupEvent event) {
+        // enqueueWork because the registry is a plain map with no synchronisation of its own and setup listeners
+        // run in parallel. One put, on the main thread, once.
+        event.enqueueWork(() ->
+                UpgradeContainerRegistry.register(VanillaStorage.id("backpack_terminal_upgrade"), CONTAINER_TYPE));
+    }
+
+    /** The upgrade item itself. Declared as {@link Item} so the caller's verifier never sees the real type. */
+    static Item upgradeItem(Item.Properties properties) {
+        return new BackpackTerminalUpgradeItem(properties);
+    }
+
+    /**
+     * Turns a strip request into a network operation (§9.1).
+     *
+     * <p><b>This is where the packet stops being trusted.</b> The player's open menu has to be a Sophisticated
+     * storage menu, it has to contain one of our upgrade containers, and the link comes from <em>that</em>
+     * upgrade rather than from anything the client said. A request that fails any of those is dropped without a
+     * word: there is no legitimate client state that produces one, so it is either stale or forged, and the
+     * mod's rule for both is silence.
+     */
+    static void handleStrip(ServerPlayer player, StripActionPayload payload) {
+        if (!(player.containerMenu instanceof StorageContainerMenuBase<?> menu)) {
+            return;
+        }
+        BackpackTerminalContainer container = containerIn(menu);
+        if (container == null) {
+            return;
+        }
+        WirelessLink link = container.getUpgradeWrapper().link();
+        BackpackStrip.handle(player, payload, link, bagOf(menu));
+    }
+
+    private static @Nullable BackpackTerminalContainer containerIn(StorageContainerMenuBase<?> menu) {
+        for (UpgradeContainerBase<?, ?> upgrade : menu.getUpgradeContainers().values()) {
+            if (upgrade instanceof BackpackTerminalContainer container) {
+                return container;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The open storage's inventory, as much of it as a deposit needs.
+     *
+     * <p><b>Memory slots are the whole reason this adapter exists.</b> §9.1 promises quick deposit from a
+     * backpack leaves the loadout alone, and Sophisticated expresses that as a settings category listing slot
+     * indexes — a property of the slot, not of the stack in it, so no item-handler view of the pack could
+     * express it.
+     *
+     * <p>Inaccessible slots count as kept too. A pack whose capacity has been reduced by an upgrade still has
+     * the slots; they are simply blocked, and writing an empty stack into one would be a change to a slot the
+     * player cannot see.
+     */
+    private static BackpackStrip.Bag bagOf(StorageContainerMenuBase<?> menu) {
+        IStorageWrapper wrapper = menu.getStorageWrapper();
+        InventoryHandler inventory = wrapper.getInventoryHandler();
+        MemorySettingsCategory memory = wrapper.getSettingsHandler().getTypeCategory(MemorySettingsCategory.class);
+        Set<Integer> remembered = memory == null ? Set.of() : Set.copyOf(memory.getSlotIndexes());
+
+        return new BackpackStrip.Bag() {
+            @Override
+            public int size() {
+                return inventory.size();
+            }
+
+            @Override
+            public ItemStack get(int slot) {
+                return inventory.getInternalStack(slot);
+            }
+
+            @Override
+            public void set(int slot, ItemStack stack) {
+                inventory.setStackInSlot(slot, stack);
+            }
+
+            @Override
+            public boolean kept(int slot) {
+                return remembered.contains(slot) || !inventory.isSlotAccessible(slot);
+            }
+        };
+    }
+}

@@ -40,6 +40,16 @@ repositories {
         url = 'https://maven.blamejared.com/'
         content { includeGroup 'mezz.jei' }
     }
+    // Sophisticated Core, for the upgrade API the Backpack Terminal Upgrade plugs into (OVERVIEW section 9.1).
+    // Modrinth's maven rather than the author's, because there is no author's: the Sophisticated mods publish
+    // to CurseForge and Modrinth only, and Modrinth exposes every published file under a maven layout keyed by
+    // the project slug. The artifact is the distribution jar, which is what we want -- a NeoForge mod jar is
+    // already compiled against official mappings, so it is a usable compile classpath entry as it ships.
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
 }
 
 neoForge {
@@ -106,6 +116,17 @@ dependencies {
     // integration can actually be exercised in the dev client.
     compileOnly "mezz.jei:jei-${jei_minecraft_version}-neoforge-api:${jei_version}"
     localRuntime "mezz.jei:jei-${jei_minecraft_version}-neoforge:${jei_version}"
+
+    // OVERVIEW section 9.1 -- Sophisticated Core, same soft-dependency discipline as JEI and for the same
+    // reason: the Backpack Terminal Upgrade is one package of classes that names Sophisticated types, reached
+    // only through a ModList check, so a game without Sophisticated never loads any of them.
+    //
+    // Deliberately *not* a localRuntime entry, unlike JEI. Sophisticated ships mixins, and a mod loaded off the
+    // dev client's classpath is a different loading path from a mod in a mods folder; the place this
+    // integration actually has to work is a real profile with Backpacks and Storage installed, which is what
+    // `gradlew deployJar` exists for (see the task at the bottom of this file). Adding it here would risk the
+    // dev client's boot to gain a test that would not be the real one anyway.
+    compileOnly "maven.modrinth:sophisticated-core:${sophisticated_core_version}"
 
     // Unit tests are deliberately Minecraft-free so they stay instant: the pure-logic layers (graph
     // connectivity, routing order, salvage arithmetic) are written without game imports and tested

@@ -172,6 +172,14 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             this.search.setValue(carriedQuery);
             carriedQuery = "";
         }
+
+        // §9.1 — coming back from a backpack strip's swap button. Same idea as the resize above and as the JEI
+        // bridge before it: a terminal that made you retype what you were already looking at would make the
+        // swap feel like starting again rather than like the same view getting bigger.
+        String fromStrip = vstorage.client.BackpackStripView.takeCarriedQuery();
+        if (fromStrip != null) {
+            this.search.setValue(fromStrip);
+        }
         if (carriedSort != null) {
             this.sort = carriedSort;
             this.descending = carriedDescending;

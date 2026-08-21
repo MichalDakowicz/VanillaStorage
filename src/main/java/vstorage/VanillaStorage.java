@@ -42,6 +42,11 @@ public class VanillaStorage {
         vstorage.network.ChunkKeeper.register(modBus);
         VSCommands.register(NeoForge.EVENT_BUS);
 
+        // OVERVIEW §9.1 — the Backpack Terminal Upgrade, if Sophisticated Core is installed. Everything this
+        // touches lives behind one ModList check; see SophisticatedSupport on why the check cannot live in the
+        // class that does the work.
+        vstorage.compat.sophisticated.SophisticatedSupport.register(modBus);
+
         // Server-side, because every value in it either changes gameplay or changes server cost, and a
         // client must never hold a different opinion about them than the server does (OVERVIEW §13.6).
         container.registerConfig(ModConfig.Type.SERVER, VSConfig.SERVER_SPEC);

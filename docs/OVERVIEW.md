@@ -685,15 +685,40 @@ terminal strip beside it** — search field, a narrow item column, quick-deposit
   network items stay one click away while you build.
 - Reach follows §4.11 — Resonator range normally, anywhere (and cross-dimension) once a Beacon
   Uplink is up. Out of reach, the strip greys with the reason.
-- Quick deposit from this screen honours the backpack's memory slots (§7).
+- Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
+  **pack**; holding shift empties your own inventory instead, minus the keep list.
 - Two layouts: strip (narrow screens) and full side-by-side panel (wide), auto-chosen, overridable.
-- Fallback if the upgrade route proves unworkable: a swap button that flips between backpack and
-  terminal in one keypress, preserving search and scroll state. Ships as the guaranteed baseline.
+  They are the same widget at different column counts; the override is stored **on the upgrade**, so
+  a mining pack and a building pack can want different things.
+- The swap button flips between backpack and terminal in one click, carrying the search text across.
 
-**Spike first.** Sophisticated Backpacks and Storage share **Sophisticated Core**, which is where
-the upgrade-registration and slot-composition API lives; the spike reads that module and answers
-whether third-party upgrades can add a GUI region, or whether we need a shim per major version.
-Everything else in the mod works with Sophisticated absent.
+**The spike is answered, and better than the question assumed.** Sophisticated Core's
+`UpgradeGuiManager.registerTab` takes a third-party upgrade's GUI region directly, keyed by our own
+item's registry id — no shim, no mixin, nothing to be added to an allow list. The details are in
+`docs/API-NOTES-26.2.md` §21. So the strip ships as an upgrade tab, and the swap button ships beside
+it rather than instead of it: a column is the right shape for glancing at the network while you build,
+and a whole terminal is the right shape for sorting it out.
+
+**What the strip is, exactly.** A search box with §7's full vocabulary, one to six columns of items
+with non-stackables grouped as they are in the terminal, and three buttons: deposit, swap, width.
+Click an item for a stack, right-click for half, both into your inventory; click while carrying
+something and it is deposited instead. There is no cursor withdrawal, because the cursor belongs to
+the backpack's menu.
+
+- **The column is not made of slots**, the same decision the terminal's grid made and for the same
+  reason (§10).
+- **The strip asks; nothing pushes.** It polls once a second with the index version it already has,
+  and a server whose index has not moved answers with nothing at all. A closed tab asks nothing.
+- **Reserves are confirmed by clicking again** rather than by a dialog (§5.3 still holds: a player
+  may always break a reserve, never by accident). A modal over somebody else's screen would be a
+  modal over somebody else's screen; the refusal is an actionbar sentence and the second click is
+  the confirmation.
+- **The upgrade is linked exactly like a Wireless Terminal**, by right-clicking a hub, and carries
+  the same component — so §4.11's reach rules apply to it with no second implementation.
+
+Everything else in the mod works with Sophisticated absent, and so does this item: it is registered
+either way and simply says what it needs, because an id that exists in one install and not the other
+is a world that cannot be opened in the other.
 
 ### 9.2 Sophisticated Storage specifics
 
@@ -853,8 +878,9 @@ Trims are deliberately cheap. The real gates are the hub, the Tool Links, and th
 Nothing blocking. The design is settled enough to start Phase 1; the remaining unknowns are
 implementation spikes rather than design choices:
 
-- **Sophisticated Core API spike** (§9.1) — can a third-party upgrade add a GUI region, or is a
-  per-version shim needed? Decides how the backpack terminal strip is built, not whether it ships.
+- ~~**Sophisticated Core API spike** (§9.1)~~ — **answered**: `UpgradeGuiManager.registerTab` takes a
+  third-party upgrade's GUI region, keyed by our own item id. No shim, no per-version patch. See
+  `docs/API-NOTES-26.2.md` §21.
 - **Facade rendering spike** (§8) — quad sampling from an arbitrary donor block, verified against
   connected-texture and biome-tinted donors on 26.2's render pipeline.
 - **Graph update benchmark** (§10) — confirm the incremental add / bounded-re-walk removal hits the

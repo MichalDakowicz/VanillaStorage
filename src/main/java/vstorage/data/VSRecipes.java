@@ -240,6 +240,17 @@ public class VSRecipes extends RecipeProvider {
                 .unlockedBy("has_terminal", this.has(VSBlocks.STORAGE_TERMINAL.get()))
                 .save(this.output);
 
+        // §9.1, §12 — the Backpack Terminal Upgrade: Sophisticated's own upgrade base, a Storage Chip and an
+        // amethyst shard. Conditional on Sophisticated Core, because without it the item is inert by
+        // construction (see VSItems) and a craftable inert item is a trap rather than a feature.
+        this.shapeless(RecipeCategory.TOOLS, VSItems.BACKPACK_TERMINAL_UPGRADE.get())
+                .requires(vstorage.registry.VSTags.Items.UPGRADE_BASE)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .requires(Items.AMETHYST_SHARD)
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output.withConditions(
+                        new net.neoforged.neoforge.common.conditions.ModLoadedCondition("sophisticatedcore")));
+
         FRAME_MATERIALS.forEach(this::craftingTerminal);
         FRAME_MATERIALS.forEach(this::armoryRack);
         FRAME_MATERIALS.forEach(this::backpackDock);

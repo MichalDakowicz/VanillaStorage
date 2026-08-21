@@ -57,6 +57,25 @@ public final class VSItems {
             "wireless_terminal", WirelessTerminalItem::new, properties -> properties.stacksTo(1));
 
     /**
+     * OVERVIEW §9.1 — the Backpack Terminal Upgrade: slot it into a Sophisticated backpack, point it at a hub,
+     * and the pack's screen grows a terminal strip beside it.
+     *
+     * <p><b>Registered whether or not Sophisticated is installed</b>, and only the class behind the id changes.
+     * The alternative — a conditional registration — would make the model, the language line and the creative
+     * tab entry conditional too, and data generation runs with no Sophisticated on the classpath; worse, an id
+     * that exists in one install and not another is a world that cannot be opened in the other. See
+     * {@link vstorage.item.InertUpgradeItem}. The recipe carries a {@code mod_loaded} condition, so the inert
+     * form is never craftable.
+     *
+     * <p>Single-stack because it holds a link, exactly as the Wireless Terminal does: two in one slot would be
+     * two links in one stack that vanilla would happily let you split into two identical upgrades.
+     */
+    public static final DeferredItem<Item> BACKPACK_TERMINAL_UPGRADE = ITEMS.registerItem(
+            "backpack_terminal_upgrade",
+            vstorage.compat.sophisticated.SophisticatedSupport::upgradeItem,
+            properties -> properties.stacksTo(1));
+
+    /**
      * OVERVIEW §4.6 — the five Artisan Bench upgrades.
      *
      * <p>Registered from the enum rather than one field each, so an upgrade cannot exist in

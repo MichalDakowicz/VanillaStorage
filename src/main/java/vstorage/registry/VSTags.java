@@ -83,6 +83,17 @@ public final class VSTags {
          */
         public static final TagKey<Item> UNDOCKABLE = item("undockable");
 
+        /**
+         * OVERVIEW §9.1 — whatever a third-party mod calls its blank upgrade, for the Backpack Terminal
+         * Upgrade's recipe.
+         *
+         * <p>A tag rather than a direct ingredient because data generation runs with no Sophisticated on the
+         * classpath: an {@code Ingredient} needs the item to exist, a tag entry is a string and may be marked
+         * optional. Sophisticated Backpacks and Sophisticated Storage each ship their own {@code upgrade_base},
+         * and both are listed, so the recipe works with either installed.
+         */
+        public static final TagKey<Item> UPGRADE_BASE = item("upgrade_base");
+
         private Items() {}
 
         private static TagKey<Item> item(String path) {

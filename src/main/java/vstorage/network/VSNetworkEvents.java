@@ -78,6 +78,12 @@ public final class VSNetworkEvents {
     private static void onContainerClose(net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             vstorage.station.StationSession.revoke(player);
+            // §9.1 — and the grant that keeps a strip-opened terminal alive, but only when it is *that* menu
+            // ending. Opening a menu closes the previous one, so clearing on every close would throw the grant
+            // away in the same tick it was made.
+            if (event.getContainer() instanceof vstorage.menu.TerminalMenu) {
+                vstorage.wireless.WirelessSession.clear(player);
+            }
         }
     }
 

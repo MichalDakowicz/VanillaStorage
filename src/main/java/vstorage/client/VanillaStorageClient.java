@@ -60,12 +60,18 @@ public class VanillaStorageClient {
         // the one place to read.
         vstorage.client.StationBankView.register(NeoForge.EVENT_BUS);
 
+        // §9.1 — the terminal strip beside a Sophisticated backpack. A no-op without Sophisticated installed,
+        // and the class that would draw it is never loaded in that case.
+        vstorage.compat.sophisticated.SophisticatedSupport.registerClient(modBus);
+
         // Facades belong to a world; the next one is a different world.
         NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) -> {
                     vstorage.client.FacadeStore.clear();
                     // A banked-XP session cannot outlive the connection it was granted on.
                     vstorage.client.StationBankView.clear();
+                    // §9.1 — and neither can a strip's view of a network it can no longer reach.
+                    vstorage.client.BackpackStripView.clear();
                 });
     }
 

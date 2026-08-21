@@ -190,6 +190,24 @@ public final class VSPayloads {
                 vstorage.network.payload.StationBankPayload.STREAM_CODEC,
                 (payload, context) -> vstorage.client.StationBankView.apply(payload));
 
+        // §9.1 — the backpack terminal strip. Neither of these can go through the menu lookup below: the open
+        // menu belongs to Sophisticated, so there is no container id of ours to match. What replaces it is that
+        // the server resolves the link from the player's real open backpack rather than from the packet, and
+        // that the handler is behind a ModList check — a strip payload in a game without Sophisticated has no
+        // legitimate origin and does nothing.
+        registrar.playToServer(
+                vstorage.network.payload.StripActionPayload.TYPE,
+                vstorage.network.payload.StripActionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        vstorage.compat.sophisticated.SophisticatedSupport.handleStrip(player, payload);
+                    }
+                });
+        registrar.playToClient(
+                vstorage.network.payload.StripSyncPayload.TYPE,
+                vstorage.network.payload.StripSyncPayload.STREAM_CODEC,
+                (payload, context) -> vstorage.client.BackpackStripView.apply(payload));
+
         registrar.playToClient(
                 ReserveWarningPayload.TYPE,
                 ReserveWarningPayload.STREAM_CODEC,
