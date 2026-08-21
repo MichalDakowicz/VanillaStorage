@@ -92,6 +92,42 @@ public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTermina
         return List.of();
     }
 
+    /**
+     * Logs why the upgrade slot refused, when it refuses.
+     *
+     * <p><b>Pure instrumentation: {@code super} is the inherited interface default, so the answer is unchanged.</b>
+     * It exists because Sophisticated's upgrade slot refuses in <em>silence</em> — {@code mayPlace} returns false
+     * and the stack simply does not move, with no message anywhere — which makes "the backpack will not take it"
+     * a symptom that fits every check in {@code canAddUpgradeTo} equally well. Two rounds of reading decompiled
+     * bytecode narrowed it and did not settle it; one line in the log does.
+     *
+     * <p>Rate-limited to the first few refusals rather than logged every call, because {@code mayPlace} is asked
+     * far more often than a player clicks — a screen redraw can ask it — and a log that scrolls is a log nobody
+     * reads. Successes are silent: this is only ever interesting when the answer is no.
+     */
+    @Override
+    public net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeSlotChangeResult canAddUpgradeTo(
+            net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper storageWrapper,
+            ItemStack upgradeStack,
+            boolean firstLevelStorage,
+            boolean isClientSide) {
+        net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeSlotChangeResult result =
+                super.canAddUpgradeTo(storageWrapper, upgradeStack, firstLevelStorage, isClientSide);
+        if (!result.successful() && refusalsLogged++ < MAX_LOGGED_REFUSALS) {
+            vstorage.VanillaStorage.LOGGER.warn(
+                    "Backpack Terminal Upgrade refused by a {} upgrade slot ({} side): {}",
+                    storageWrapper.getStorageType(),
+                    isClientSide ? "client" : "server",
+                    result.getErrorMessage().map(Component::getString).orElse("no reason given"));
+        }
+        return result;
+    }
+
+    /** How many refusals get a line before this goes quiet. See {@link #canAddUpgradeTo}. */
+    private static final int MAX_LOGGED_REFUSALS = 6;
+
+    private static int refusalsLogged;
+
     /** The link on a stack, or {@code null} if it has never been pointed at a hub. */
     public static WirelessLink linkOf(ItemStack stack) {
         return stack.get(VSDataComponents.WIRELESS_LINK.get());
