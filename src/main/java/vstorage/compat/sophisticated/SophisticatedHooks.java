@@ -55,7 +55,18 @@ public final class SophisticatedHooks {
 
     /** The upgrade item itself. Declared as {@link Item} so the caller's verifier never sees the real type. */
     static Item upgradeItem(Item.Properties properties) {
-        return new BackpackTerminalUpgradeItem(properties);
+        BackpackTerminalUpgradeItem item = new BackpackTerminalUpgradeItem(properties);
+        // Sophisticated's upgrade slot's very first gate is `getItem() instanceof IUpgradeItem`, and it refuses
+        // in silence when that is false. The only way it can be false for a class that extends UpgradeItemBase
+        // is if our module and Sophisticated's resolve two different copies of the interface — which is exactly
+        // the sort of thing that is invisible from the outside and obvious from one line. Logged once, at
+        // registration, and kept: it is the fact that makes every later "the slot refused" report readable.
+        VanillaStorage.LOGGER.info(
+                "Backpack Terminal Upgrade: instanceof IUpgradeItem = {}; item module {}, IUpgradeItem module {}",
+                item instanceof net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem,
+                item.getClass().getModule(),
+                net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem.class.getModule());
+        return item;
     }
 
     /**

@@ -113,17 +113,25 @@ public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTermina
             boolean isClientSide) {
         net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeSlotChangeResult result =
                 super.canAddUpgradeTo(storageWrapper, upgradeStack, firstLevelStorage, isClientSide);
-        if (!result.successful() && refusalsLogged++ < MAX_LOGGED_REFUSALS) {
+        if (refusalsLogged++ < MAX_LOGGED_REFUSALS) {
+            // Both outcomes, not just refusals. Logging only the "no" made silence ambiguous between "this was
+            // never called" and "this was called and said yes" — two findings that point in opposite
+            // directions — and that ambiguity cost a round of testing on its own.
             vstorage.VanillaStorage.LOGGER.warn(
-                    "Backpack Terminal Upgrade refused by a {} upgrade slot ({} side): {}",
+                    "Backpack Terminal Upgrade asked of a {} upgrade slot ({} side): {}",
                     storageWrapper.getStorageType(),
                     isClientSide ? "client" : "server",
-                    result.getErrorMessage().map(Component::getString).orElse("no reason given"));
+                    result.successful()
+                            ? "accepted"
+                            : "refused — "
+                                    + result.getErrorMessage()
+                                            .map(Component::getString)
+                                            .orElse("no reason given"));
         }
         return result;
     }
 
-    /** How many refusals get a line before this goes quiet. See {@link #canAddUpgradeTo}. */
+    /** How many answers get a line before this goes quiet. See {@link #canAddUpgradeTo}. */
     private static final int MAX_LOGGED_REFUSALS = 6;
 
     private static int refusalsLogged;
