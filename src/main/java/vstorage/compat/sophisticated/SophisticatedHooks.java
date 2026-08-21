@@ -50,7 +50,62 @@ public final class SophisticatedHooks {
         event.enqueueWork(() -> {
             UpgradeContainerRegistry.register(VanillaStorage.id("backpack_terminal_upgrade"), CONTAINER_TYPE);
             VanillaStorage.LOGGER.info("Backpack terminal strip registered with Sophisticated Core");
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedHooks::onStorageOpened);
         });
+    }
+
+    /** So the probe below is one block of lines per game rather than one per backpack opened. */
+    private static boolean probed;
+
+    /**
+     * Asks the gates the upgrade slot asks, when a storage screen opens, and writes down the answers.
+     *
+     * <p><b>A self-test rather than a log line, because the interesting failure is one where nothing happens.</b>
+     * The slot refuses in silence, and instrumentation on our own {@code canAddUpgradeTo} printed nothing at all
+     * — which says the method is never reached and leaves "where does the click go" as the open question. Asking
+     * the same questions from the outside, with a stack we build ourselves, separates "the gates refuse this
+     * item" from "the gates are never asked", and needs no clicking to do it.
+     *
+     * <p>Prints once per game. It reports what the storage says it has and what it says about our item; if the
+     * answer is "accepted" and a real click still does nothing, the fault is in the screen rather than in
+     * eligibility, which is a different search entirely.
+     */
+    private static void onStorageOpened(net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Open event) {
+        if (probed || !(event.getContainer() instanceof StorageContainerMenuBase<?> menu)) {
+            return;
+        }
+        probed = true;
+
+        IStorageWrapper wrapper = menu.getStorageWrapper();
+        ItemStack probe = new ItemStack(vstorage.registry.VSItems.BACKPACK_TERMINAL_UPGRADE.get());
+        boolean upgradeItem = probe.getItem() instanceof net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem;
+
+        String verdict;
+        if (!upgradeItem) {
+            verdict = "not an IUpgradeItem at all";
+        } else {
+            net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem<?> item =
+                    (net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem<?>) probe.getItem();
+            net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeSlotChangeResult result =
+                    item.canAddUpgradeTo(wrapper, probe, menu.isFirstLevelStorage(), false);
+            verdict = result.successful()
+                    ? "accepted"
+                    : "refused — "
+                            + result.getErrorMessage()
+                                    .map(net.minecraft.network.chat.Component::getString)
+                                    .orElse("no reason given");
+        }
+
+        VanillaStorage.LOGGER.info(
+                "Storage opened: type={}, menu={}, upgradeSlots={} (first at {}), upgradeContainers={};"
+                        + " our upgrade is an IUpgradeItem={}, canAddUpgradeTo says: {}",
+                wrapper.getStorageType(),
+                menu.getClass().getName(),
+                menu.getNumberOfUpgradeSlots(),
+                menu.getFirstUpgradeSlot(),
+                menu.getUpgradeContainers().size(),
+                upgradeItem,
+                verdict);
     }
 
     /** The upgrade item itself. Declared as {@link Item} so the caller's verifier never sees the real type. */
