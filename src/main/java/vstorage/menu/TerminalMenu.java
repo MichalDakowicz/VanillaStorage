@@ -100,6 +100,12 @@ public class TerminalMenu extends AbstractNetworkMenu {
     private NetworkStatus lastSentStatus;
     private boolean sentInitialSnapshot;
 
+    /** So the diagnostic below is one line per screen rather than one per tick. */
+    private boolean loggedFirstSnapshot;
+
+    /** Whether the staggered scanner has been asked to catch up for this screen. See {@link #syncNetwork}. */
+    private boolean primedScanner;
+
     // ------------------------------------------------------------ client state
 
     /** The client's item list, insertion-ordered so an unsorted view is at least stable. */
@@ -430,10 +436,20 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return;
         }
 
-        if (!this.sentInitialSnapshot && status == NetworkStatus.ACTIVE) {
-            // First tick of a newly opened screen: read anything the staggered pass has never got to, so the
-            // first frame is the network rather than an empty grid (AG2). Costs nothing on a network that has
-            // been looked at before, because every link already has a snapshot.
+        if (!this.primedScanner && status == NetworkStatus.ACTIVE) {
+            // Read anything the staggered pass has never got to, so the first frame is the network rather than
+            // an empty grid (AG2). Costs nothing on a network that has been looked at before, because every
+            // link already has a snapshot.
+            //
+            // Gated on its own flag rather than on sentInitialSnapshot, and that is the fix for the other half
+            // of AG2 ("doesn't always find items on place, had to place a standard terminal and open it first").
+            // A terminal opened the moment it is placed gets its first tick before the graph flush that puts it
+            // on a network (§10 coalesces mutations to one flush per tick), so the first snapshot goes out with
+            // the network still INERT — and the old gate then treated the priming as done for ever. The screen
+            // sat on whatever the staggered scan happened to have, which on a fresh network is nothing, until
+            // something else primed it: opening a second, older terminal, which is exactly the workaround that
+            // was reported.
+            this.primedScanner = true;
             data.scanner().prime(level, data, data.wiring().linksIn(this.network()), level.getGameTime());
         }
 
@@ -458,6 +474,21 @@ public class TerminalMenu extends AbstractNetworkMenu {
         this.lastSentStatus = status;
         this.lastSentCounts.clear();
         this.lastSentCounts.putAll(current);
+
+        if (full && !this.loggedFirstSnapshot) {
+            // One line per screen opened, at INFO, and it stays in: "the terminal is stuck saying Reading the
+            // network" is a report that cannot be told apart from "the client never got the packet" by looking
+            // at the screen, and the third round lost a whole result to exactly that ambiguity (AG2). This says
+            // which side to look at, in the log the player already sends.
+            this.loggedFirstSnapshot = true;
+            vstorage.VanillaStorage.LOGGER.info(
+                    "Terminal at {} synced: network {}, status {}, {} rows{}",
+                    this.pos,
+                    this.network(),
+                    status,
+                    entries.size(),
+                    this.crafting != null ? ", crafting grid" : "");
+        }
 
         if (full || !entries.isEmpty()) {
             PacketDistributor.sendToPlayer(
