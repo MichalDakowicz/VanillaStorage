@@ -55,7 +55,7 @@ Sophisticated Backpacks, Sophisticated Storage, Jade and Sodium.
 | UC5 | Hover an item in the column                                                       | Its name, then "N stored"; a reserved item also shows its reserve                                      |        |
 | UC6 | Scroll the mouse wheel over the column                                            | The list scrolls; it stops at both ends rather than scrolling into blank space                         |        |
 | UC7 | Put the same upgrade in a Sophisticated **storage block** (barrel/chest) instead  | Same tab, same strip. The integration is Core's, so both work                                          |        |
-| UC8 | Try to add a **second** Backpack Terminal Upgrade to one pack                     | Refused — one per storage                                                                              |        |
+| UC8 | Add a **second** Backpack Terminal Upgrade to one pack                            | Accepted, and redundant — two tabs showing the same network. Not forbidden; see the item's LIMIT comment |        |
 
 ## UD. Search and grouping (4.9, §7, §4.13)
 

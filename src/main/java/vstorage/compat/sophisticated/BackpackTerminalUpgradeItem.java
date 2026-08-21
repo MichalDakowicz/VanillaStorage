@@ -37,8 +37,9 @@ import vstorage.wireless.WirelessReach;
  * with no second implementation: a strip is in range exactly when a Wireless Terminal held in the same place
  * would be.
  *
- * <p><b>One per storage.</b> A second strip on one pack would be a second view of the same network in the same
- * screen, which is not a feature, and the tab list has finite room.
+ * <p><b>No per-storage limit.</b> A second one on the same pack is redundant rather than forbidden — see
+ * {@code LIMIT} on why enforcing my own rule meant taking a longer path through Sophisticated's checks than
+ * every unlimited upgrade it ships takes.
  */
 public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTerminalUpgradeWrapper> {
 
@@ -52,20 +53,28 @@ public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTermina
             new UpgradeType<>(BackpackTerminalUpgradeWrapper::new);
 
     /**
-     * One per storage, always.
+     * No limit, which is what Sophisticated's own unlimited upgrades report.
      *
-     * <p>A constant rather than a config entry, unlike Sophisticated's own upgrades, because there is nothing to
-     * tune: the limit is not about balance, it is that a second one would draw a second identical tab.
+     * <p>This started as "one per storage" — a rule nothing asked for, invented on the reasoning that a second
+     * one would draw a second identical tab. It is gone because of what returning a finite number <em>does</em>:
+     * {@code checkUpgradePerStorageTypeLimit} returns success immediately only when both limits are
+     * {@link Integer#MAX_VALUE}, and any other value drops the check into a branch that iterates the upgrade
+     * handler and compares set sizes. Taking a longer path through somebody else's code to enforce a rule of my
+     * own invention is a bad trade, and it is the kind of thing that is very hard to see from the outside when
+     * an upgrade slot refuses in silence.
+     *
+     * <p>A second one is now possible and simply redundant, which is the same answer Sophisticated gives for
+     * most of its own upgrades.
      */
     private static final IUpgradeCountLimitConfig LIMIT = new IUpgradeCountLimitConfig() {
         @Override
         public int getMaxUpgradesPerStorage(String storageType, Identifier upgradeId) {
-            return 1;
+            return Integer.MAX_VALUE;
         }
 
         @Override
         public int getMaxUpgradesInGroupPerStorage(String storageType, UpgradeGroup group) {
-            return 1;
+            return Integer.MAX_VALUE;
         }
     };
 
