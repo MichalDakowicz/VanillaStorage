@@ -856,6 +856,28 @@ public class NetworkGraphData extends SavedData {
         return this.wiring.statusOf(network);
     }
 
+    /**
+     * The network a <em>container</em> belongs to, or {@link WiringGraph#NO_NETWORK} if none has adopted it.
+     *
+     * <p>{@link #networkAt} answers this for our own wiring, where the position is a graph node. A container is
+     * not: it belongs to whichever Storage Link's cluster contains it, and that link may be at the far end of a
+     * chest wall. So the answer is found by asking the links, which is a walk of every link in the level.
+     *
+     * <p>That is affordable because <b>nothing asks this on a tick</b> — the caller is the Backpack Dock's
+     * stocking press (§4.9), i.e. a right-click. If something ever needs it per tick, the reverse index belongs
+     * in {@code ClusterCache} beside the section index it already keeps, not here.
+     */
+    public int networkOfContainer(BlockPos pos) {
+        long packed = pos.asLong();
+        for (LongIterator it = this.wiring.positionsOfKind(NodeKind.LINK).iterator(); it.hasNext();) {
+            long linkPos = it.nextLong();
+            if (this.clusters.membersOf(linkPos).contains(packed)) {
+                return this.wiring.networkAt(linkPos);
+            }
+        }
+        return WiringGraph.NO_NETWORK;
+    }
+
     /** The containers in the cluster adopted by the link at {@code linkPos}, re-deriving if stale. */
     public LongSet clusterMembers(BlockPos linkPos) {
         return this.clusters.membersOf(linkPos.asLong());

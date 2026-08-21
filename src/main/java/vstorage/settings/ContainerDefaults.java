@@ -50,6 +50,9 @@ public final class ContainerDefaults {
 
     private static final int ARCHIVE_EXTRACT_PRIORITY = -50;
 
+    /** §5.5, §4.9 — a docked backpack: on the network, but never the first place a deposit lands. */
+    private static final int DOCK_PRIORITY = -20;
+
     private ContainerDefaults() {}
 
     /**
@@ -95,6 +98,11 @@ public final class ContainerDefaults {
             } else if (state.is(VSTags.Blocks.PRIORITY_BULK)) {
                 insert = Math.max(insert, BULK_PRIORITY);
                 extract = Math.max(extract, BULK_PRIORITY);
+            } else if (state.is(VSTags.Blocks.PRIORITY_DOCK)) {
+                // Lowers the answer only, like an archive: a dock sitting against a drawer bank must not drag
+                // the bank down to mobile-storage priority.
+                insert = Math.min(insert, DOCK_PRIORITY);
+                extract = Math.min(extract, DOCK_PRIORITY);
             } else if (state.is(VSTags.Blocks.PRIORITY_ARCHIVE)) {
                 // Archives only lower the answer, and only while nothing better is present — a shulker sitting
                 // against a drawer bank must not drag the bank down to archive priority.
@@ -134,6 +142,9 @@ public final class ContainerDefaults {
         }
         if (state.is(VSTags.Blocks.PRIORITY_BULK)) {
             return BULK_PRIORITY;
+        }
+        if (state.is(VSTags.Blocks.PRIORITY_DOCK)) {
+            return DOCK_PRIORITY;
         }
         return state.is(VSTags.Blocks.PRIORITY_ARCHIVE) ? ARCHIVE_INSERT_PRIORITY : 0;
     }

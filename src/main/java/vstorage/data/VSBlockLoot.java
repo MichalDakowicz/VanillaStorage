@@ -38,6 +38,9 @@ public class VSBlockLoot extends BlockLootSubProvider {
             // The rack drops itself and spills its gear on the floor (see ArmoryRackBlock): a loot table
             // carrying its 54 slots would make a chest of netherite pocketable as one item.
             VSBlocks.ARMORY_RACK.get(),
+            // §4.9 — the dock drops itself and the docked pack drops beside it (see BackpackDockBlock): a dock
+            // item carrying a full backpack would be a bag of holding.
+            VSBlocks.BACKPACK_DOCK.get(),
             VSBlocks.STORAGE_MONITOR.get(),
             // §4.11 — the three wireless blocks hold nothing and configure nothing, so dropping themselves is
             // the whole table. The uplink drops itself whether or not its beacon is standing: the beacon is a

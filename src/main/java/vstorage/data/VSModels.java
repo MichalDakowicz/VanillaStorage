@@ -53,6 +53,10 @@ public class VSModels extends ModelProvider {
         // §4.5 — same shape as the terminal, its own front texture so the two are told apart in a wall.
         this.orientable(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), StorageTerminalBlock.FACING);
         this.orientable(blockModels, VSBlocks.ARMORY_RACK.get(), ArmoryRackBlock.FACING);
+        // §4.9 — a front face, because a dock has a side you hang the pack on and a wall of them should read
+        // as a kit room rather than as more cubes.
+        this.orientable(
+                blockModels, VSBlocks.BACKPACK_DOCK.get(), vstorage.block.BackpackDockBlock.FACING);
         // §4.6 — a front face like the terminal's, because it is a workbench you stand at.
         this.orientable(blockModels, VSBlocks.ARTISAN_BENCH.get(), vstorage.block.ArtisanBenchBlock.FACING);
         // §4.14 — a workbench you stand at, like the Artisan Bench beside it.
@@ -82,6 +86,8 @@ public class VSModels extends ModelProvider {
                 VSBlocks.CRAFTING_TERMINAL.get(), variantModel("crafting_terminal", WoodVariant.DEFAULT));
         blockModels.registerSimpleItemModel(
                 VSBlocks.ARMORY_RACK.get(), variantModel("armory_rack", WoodVariant.DEFAULT));
+        blockModels.registerSimpleItemModel(
+                VSBlocks.BACKPACK_DOCK.get(), variantModel("backpack_dock", WoodVariant.DEFAULT));
         blockModels.registerSimpleItemModel(
                 VSBlocks.STORAGE_MONITOR.get(), variantModel("storage_monitor", WoodVariant.DEFAULT));
 

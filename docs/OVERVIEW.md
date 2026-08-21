@@ -205,8 +205,45 @@ withdraws a stack, right-click deposits, sneak-right-click assigns the item. Cam
 
 ### 4.9 Backpack Dock
 
-Holds one Sophisticated backpack; the docked backpack becomes a cluster, default priority −20 so it
-is never a dump target. "Stock from network" fills it from a Config Card filter for expeditions.
+Holds **one container item** and puts its contents on the network. The docked pack joins the cluster
+the dock is standing in, at default priority **−20 / −20**, so it is searched and drawn from like any
+chest and is never where a deposit lands first (§5.5).
+
+**Open-ended by rule, not by mod.** A block qualifies for a Tool Link when it provides a menu
+(§4.10); an *item* qualifies for a dock when it exposes an item handler — vanilla's
+`Capabilities.Item.ITEM`. That covers Sophisticated's backpacks with no compatibility patch, every
+modded container item the day it ships, and vanilla shulker boxes and bundles, which is what lets the
+block do something in a world with no third-party mod installed at all. The
+`vstorage:undockable` tag is the exception list rather than the allow list. One item per dock: an
+item-access handler reports its contents multiplied by the number of items in the slot, so two packs
+in one dock would report twice the contents of one and routing would act on a number that is not
+true.
+
+**No screen and no menu**, on pillar 4's reasoning and on the Tool Link's precedent — everything a
+dock has to be told is one filter, and a **Config Card** is already how a setup travels. Four
+gestures:
+
+| Gesture | What it does |
+| --- | --- |
+| Right-click with a dockable item | Docks it (one item, the rest stays in your hand) |
+| Right-click with a Config Card | Reads or writes the stock list, exactly as at an automation node (§4.7) |
+| Right-click with an empty hand | **Stock from network** — fills the pack from the list, and says what happened |
+| Sneak-right-click, empty hand | Takes the pack back |
+
+- **Stocking is asked for, never scheduled.** A dock that topped its pack up on a timer would be an
+  Export Node with extra steps, and it would mean a level with docks in it doing work every tick for a
+  block whose job is to be ready when you walk past (§10).
+- Only the filter's **explicit item entries** count, the same rule the Stock Node and the station
+  feeder follow (§4.7, §4.10): `#logs` names no particular thing to take on an expedition, and
+  resolving a tag would mean reading the whole network to guess.
+- **Reserves are a floor here, not a prompt.** §5.3 lets a player spend a reserve with a
+  confirmation; a stocking press moves many items at once, so a per-item dialog would be a stream of
+  them. Taking the conservative half instead means a press can never quietly eat the iron you were
+  keeping.
+- An **empty dock is still a cluster member** (`vstorage:cluster_members`), so taking your pack out
+  does not cut the chest wall it stands in half. It simply contributes no slots while empty.
+- Breaking the dock drops the pack beside it rather than inside the dock item: a dock you could pocket
+  with a full backpack in it would be a bag of holding, which is a different block from this one.
 
 ### 4.10 Tool Link — remote workstations (deliberately expensive)
 
@@ -763,6 +800,7 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | Resonator | amethyst block + 4 copper ingots + chip |
 | **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
 | **Echo Anchor** | 4 echo shards + amethyst block + chip |
+| **Backpack Dock** | chest + chip + 2 leather + 3 planks (variant follows the wood used) |
 | Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
 
 Trims are deliberately cheap. The real gates are the hub, the Tool Links, and the beacon tier.

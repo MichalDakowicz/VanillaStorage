@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "minecraft:bamboo_planks",
+    "K": "vstorage:storage_chip",
+    "L": "minecraft:leather"
+  },
+  "pattern": [
+    "LFL",
+    "FCF",
+    " K "
+  ],
+  "result": {
+    "components": {
+      "vstorage:wood_variant": "bamboo"
+    },
+    "id": "vstorage:backpack_dock"
+  }
+}

@@ -2,6 +2,7 @@
   "values": [
     "vstorage:storage_terminal",
     "vstorage:crafting_terminal",
-    "vstorage:armory_rack"
+    "vstorage:armory_rack",
+    "vstorage:backpack_dock"
   ]
 }

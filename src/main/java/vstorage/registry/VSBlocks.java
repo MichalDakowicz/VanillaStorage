@@ -11,6 +11,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import vstorage.VanillaStorage;
 import vstorage.automation.NodeRole;
 import vstorage.block.ArmoryRackBlock;
+import vstorage.block.BackpackDockBlock;
 import vstorage.block.AutomationNodeBlock;
 import vstorage.block.ArtisanBenchBlock;
 import vstorage.block.CraftingTerminalBlock;
@@ -196,6 +197,18 @@ public final class VSBlocks {
     public static final DeferredBlock<ArmoryRackBlock> ARMORY_RACK = registerWithItem(
             "armory_rack",
             ArmoryRackBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.WOOD)
+                    .strength(2.5F)
+                    .sound(SoundType.WOOD));
+
+    /**
+     * OVERVIEW §4.9 — one container item, on the network. Wood like the rack beside it: it is furniture for a
+     * kit room, and it holds somebody's backpack rather than being network hardware.
+     */
+    public static final DeferredBlock<BackpackDockBlock> BACKPACK_DOCK = registerWithItem(
+            "backpack_dock",
+            BackpackDockBlock::new,
             properties -> properties
                     .mapColor(MapColor.WOOD)
                     .strength(2.5F)

@@ -44,6 +44,12 @@ public final class VSTags {
         public static final TagKey<Block> PRIORITY_ARCHIVE = block("priority/archive");
 
         /**
+         * OVERVIEW §5.5, §4.9 — mobile storage: default −20 / −20, so a docked pack is read and drawn from
+         * like anything else but is never where a deposit lands first.
+         */
+        public static final TagKey<Block> PRIORITY_DOCK = block("priority/dock");
+
+        /**
          * OVERVIEW §4.10 — workstations a Tool Link refuses even though they provide a menu. The Tool
          * Link's rule is otherwise open-ended by design, so this tag is the exception list rather than
          * the allow list.
@@ -69,6 +75,13 @@ public final class VSTags {
 
         /** OVERVIEW §7 — items quick deposit always keeps on the player, alongside the per-player keep list. */
         public static final TagKey<Item> NEVER_DEPOSIT = item("never_deposit");
+
+        /**
+         * OVERVIEW §4.9 — items a Backpack Dock refuses even though they carry an inventory of their own.
+         * The dock's rule is open-ended by design ("the item exposes an item handler"), so this is the
+         * exception list rather than the allow list, exactly as {@code unlinkable_stations} is for §4.10.
+         */
+        public static final TagKey<Item> UNDOCKABLE = item("undockable");
 
         private Items() {}
 

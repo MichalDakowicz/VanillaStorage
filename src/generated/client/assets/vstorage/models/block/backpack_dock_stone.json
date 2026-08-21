@@ -1,0 +1,8 @@
+{
+  "parent": "vstorage:block/tinted_cube_orientable",
+  "textures": {
+    "front": "vstorage:block/backpack_dock_front_stone",
+    "side": "vstorage:block/backpack_dock_stone",
+    "top": "vstorage:block/backpack_dock_stone"
+  }
+}

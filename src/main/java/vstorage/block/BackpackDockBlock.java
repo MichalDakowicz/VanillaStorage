@@ -1,0 +1,236 @@
+package vstorage.block;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import org.jspecify.annotations.Nullable;
+import vstorage.block.entity.BackpackDockBlockEntity;
+import vstorage.cosmetic.WoodVariant;
+import vstorage.dock.DockStock;
+import vstorage.item.ConfigCardItem;
+import vstorage.network.NetworkGraphData;
+import vstorage.registry.VSDataComponents;
+import vstorage.settings.NodeSettings;
+
+/**
+ * Backpack Dock — one container item, on the network, with a stocking button (OVERVIEW §4.9).
+ *
+ * <p><b>Not a network node</b>, the same as an Armory Rack (§4.13): it is a container, so it clusters by
+ * touching and a Storage Link adopts it with the rest of the wall. What makes it special to routing is a tag —
+ * {@code vstorage:priority/dock} defaults it to −20/−20, so a docked pack is read from and taken from like any
+ * chest but is never where a deposit lands first (§5.5).
+ *
+ * <p><b>No screen, and no menu.</b> Pillar 4 says configuration lives in the Hub screen and never on a block,
+ * and everything a dock has to be told is one filter; the Tool Link had the same shape and the answer there was
+ * the Config Card (§4.10), which is already how a setup travels. So the block has three gestures and no UI:
+ *
+ * <ul>
+ *   <li>right-click with a dockable item — dock it;</li>
+ *   <li>right-click with a Config Card — read or write the stock list, exactly as at an automation node;</li>
+ *   <li>right-click with an empty hand — <b>stock from network</b>, and say what happened;</li>
+ *   <li>sneak-right-click with an empty hand — take the pack back.</li>
+ * </ul>
+ *
+ * <p>Sneak is the retrieval gesture rather than the stocking one on purpose: stocking is the thing you do every
+ * time you walk past, and taking the pack out is the thing you do when you mean to leave.
+ */
+public class BackpackDockBlock extends Block implements EntityBlock {
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+
+    /** §8 — docks are named in the wood families, like the terminal and the rack. */
+    public static final EnumProperty<WoodVariant> VARIANT = NetworkNodeBlock.VARIANT;
+
+    public BackpackDockBlock(Properties properties) {
+        super(properties);
+        this.registerDefaultState(this.defaultBlockState()
+                .setValue(FACING, Direction.NORTH)
+                .setValue(VARIANT, WoodVariant.DEFAULT));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(FACING, VARIANT);
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return this.defaultBlockState()
+                .setValue(FACING, context.getHorizontalDirection().getOpposite())
+                .setValue(
+                        VARIANT,
+                        context.getItemInHand()
+                                .getOrDefault(VSDataComponents.WOOD_VARIANT.get(), WoodVariant.DEFAULT));
+    }
+
+    @Override
+    protected BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    protected BlockState mirror(BlockState state, Mirror mirror) {
+        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new BackpackDockBlockEntity(pos, state);
+    }
+
+    /**
+     * Docking, and writing the stock list.
+     *
+     * <p>The Config Card is checked first: a card is not a thing anybody wants docked, and it is the one item
+     * whose own capability question does not decide what happens to it.
+     */
+    @Override
+    protected InteractionResult useItemOn(
+            ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hit) {
+        if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)) {
+            return stack.getItem() instanceof ConfigCardItem || BackpackDockBlockEntity.accepts(stack)
+                    ? InteractionResult.SUCCESS
+                    : super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+        if (!(serverLevel.getBlockEntity(pos) instanceof BackpackDockBlockEntity dock)) {
+            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+
+        if (stack.getItem() instanceof ConfigCardItem) {
+            // The same gesture, the same two messages and the same record as every automation node, so a player
+            // who has configured an Export Node already knows how this works (§4.7).
+            ConfigCardItem.exchange(
+                    stack,
+                    () -> NodeSettings.DEFAULT.withFilter(dock.stockFilter()),
+                    settings -> dock.setStockFilter(settings.filter()),
+                    serverPlayer,
+                    player.isShiftKeyDown());
+            return InteractionResult.SUCCESS_SERVER;
+        }
+
+        if (!BackpackDockBlockEntity.accepts(stack)) {
+            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+        if (!dock.isEmpty()) {
+            serverPlayer.sendSystemMessage(Component.translatable("message.vstorage.dock.occupied"), true);
+            return InteractionResult.SUCCESS_SERVER;
+        }
+
+        dock.dock(stack);
+        // The pack's slots are the dock's contribution to its cluster, so the index has to be told a container
+        // here changed — otherwise the terminal would show the pack's contents only after the next diff scan
+        // happened to reach this cluster.
+        NetworkGraphData.get(serverLevel).onContainerChanged(pos);
+        serverPlayer.sendSystemMessage(
+                Component.translatable("message.vstorage.dock.docked", dock.docked().getHoverName()), true);
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /**
+     * Stocking, and retrieval.
+     *
+     * <p>Every outcome says something. The block's whole behaviour is invisible on it — what is docked, whether
+     * a stock list exists, whether a link has adopted it — and the three ways it can do nothing look identical
+     * from outside (§11).
+     */
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (level.isClientSide()) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!(level instanceof ServerLevel serverLevel)
+                || !(player instanceof ServerPlayer serverPlayer)
+                || !(serverLevel.getBlockEntity(pos) instanceof BackpackDockBlockEntity dock)) {
+            return InteractionResult.SUCCESS_SERVER;
+        }
+
+        if (player.isShiftKeyDown()) {
+            return takeBack(serverLevel, pos, serverPlayer, dock);
+        }
+
+        DockStock.Report report = DockStock.run(serverLevel, NetworkGraphData.get(serverLevel), pos, dock);
+        serverPlayer.sendSystemMessage(
+                switch (report.outcome()) {
+                    case NOTHING_DOCKED -> Component.translatable("message.vstorage.dock.empty");
+                    case NO_FILTER -> Component.translatable("message.vstorage.dock.no_filter");
+                    case OFFLINE -> Component.translatable("message.vstorage.dock.offline");
+                    case NOTHING_MOVED -> Component.translatable("message.vstorage.dock.nothing");
+                    case STOCKED -> Component.translatable("message.vstorage.dock.stocked", report.moved());
+                },
+                true);
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /**
+     * Hands the docked pack back, to the player if it will fit and to the floor otherwise.
+     *
+     * <p>Never nowhere: the pack has contents, and §5.6's "reject, never void" is about exactly this kind of
+     * moment. Dropping is the last resort, not the first.
+     */
+    private static InteractionResult takeBack(
+            ServerLevel level, BlockPos pos, ServerPlayer player, BackpackDockBlockEntity dock) {
+        if (dock.isEmpty()) {
+            player.sendSystemMessage(Component.translatable("message.vstorage.dock.empty"), true);
+            return InteractionResult.SUCCESS_SERVER;
+        }
+
+        ItemStack taken = dock.undock();
+        NetworkGraphData.get(level).onContainerChanged(pos);
+        if (!player.addItem(taken)) {
+            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, taken);
+        }
+        player.sendSystemMessage(Component.translatable("message.vstorage.dock.taken"), true);
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /**
+     * A broken dock gives the pack back.
+     *
+     * <p>On the floor rather than inside the dropped dock item, the same call the Armory Rack makes (§4.13): a
+     * dock you could pocket with a full backpack inside it would be a bag of holding, which is a different block
+     * from the one §4.9 describes.
+     */
+    @Override
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        if (level.getBlockEntity(pos) instanceof BackpackDockBlockEntity dock && !dock.isEmpty()) {
+            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, dock.undock());
+        }
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+
+    @Override
+    public ItemStack getCloneItemStack(
+            LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
+        ItemStack stack = super.getCloneItemStack(level, pos, state, includeData, player);
+        stack.set(VSDataComponents.WOOD_VARIANT.get(), state.getValue(VARIANT));
+        return stack;
+    }
+}

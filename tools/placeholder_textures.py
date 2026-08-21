@@ -258,6 +258,30 @@ def rack_side(base):
     return pixels
 
 
+def dock_front(base):
+    """A leather pack hanging on two pegs: the block reads as a hook for somebody's bag."""
+    leather = (0x8B, 0x5E, 0x3C)
+    pixels = blank(base)
+    draw_border(pixels, shade(base, 0.72))
+    # The pegs, one either side, above the pack.
+    fill_rect(pixels, 3, 2, 4, 3, shade(IRON, 0.7))
+    fill_rect(pixels, 11, 2, 12, 3, shade(IRON, 0.7))
+    # The pack itself, with a flap and a buckle.
+    fill_rect(pixels, 4, 4, 11, 13, shade(leather, 0.7))
+    fill_rect(pixels, 5, 5, 10, 12, leather)
+    fill_rect(pixels, 5, 5, 10, 7, shade(leather, 1.2))
+    fill_rect(pixels, 7, 7, 8, 8, shade(IRON, 0.85))
+    return pixels
+
+
+def dock_side(base):
+    """The frame with two rails on it, like the rack: same furniture family, different face."""
+    pixels = trim(base)
+    fill_rect(pixels, 0, 2, SIZE - 1, 2, shade(IRON, 0.7))
+    fill_rect(pixels, 0, 13, SIZE - 1, 13, shade((0x8B, 0x5E, 0x3C), 0.9))
+    return pixels
+
+
 def monitor_front(base):
     """A dark readout panel in a thin frame: the face a number is drawn on."""
     pixels = blank(base)
@@ -411,6 +435,9 @@ BLOCK_SPRITES = {
     "crafting_terminal_front": crafting_terminal_front,
     "armory_rack": rack_side,
     "armory_rack_front": rack_front,
+    # §4.9 — the dock, with a pack drawn on its front face so a kit room reads as one.
+    "backpack_dock": dock_side,
+    "backpack_dock_front": dock_front,
     "storage_monitor": monitor_side,
     "storage_monitor_front": monitor_front,
     "import_node": node_side,

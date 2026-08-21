@@ -11,6 +11,7 @@ import vstorage.VanillaStorage;
 import vstorage.automation.NodeRole;
 import vstorage.block.entity.ArmoryRackBlockEntity;
 import vstorage.block.entity.AutomationNodeBlockEntity;
+import vstorage.block.entity.BackpackDockBlockEntity;
 import vstorage.block.entity.ArtisanBenchBlockEntity;
 import vstorage.block.entity.CraftingTerminalBlockEntity;
 import vstorage.block.entity.NetworkHubBlockEntity;
@@ -61,6 +62,15 @@ public final class VSBlockEntities {
     /** OVERVIEW §4.13 — the rack's 54 slots. State, not a ticker, like everything else here. */
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ArmoryRackBlockEntity>> ARMORY_RACK =
             register("armory_rack", ArmoryRackBlockEntity::new, VSBlocks.ARMORY_RACK);
+
+    /**
+     * OVERVIEW §4.9 — the one docked container item and the stock list that fills it.
+     *
+     * <p>State, not a ticker: stocking happens on a right-click, so a level full of docks does no work at all
+     * until somebody walks up to one.
+     */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BackpackDockBlockEntity>> BACKPACK_DOCK =
+            register("backpack_dock", BackpackDockBlockEntity::new, VSBlocks.BACKPACK_DOCK);
 
     /** OVERVIEW §4.8 — the item a monitor watches and the number it last read. */
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StorageMonitorBlockEntity>> STORAGE_MONITOR =

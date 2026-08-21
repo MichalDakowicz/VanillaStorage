@@ -653,7 +653,29 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
       modded smelter works with no knowledge of its slot layout, and charcoal can never land in an output slot.
       Both halves of every move are probed before either happens, and what a station refuses after all goes back
       to the network (§5.6). Breaking the block clears its feed list, so a new Tool Link never inherits one.)*
-- [ ] 4.8 `Backpack Dock` (§4.9)
+- [x] 4.8 `Backpack Dock` (§4.9)
+      *(**a container, not a network node** — the same call the Armory Rack made (§4.13): it clusters by
+      touching, a Storage Link adopts it with the rest of the wall, and what makes it special to routing is one
+      tag, `vstorage:priority/dock`, at −20/−20. What it exposes as its item handler is *the docked item's own
+      handler*, so a pack on the network is the pack's real slots rather than a copy of them — nothing here
+      mirrors an inventory, because a second copy of a pack's contents is a second thing that can be wrong.
+      **Open-ended by rule, not by mod.** §4.9 named Sophisticated backpacks; the implemented rule is "the item
+      exposes `Capabilities.Item.ITEM`", which is the Tool Link's reasoning (§4.10) applied to items — so
+      Sophisticated's packs work with no patch, any modded container item works the day it ships, and vanilla
+      shulker boxes and bundles work with no third-party mod installed at all, which is what makes the block
+      testable and useful on its own. `vstorage:undockable` is the exception list. §4.9 is updated to say so.
+      Four things worth remembering:
+      **No screen and no menu** — everything a dock has to be told is one filter, and the Config Card is already
+      how a setup travels (§4.10), so the block has four gestures and no UI. **Stocking is asked for, never
+      scheduled**: a dock that topped its pack up on a timer would be an Export Node with extra steps and would
+      cost a level with docks in it work every tick (§10). **Capacity is one item, and that is arithmetic rather
+      than flavour** — an item-access handler multiplies its contents by the count in the accessed slot, so two
+      packs in one dock would report double and routing would act on a number that is not true. And **an empty
+      dock is still a cluster member**, so taking your pack out does not cut the chest wall it stands in half.
+      One thing it needed elsewhere: `NetworkGraphData#networkOfContainer`, because a *container* is not a graph
+      node and the link that adopted it may be at the far end of a wall. It walks the level's links, which is
+      affordable only because nothing asks it on a tick — the note in that method says where the reverse index
+      goes if that ever changes.)*
 - [ ] 4.9 Sophisticated Core API spike → Backpack Terminal Upgrade, swap-button fallback (§9.1)
 - [ ] 4.10 Sophisticated Storage limited-barrel drawer semantics (§9.2)
 - [ ] 4.11 Jade/WTHIT + Curios compat (§9.3)

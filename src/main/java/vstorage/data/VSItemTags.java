@@ -46,5 +46,9 @@ public class VSItemTags extends ItemTagsProvider {
 
         this.tag(VSTags.Items.NEVER_DEPOSIT);
         this.tag(VSTags.Items.ARMORY_RACK_DENIED);
+
+        // §4.9 — the dock takes anything whose item exposes an item handler, which is what makes Sophisticated's
+        // packs and a vanilla shulker box work with no code either side. Ships empty and exists as the seam.
+        this.tag(VSTags.Items.UNDOCKABLE);
     }
 }

@@ -242,6 +242,7 @@ public class VSRecipes extends RecipeProvider {
 
         FRAME_MATERIALS.forEach(this::craftingTerminal);
         FRAME_MATERIALS.forEach(this::armoryRack);
+        FRAME_MATERIALS.forEach(this::backpackDock);
         FRAME_MATERIALS.forEach(this::monitor);
     }
 
@@ -335,6 +336,34 @@ public class VSRecipes extends RecipeProvider {
                 .save(this.output, ResourceKey.create(
                         Registries.RECIPE,
                         VanillaStorage.id("armory_rack_" + variant.getSerializedName())));
+    }
+
+    /**
+     * One Backpack Dock per frame material (§4.9, §12).
+     *
+     * <p>Leather and a chest, because that is what a dock is: a hook for somebody's bag and a way to reach into
+     * it. The chip is what puts it on the network — unlike the rack, a dock with no network is a shelf with one
+     * backpack on it, so the chip is honestly part of the price.
+     */
+    private void backpackDock(WoodVariant variant, ItemLike frame) {
+        ItemStackTemplate result = new ItemStackTemplate(
+                VSBlocks.BACKPACK_DOCK.get().asItem(),
+                DataComponentPatch.builder()
+                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
+                        .build());
+
+        this.shaped(RecipeCategory.DECORATIONS, result)
+                .define('F', frame)
+                .define('L', Items.LEATHER)
+                .define('C', Items.CHEST)
+                .define('K', VSItems.STORAGE_CHIP.get())
+                .pattern("LFL")
+                .pattern("FCF")
+                .pattern(" K ")
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output, ResourceKey.create(
+                        Registries.RECIPE,
+                        VanillaStorage.id("backpack_dock_" + variant.getSerializedName())));
     }
 
     /**

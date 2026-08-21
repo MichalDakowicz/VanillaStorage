@@ -144,8 +144,19 @@ public final class VSReveal {
         }
     }
 
+    /**
+     * Whether the client should treat this block as a cluster member.
+     *
+     * <p>A {@code Container} block entity covers vanilla and nearly every modded chest. The tag is the second
+     * half, and it is not decoration: a <b>Backpack Dock</b> (§4.9) holds its pack behind an item capability
+     * rather than a {@code Container}, so on the first rule alone an empty dock in the middle of a chest wall
+     * would read as a wall and the reveal would show two clusters where the server has one. Tags reach the
+     * client, so asking the same {@code vstorage:cluster_members} question the server asks is both cheaper and
+     * closer to the truth than enumerating our own blocks here.
+     */
     private static boolean isContainer(ClientLevel level, BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof Container;
+        return level.getBlockEntity(pos) instanceof Container
+                || level.getBlockState(pos).is(vstorage.registry.VSTags.Blocks.CLUSTER_MEMBERS);
     }
 
     /**

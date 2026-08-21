@@ -63,7 +63,8 @@ public class VSBlockTags extends BlockTagsProvider {
                 .add(
                         key(VSBlocks.STORAGE_TERMINAL.get()),
                         key(VSBlocks.CRAFTING_TERMINAL.get()),
-                        key(VSBlocks.ARMORY_RACK.get()));
+                        key(VSBlocks.ARMORY_RACK.get()),
+                        key(VSBlocks.BACKPACK_DOCK.get()));
 
         // No `needs_*_tool` tag on any of them: the tier gate exists to pace progression through ore, and
         // these are crafted from materials you already had. Any pickaxe is the correct tool.
@@ -77,7 +78,11 @@ public class VSBlockTags extends BlockTagsProvider {
                         key(Blocks.HOPPER),
                         key(Blocks.DISPENSER),
                         key(Blocks.DROPPER),
-                        key(VSBlocks.ARMORY_RACK.get()));
+                        key(VSBlocks.ARMORY_RACK.get()),
+                        // §4.9 — listed even though an empty dock exposes no handler, so taking your pack out
+                        // does not cut the chest wall it stands in half. It contributes no slots while empty;
+                        // that is not the same as being a wall.
+                        key(VSBlocks.BACKPACK_DOCK.get()));
 
         // OVERVIEW §4.2 — an absolute refusal, whatever else is true. An ender chest is per-player storage
         // whose contents follow the player, so aggregating it into a shared network would be a lie about where
@@ -95,6 +100,10 @@ public class VSBlockTags extends BlockTagsProvider {
         this.tag(VSTags.Blocks.PRIORITY_RACK).add(key(VSBlocks.ARMORY_RACK.get()));
 
         this.tag(VSTags.Blocks.PRIORITY_BULK);
+
+        // §4.9, §5.5 — mobile storage at −20/−20: a docked pack is drawn from like anything else and is never
+        // where a deposit lands first.
+        this.tag(VSTags.Blocks.PRIORITY_DOCK).add(key(VSBlocks.BACKPACK_DOCK.get()));
 
         // §5.5 — shulkers are an archive, not working storage: happy to be read, reluctant to be filled.
         this.tag(VSTags.Blocks.PRIORITY_ARCHIVE)
