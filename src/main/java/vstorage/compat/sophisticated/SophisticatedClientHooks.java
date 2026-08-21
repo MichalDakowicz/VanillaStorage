@@ -78,6 +78,14 @@ public final class SophisticatedClientHooks {
         StringBuilder geometry = new StringBuilder();
         for (int i = 0; i < menu.getNumberOfUpgradeSlots(); i++) {
             net.minecraft.world.inventory.Slot slot = menu.getSlot(first + i);
+            // The slot's current contents are the field that was missing, and its absence made the last
+            // reading unreadable: mayPlace only consults *our* item when the slot is empty. With something in
+            // it, it asks the installed upgrade whether it may be swapped and never reaches us at all — which
+            // looks identical to "our item was refused" and is not the same thing.
+            //
+            // upgradeContainers=0 is not evidence of an empty slot either: an upgrade with no settings tab
+            // builds no container, so a stack upgrade sitting in the only slot reports zero.
+            net.minecraft.world.item.ItemStack held = slot.getItem();
             geometry.append(" [#")
                     .append(first + i)
                     .append(" x=")
@@ -86,6 +94,8 @@ public final class SophisticatedClientHooks {
                     .append(slot.y)
                     .append(" active=")
                     .append(slot.isActive())
+                    .append(" holds=")
+                    .append(held.isEmpty() ? "empty" : held.getCount() + "x" + held.getItem())
                     .append(" mayPlace=")
                     .append(slot.mayPlace(probe))
                     .append(" class=")
