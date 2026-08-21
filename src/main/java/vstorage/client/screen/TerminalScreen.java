@@ -70,7 +70,19 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     private int ticksWithoutSync;
     private int resyncRequests;
 
-    /** A second of nothing is long past "the packet is one tick away", so that is when the screen asks. */
+    /**
+     * How long the screen waits before its first ask, and how long between the asks after that.
+     *
+     * <p>The first ask used to be a whole second away, on the reasoning that a snapshot is one tick behind the
+     * screen and asking sooner would be asking for work the server is already doing. In practice the drop this
+     * exists for happens *on open* — the snapshot goes out in the same tick the menu does, and a client that
+     * has not finished opening the screen discards it without a word (VSPayloads#terminalSync) — so the wait
+     * was a second of "Reading the network" in the one case it was written for. Two ticks is still after the
+     * ordinary snapshot has landed, and it is not a wait a player reads as being stuck.
+     */
+    private static final int FIRST_RESYNC_TICKS = 2;
+
+    /** Between asks after the first, so a screen may not make the server rebuild a snapshot on a loop. */
     private static final int RESYNC_AFTER_TICKS = 20;
 
     /** Three asks and then silence: a screen may not make the server rebuild a snapshot on a loop. */
@@ -300,7 +312,11 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             return;
         }
         this.ticksWithoutSync++;
-        if (this.ticksWithoutSync % RESYNC_AFTER_TICKS != 0 || this.resyncRequests >= MAX_RESYNC_REQUESTS) {
+        // Counted from the first ask rather than from zero, so the asks land at 2, 22 and 42 ticks: every one
+        // of them is outside the server's own cooldown, which would otherwise refuse the second of a pair
+        // eighteen ticks apart and spend one of the three tries on nothing.
+        int since = this.ticksWithoutSync - FIRST_RESYNC_TICKS;
+        if (since < 0 || since % RESYNC_AFTER_TICKS != 0 || this.resyncRequests >= MAX_RESYNC_REQUESTS) {
             return;
         }
         this.resyncRequests++;

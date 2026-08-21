@@ -106,11 +106,12 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** Whether the staggered scanner has been asked to catch up for this screen. See {@link #syncNetwork}. */
     private boolean primedScanner;
 
-    /** When this menu last honoured a resync request, so one cannot be used to rebuild a snapshot per tick. */
-    private long lastResyncTick = Long.MIN_VALUE;
-
     /** §10 — a client-triggered snapshot is a cost, so it is allowed at most once a second. */
     private static final int RESYNC_COOLDOWN_TICKS = 20;
+
+    /** How often this menu will rebuild a snapshot on request. The first request is always answered. */
+    private final vstorage.network.sync.ResyncThrottle resyncThrottle =
+            new vstorage.network.sync.ResyncThrottle(RESYNC_COOLDOWN_TICKS);
 
     // ------------------------------------------------------------ client state
 
@@ -120,6 +121,18 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     private NetworkStatus clientStatus = NetworkStatus.INERT;
     private long clientRevision;
+
+    /**
+     * Whether a <em>full</em> snapshot has arrived, which is not the same question as whether anything has.
+     *
+     * <p>A delta is only meaningful on top of the snapshot it was computed against, so a client holding deltas
+     * and no snapshot holds a list that is wrong rather than short. That state is reachable: the first snapshot
+     * is dropped, the player then deposits something, and the delta for that one item arrives and populates an
+     * otherwise empty grid — "the terminal only shows the items I put in", which is exactly how the third round
+     * reported it. Counting deltas as "synced" made the screen stop asking for the list at the moment it most
+     * needed to, so the two are tracked apart.
+     */
+    private boolean clientHasSnapshot;
 
     /** The keep list as the server last confirmed it, for the lock icons and the three toggles (§7). */
     private KeepList clientKeepList = KeepList.DEFAULT;
@@ -309,7 +322,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
     }
 
     public boolean hasSynced() {
-        return this.clientRevision > 0;
+        return this.clientHasSnapshot;
     }
 
     /** Bumped whenever the list changed, so the screen knows to rebuild its filtered view and not before. */
@@ -321,6 +334,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
     public void applySync(TerminalSyncPayload payload) {
         if (payload.full()) {
             this.clientEntries.clear();
+            this.clientHasSnapshot = true;
         }
         for (NetworkItemEntry entry : payload.entries()) {
             if (entry.isRemoval()) {
@@ -624,13 +638,22 @@ public class TerminalMenu extends AbstractNetworkMenu {
             // Throttled, because rebuilding a snapshot is real work and this is the one request a client can
             // make that asks for it directly (§10). The honest client asks three times per screen; the cooldown
             // is about the other kind.
+            // The throttle lives in its own game-free class because this arithmetic was wrong and the
+            // failure was total: `now - Long.MIN_VALUE` overflows negative, so the *first* request was refused,
+            // and a refusal recorded no time so every later one was too. A Crafting Terminal sat on "Reading
+            // the network" for as long as it was open while the recovery path ran on schedule and did nothing.
+            // See ResyncThrottleTest.
             ServerLevel resyncLevel = this.serverLevel();
             long now = resyncLevel == null ? 0L : resyncLevel.getGameTime();
-            if (resyncLevel != null && now - this.lastResyncTick < RESYNC_COOLDOWN_TICKS) {
+            if (!this.resyncThrottle.allow(now)) {
                 return;
             }
-            this.lastResyncTick = now;
             this.forgetClientState();
+            // At INFO because it is rare by construction — an honest client asks only when it has nothing —
+            // and because it is the one line that says the difference between "the packet was lost" and "the
+            // server never sent one". A terminal that recovers should be visible in the log the player sends.
+            vstorage.VanillaStorage.LOGGER.info(
+                    "Terminal at {} was asked for its list again: menu {}", this.pos, this.containerId);
             return;
         }
 

@@ -557,6 +557,12 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
   predates the section (NeoForge validates missing keys with a null), and `Ingredient#getValues()` throws for
   any modded ingredient, which took down every walk of the recipe list — the Salvage Bench first. API-NOTES §16
   and §18.
+- **A terminal that lost its first snapshot could never get another one.** The retry added last round was dead
+  code: the server's cooldown compared `now - Long.MIN_VALUE`, which overflows negative, so the first request was
+  refused and every one after it too. A Crafting Terminal read "Reading the network" for as long as it was open
+  while a plain terminal on the same network drew fine — the drop is a race on open, not a crafting bug. Written up
+  in `docs/PHASE4-BUGS.md` with the two other enablers it needed (a `hasSynced` that counted deltas, and a first
+  ask a whole second away).
 - **`deployJar` now refuses to overwrite the jar while the game is running.** It is not a convenience check: a
   JVM classloads lazily out of the jar all session, so replacing it under a live client corrupts every class not
   yet touched. A whole round of symptoms — "no recipe" for an iron pickaxe, a terminal stuck reading the
