@@ -51,7 +51,19 @@ public record TerminalActionPayload(
          * <p>Needed only because the grid now persists across a close: emptying it used to be what closing the
          * screen did. Ignored by a plain terminal, which has no grid to empty.
          */
-        CLEAR_GRID
+        CLEAR_GRID,
+
+        /**
+         * "I still have nothing — send the list again."
+         *
+         * <p>The one request the client makes about the protocol rather than about the network, and it exists
+         * because the protocol had a state it could not leave: the server sends one full snapshot and only
+         * differences after it, so a first snapshot the client failed to apply left the screen reading
+         * "Reading the network" until it was closed and reopened. A screen that has had nothing for a second
+         * asks once, twice, three times, and then stops — an unbounded retry would be a client that can make
+         * the server rebuild a snapshot every tick.
+         */
+        RESYNC
     }
 
     private static final Action[] ACTIONS = Action.values();

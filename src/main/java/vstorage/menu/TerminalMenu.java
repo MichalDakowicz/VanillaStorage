@@ -106,6 +106,12 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** Whether the staggered scanner has been asked to catch up for this screen. See {@link #syncNetwork}. */
     private boolean primedScanner;
 
+    /** When this menu last honoured a resync request, so one cannot be used to rebuild a snapshot per tick. */
+    private long lastResyncTick = Long.MIN_VALUE;
+
+    /** §10 — a client-triggered snapshot is a cost, so it is allowed at most once a second. */
+    private static final int RESYNC_COOLDOWN_TICKS = 20;
+
     // ------------------------------------------------------------ client state
 
     /** The client's item list, insertion-ordered so an unsorted view is at least stable. */
@@ -421,6 +427,24 @@ public class TerminalMenu extends AbstractNetworkMenu {
     }
 
     /**
+     * Forgets everything this player has been told, so the next broadcast is a full snapshot again.
+     *
+     * <p>The whole delta protocol rests on "the client has the snapshot I sent it", and there was no way back
+     * from that being false. It was false at least once: a snapshot arriving while the client did not recognise
+     * the container is dropped in silence (see {@code VSPayloads#terminalSync}), and the server then had no
+     * reason to ever send another — the index version had not changed, so the screen sat on "Reading the
+     * network" for as long as it was open. Rather than guess at every way a packet can be lost, the client is
+     * allowed to say it has nothing, and this is what that means. Costs one snapshot, bounded by the client
+     * asking at most three times per screen.
+     */
+    private void forgetClientState() {
+        this.sentInitialSnapshot = false;
+        this.lastSentStatus = null;
+        this.lastSyncedVersion = Long.MIN_VALUE;
+        this.lastSentCounts.clear();
+    }
+
+    /**
      * Sends this player whatever changed since they were last told, and nothing when nothing did.
      *
      * <p>The early-out is the whole point: an open terminal on an idle network is one comparison of a long per
@@ -592,6 +616,24 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * in the way.
      */
     public void handle(TerminalActionPayload payload) {
+        if (payload.action() == TerminalActionPayload.Action.RESYNC) {
+            // Answered before the guards below, and without touching the network: a resync is a request about
+            // this menu's own bookkeeping, so it must work on a network that has no graph yet — that is one of
+            // the states a screen can be stuck in.
+            //
+            // Throttled, because rebuilding a snapshot is real work and this is the one request a client can
+            // make that asks for it directly (§10). The honest client asks three times per screen; the cooldown
+            // is about the other kind.
+            ServerLevel resyncLevel = this.serverLevel();
+            long now = resyncLevel == null ? 0L : resyncLevel.getGameTime();
+            if (resyncLevel != null && now - this.lastResyncTick < RESYNC_COOLDOWN_TICKS) {
+                return;
+            }
+            this.lastResyncTick = now;
+            this.forgetClientState();
+            return;
+        }
+
         ServerPlayer player = this.serverPlayer();
         ServerLevel level = this.serverLevel();
         NetworkGraphData data = this.data();
@@ -600,6 +642,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
 
         switch (payload.action()) {
+            case RESYNC -> {}
             case DEPOSIT_CARRIED -> this.depositCarried(level, data);
             case DEPOSIT_ALL -> this.depositAll(player, level, data);
             case WITHDRAW_TO_CURSOR -> this.withdraw(player, level, data, payload, false);

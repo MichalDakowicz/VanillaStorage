@@ -160,8 +160,7 @@ public final class VSPayloads {
         registrar.playToClient(
                 TerminalSyncPayload.TYPE,
                 TerminalSyncPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
-                        .ifPresent(menu -> menu.applySync(payload)));
+                VSPayloads::terminalSync);
         registrar.playToClient(
                 ReserveWarningPayload.TYPE,
                 ReserveWarningPayload.STREAM_CODEC,
@@ -177,6 +176,36 @@ public final class VSPayloads {
                 FlowResultPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, HubMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applyFlow(payload)));
+    }
+
+    /** So the note below is one line per game rather than one per dropped packet. */
+    private static boolean loggedDroppedSync;
+
+    /**
+     * The terminal's snapshot, with the one case that strands a screen for ever made visible.
+     *
+     * <p>Every other clientbound payload here can be dropped harmlessly, because another one follows. This one
+     * cannot: the server marks the initial snapshot as sent and then only ever sends differences, so a first
+     * snapshot that arrives when {@link #menu} does not recognise the container is a terminal that says
+     * "Reading the network" until it is closed and reopened. The drop was silent, which made it indistinguishable
+     * from the packet never being sent — so it says so now, once, naming what the client had open instead.
+     */
+    private static void terminalSync(TerminalSyncPayload payload, IPayloadContext context) {
+        Optional<TerminalMenu> menu = menu(context, TerminalMenu.class, payload.containerId());
+        if (menu.isPresent()) {
+            menu.get().applySync(payload);
+            return;
+        }
+        if (!loggedDroppedSync) {
+            loggedDroppedSync = true;
+            Player player = context.player();
+            AbstractContainerMenu open = player == null ? null : player.containerMenu;
+            vstorage.VanillaStorage.LOGGER.warn(
+                    "Dropped a terminal snapshot for menu {}: open menu is {} id {}",
+                    payload.containerId(),
+                    open == null ? "none" : open.getClass().getName(),
+                    open == null ? -1 : open.containerId);
+        }
     }
 
     /**

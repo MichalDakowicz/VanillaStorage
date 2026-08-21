@@ -66,6 +66,16 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     /** So the "no sync yet" note below is one line per screen rather than one per frame. */
     private boolean loggedStuck;
 
+    /** Ticks this screen has been open without a single snapshot, and how many times it has asked again. */
+    private int ticksWithoutSync;
+    private int resyncRequests;
+
+    /** A second of nothing is long past "the packet is one tick away", so that is when the screen asks. */
+    private static final int RESYNC_AFTER_TICKS = 20;
+
+    /** Three asks and then silence: a screen may not make the server rebuild a snapshot on a loop. */
+    private static final int MAX_RESYNC_REQUESTS = 3;
+
     /**
      * Which non-stackable groups are open (§4.13).
      *
@@ -255,6 +265,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
+        this.requestSyncIfStranded();
         this.syncSearchFromBridge();
         this.refreshView();
         this.refreshKeepToggles();
@@ -273,6 +284,27 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 }
             }
         }
+    }
+
+    /**
+     * Asks for the list again when none has arrived (§7, §10).
+     *
+     * <p>The delta stream assumes the client has the first snapshot, and there was no way back from that being
+     * wrong: one dropped snapshot and the terminal read "Reading the network" until it was reopened, because
+     * the server had already recorded the list as sent and nothing had changed since. The screen is the only
+     * side that can tell, so it is the side that asks — after a second, at most three times, and never once a
+     * snapshot has landed.
+     */
+    private void requestSyncIfStranded() {
+        if (this.menu.hasSynced()) {
+            return;
+        }
+        this.ticksWithoutSync++;
+        if (this.ticksWithoutSync % RESYNC_AFTER_TICKS != 0 || this.resyncRequests >= MAX_RESYNC_REQUESTS) {
+            return;
+        }
+        this.resyncRequests++;
+        this.send(TerminalActionPayload.Action.RESYNC, ItemResource.EMPTY, 0, false);
     }
 
     /** Keeps the three toggles reading what the server stored, not what was clicked. */
@@ -490,11 +522,22 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 // Drawn once per screen, so a report of "stuck on reading the network" carries the state that
                 // makes it diagnosable rather than needing a second round of questions.
                 this.loggedStuck = true;
+                // The menu the payload handler will look for is the player's *open* menu, not this screen's
+                // field, and a snapshot that names a container the client has moved on from is dropped without
+                // a word (VSPayloads#menu). So the two are printed side by side: if they disagree, that is the
+                // bug, and if they agree the packet never reached the client at all.
+                net.minecraft.client.player.LocalPlayer local = net.minecraft.client.Minecraft.getInstance().player;
+                net.minecraft.world.inventory.AbstractContainerMenu open =
+                        local == null ? null : local.containerMenu;
                 vstorage.VanillaStorage.LOGGER.info(
-                        "Terminal screen has no sync yet: menu {}, revision {}, crafting {}",
+                        "Terminal screen has no sync yet: menu {}, revision {}, crafting {}, open menu {} id {},"
+                                + " same instance {}",
                         this.menu.containerId,
                         this.menu.clientRevision(),
-                        this.menu.hasCraftingGrid());
+                        this.menu.hasCraftingGrid(),
+                        open == null ? "none" : open.getClass().getSimpleName(),
+                        open == null ? -1 : open.containerId,
+                        open == this.menu);
             }
             // The first packet is one tick away. Drawing "nothing stored yet" until it lands would be a
             // statement about the network rather than about the connection, and it is not true yet.
