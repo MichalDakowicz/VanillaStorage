@@ -44,6 +44,27 @@ public enum Rounding {
         return FLOOR;
     }
 
+    /**
+     * Whether a string names a mode.
+     *
+     * <p>Separate from {@link #byName} because the two questions have different right answers: a <em>read</em>
+     * of a mangled config value should carry on with {@link #FLOOR}, while the config spec's validator has to be
+     * able to say "that is not one of these" so NeoForge replaces it with the default. Null is not a name, and
+     * saying so here rather than in a collection's {@code contains} is what stops a config file that predates
+     * this section from crashing the server — see the note in {@code VSConfig}.
+     */
+    public static boolean isName(String name) {
+        if (name == null) {
+            return false;
+        }
+        for (Rounding rounding : VALUES) {
+            if (rounding.serializedName.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Applies this rounding. Negative inputs are not a thing a return can be, so they come out zero. */
     public int apply(double value) {
         if (value <= 0.0) {

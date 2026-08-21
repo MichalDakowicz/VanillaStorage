@@ -2,6 +2,7 @@ package vstorage.config;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
+import vstorage.salvage.Rounding;
 
 /**
  * Server-side configuration (OVERVIEW §13.6, §3.3, §10).
@@ -284,9 +285,17 @@ public final class VSConfig {
                             "per-ingredient result is capped below what the recipe consumed regardless.")
                     .defineInRange("efficiency", 0.5, 0.0, 1.0);
 
+            // NOT defineInList, and this is a crash rather than a style point. NeoForge's
+            // ModConfigSpec.correct() calls the value spec's validator with a *null* for any key the config file
+            // on disk does not have yet — that is how it decides to insert the default. defineInList's validator
+            // is `acceptableValues::contains`, and List.of's contains(null) throws NPE, so a world whose
+            // vstorage-server.toml was written before this section existed crashed the server on load with an
+            // NPE in the tick loop, naming nothing of ours. A null-tolerant predicate is the fix, and asking the
+            // enum rather than a hand-written list of names means adding a rounding mode cannot make the config
+            // reject its own default.
             this.salvageRounding = builder
                     .comment("How a fractional return becomes a whole item: floor, round or ceil.")
-                    .defineInList("rounding", "floor", java.util.List.of("floor", "round", "ceil"));
+                    .define("rounding", "floor", value -> value instanceof String name && Rounding.isName(name));
 
             this.returnTemplates = builder
                     .comment("Whether an armour trim's smithing template comes back. Off by default because",
