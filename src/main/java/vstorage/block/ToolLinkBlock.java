@@ -88,6 +88,36 @@ public class ToolLinkBlock extends NetworkNodeBlock {
     }
 
     /**
+     * Banked experience comes back out when the block comes down (§4.10).
+     *
+     * <p>Orbs at the block rather than points into the breaker: the block can be broken by a creeper or by
+     * somebody who never banked anything, so there is no player to hand them to. This is the same reasoning the
+     * Crafting Terminal's grid follows — a block that holds something has to give it back when it is destroyed,
+     * or the thing it holds becomes a way to lose what you earned.
+     */
+    @Override
+    public net.minecraft.world.level.block.state.BlockState playerWillDestroy(
+            Level level, BlockPos pos, BlockState state, Player player) {
+        if (level instanceof ServerLevel serverLevel) {
+            vstorage.station.StationXp.dropOnBreak(serverLevel, pos);
+        }
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
+    /**
+     * The other way a block leaves the world: an explosion, a piston, {@code /setblock}.
+     *
+     * <p>Both hooks are needed and neither is redundant — {@code playerWillDestroy} runs while the block is still
+     * there for a player break, and this runs for everything else. Taking the bank is idempotent, so a break that
+     * somehow fires both pays out once.
+     */
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        vstorage.station.StationXp.dropOnBreak(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+
+    /**
      * The Tool Link answers a plain right-click, so painting it needs the Tuner in hand — the same rule as every
      * other block of ours that does something when clicked (see {@link NetworkNodeBlock}).
      */

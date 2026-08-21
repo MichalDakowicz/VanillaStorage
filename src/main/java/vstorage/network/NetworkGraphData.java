@@ -112,6 +112,17 @@ public class NetworkGraphData extends SavedData {
      */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<BlockState> facades =
             new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+    /**
+     * Experience banked by each Tool Link (§4.10). A link with none is simply absent.
+     *
+     * <p>Saved here rather than in a block entity on the Tool Link, on the same reasoning as cluster settings
+     * and facades: one persistence surface is easier to keep correct than two, and the Tool Link has no other
+     * reason to exist as a block entity — everything else about it is derived from the world. What is <em>not</em>
+     * derivable is a number a player has earned, which is exactly what belongs in saved data.
+     */
+    private final it.unimi.dsi.fastutil.longs.Long2IntMap xpBanks =
+            new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+
     private final ClusterCache clusters;
     private final NetworkItemIndex index = new NetworkItemIndex();
     private final IndexScanner scanner = new IndexScanner();
@@ -212,9 +223,13 @@ public class NetworkGraphData extends SavedData {
                         FacadeEntry.CODEC
                                 .listOf()
                                 .optionalFieldOf("facades", List.of())
-                                .forGetter(NetworkGraphData::facadeEntries))
-                .apply(instance, (groups, excluded, settings, colors, facades) ->
-                        load(level, groups, excluded, settings, colors, facades)));
+                                .forGetter(NetworkGraphData::facadeEntries),
+                        XpEntry.CODEC
+                                .listOf()
+                                .optionalFieldOf("xp_banks", List.of())
+                                .forGetter(NetworkGraphData::xpEntries))
+                .apply(instance, (groups, excluded, settings, colors, facades, xp) ->
+                        load(level, groups, excluded, settings, colors, facades, xp)));
     }
 
     /** One dye and every position wearing it. */
@@ -257,13 +272,32 @@ public class NetworkGraphData extends SavedData {
         return entries;
     }
 
+    /** One Tool Link and the experience it is holding (§4.10). */
+    private record XpEntry(long pos, int points) {
+        static final Codec<XpEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.LONG.fieldOf("pos").forGetter(XpEntry::pos),
+                        Codec.INT.fieldOf("points").forGetter(XpEntry::points))
+                .apply(instance, XpEntry::new));
+    }
+
+    private List<XpEntry> xpEntries() {
+        List<XpEntry> entries = new ArrayList<>(this.xpBanks.size());
+        for (it.unimi.dsi.fastutil.longs.Long2IntMap.Entry entry : this.xpBanks.long2IntEntrySet()) {
+            if (entry.getIntValue() > 0) {
+                entries.add(new XpEntry(entry.getLongKey(), entry.getIntValue()));
+            }
+        }
+        return entries;
+    }
+
     private static NetworkGraphData load(
             @Nullable ServerLevel level,
             List<KindGroup> groups,
             long[] excluded,
             NetworkSettings.Saved settings,
             List<ColorGroup> colors,
-            List<FacadeEntry> facades) {
+            List<FacadeEntry> facades,
+            List<XpEntry> xp) {
         NetworkGraphData data = new NetworkGraphData(level);
         data.settings.load(settings);
         for (long position : excluded) {
@@ -283,6 +317,9 @@ public class NetworkGraphData extends SavedData {
         }
         for (FacadeEntry facade : facades) {
             data.facades.put(facade.pos(), facade.donor());
+        }
+        for (XpEntry entry : xp) {
+            data.xpBanks.put(entry.pos(), entry.points());
         }
         // Loading is not a player edit, so nothing is left pending: the graph is already whole.
         data.wiring.flush();
@@ -646,6 +683,47 @@ public class NetworkGraphData extends SavedData {
     }
 
     /** Which Beacon Uplinks currently have a beacon (§4.11). */
+    /**
+     * How much experience a Tool Link is holding (§4.10).
+     *
+     * <p>Zero for a link that has banked nothing, which is every link on a network with no grindstone on it.
+     */
+    public int bankedXp(long linkPos) {
+        return this.xpBanks.get(linkPos);
+    }
+
+    /**
+     * Banks experience, up to the configured cap, and reports how much was taken.
+     *
+     * <p>Returning the accepted amount rather than a boolean is what lets the caller keep the rest: §4.10 says a
+     * full bank refuses further experience, and refusing means the orbs stay in the world where they were made
+     * rather than being deleted. A cap that voided the overflow would be the one place in the mod that destroys
+     * something a player earned (§5.6 by analogy).
+     */
+    public int bankXp(long linkPos, int amount) {
+        if (amount <= 0) {
+            return 0;
+        }
+        int cap = vstorage.config.VSConfig.SERVER.xpBankCap.get();
+        int held = this.xpBanks.get(linkPos);
+        int accepted = Math.min(amount, Math.max(0, cap - held));
+        if (accepted <= 0) {
+            return 0;
+        }
+        this.xpBanks.put(linkPos, held + accepted);
+        this.setDirty();
+        return accepted;
+    }
+
+    /** Empties a Tool Link's bank and returns what was in it — the Claim XP button, and breaking the block. */
+    public int takeBankedXp(long linkPos) {
+        int held = this.xpBanks.remove(linkPos);
+        if (held > 0) {
+            this.setDirty();
+        }
+        return held;
+    }
+
     public UplinkTracker uplinks() {
         return this.uplinks;
     }

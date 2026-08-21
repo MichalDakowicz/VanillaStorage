@@ -55,10 +55,18 @@ public class VanillaStorageClient {
         // OVERVIEW §8 — camouflage. The models are wrapped so a facaded block draws as its donor.
         VSModelSwap.register(modBus);
 
+        // §4.10 — the Claim XP button, added to whatever station screen a Tool Link opened. Registered here
+        // rather than from the payload handler so that the one place that lists what this mod reacts to stays
+        // the one place to read.
+        vstorage.client.StationBankView.register(NeoForge.EVENT_BUS);
+
         // Facades belong to a world; the next one is a different world.
         NeoForge.EVENT_BUS.addListener(
-                (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
-                        vstorage.client.FacadeStore.clear());
+                (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) -> {
+                    vstorage.client.FacadeStore.clear();
+                    // A banked-XP session cannot outlive the connection it was granted on.
+                    vstorage.client.StationBankView.clear();
+                });
     }
 
     private static void onRegisterRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {

@@ -91,13 +91,21 @@ public final class StationLinks {
     }
 
     /**
-     * The menu a click on a station row should open, or {@code null} if the world has moved on.
+     * A station that may be opened, and the Tool Link that owns it.
+     *
+     * <p>Both halves travel together because the caller needs both: the provider opens the screen, and the link
+     * is what banks the experience the screen produces (§4.10).
+     */
+    public record Adopted(BlockPos link, MenuProvider provider) {}
+
+    /**
+     * The station a click names, if a Tool Link on this network really does adopt it.
      *
      * <p>Re-derived rather than trusted from the client: the packet says which station was clicked, and this
-     * checks that a Tool Link on that network really does adopt it. A client that names a chest across the base
-     * gets nothing.
+     * checks it against the network the terminal is really on. A client that names a chest across the base gets
+     * nothing.
      */
-    public static @Nullable MenuProvider menuFor(
+    public static @Nullable Adopted resolve(
             ServerLevel level, NetworkGraphData data, int network, BlockPos station) {
         if (network == WiringGraph.NO_NETWORK || !level.isLoaded(station)) {
             return null;
@@ -107,7 +115,8 @@ public final class StationLinks {
             BlockPos linkPos = BlockPos.of(links.getLong(i));
             BlockPos adopted = stationOf(level, linkPos);
             if (adopted != null && adopted.equals(station)) {
-                return level.getBlockState(station).getMenuProvider(level, station);
+                MenuProvider provider = level.getBlockState(station).getMenuProvider(level, station);
+                return provider == null ? null : new Adopted(linkPos, provider);
             }
         }
         return null;

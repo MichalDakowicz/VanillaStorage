@@ -174,6 +174,22 @@ public final class VSPayloads {
                 (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applyStations(payload.stations())));
 
+        // §4.10 — the XP bank. Neither of these can go through the menu lookup above: the screen they belong to
+        // is a *vanilla* station's, so there is no menu of ours to name and no container id worth checking. The
+        // claim names nothing at all — which Tool Link is meant is the session the server itself recorded.
+        registrar.playToServer(
+                vstorage.network.payload.StationClaimPayload.TYPE,
+                vstorage.network.payload.StationClaimPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+                        vstorage.station.StationXp.claim(player);
+                    }
+                });
+        registrar.playToClient(
+                vstorage.network.payload.StationBankPayload.TYPE,
+                vstorage.network.payload.StationBankPayload.STREAM_CODEC,
+                (payload, context) -> vstorage.client.StationBankView.apply(payload));
+
         registrar.playToClient(
                 ReserveWarningPayload.TYPE,
                 ReserveWarningPayload.STREAM_CODEC,

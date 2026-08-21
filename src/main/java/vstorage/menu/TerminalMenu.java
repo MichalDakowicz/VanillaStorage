@@ -913,9 +913,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     private void openStation(
             ServerPlayer player, ServerLevel level, NetworkGraphData data, BlockPos station) {
-        net.minecraft.world.MenuProvider provider =
-                vstorage.station.StationLinks.menuFor(level, data, this.network(), station);
-        if (provider == null) {
+        vstorage.station.StationLinks.Adopted adopted =
+                vstorage.station.StationLinks.resolve(level, data, this.network(), station);
+        if (adopted == null) {
             // §4.10 — the station's chunk may be unloaded, the block may have been mined, or another Tool Link
             // may have taken it. All three are "not right now" rather than errors, and the player is standing in
             // front of a screen that can say so.
@@ -927,11 +927,16 @@ public class TerminalMenu extends AbstractNetworkMenu {
         // the distance on its very first tick and would shut itself. It also has to be able to refuse: the
         // attribute it raises is capped at 64 blocks, and a station further off than that cannot be operated
         // this way at all. Saying so beats opening a screen that closes itself. See StationSession.
-        if (!vstorage.station.StationSession.grant(player, station)) {
+        if (!vstorage.station.StationSession.grant(player, adopted.link(), station)) {
             vstorage.network.PlacementNotices.hint(player, "hint.vstorage.station_too_far");
             return;
         }
-        player.openMenu(provider);
+        // §4.10 — the Claim XP button is drawn on the station's own screen, which is vanilla's, so the only way
+        // the client can know what the bank holds is to be told. Sent *before* the open, and that ordering is
+        // the whole of it: the button is added when the station's screen is built, so the client has to already
+        // know there is a bank by then. Sending afterwards means the screen has been and gone.
+        vstorage.station.StationXp.send(player, data, adopted.link().asLong());
+        player.openMenu(adopted.provider());
     }
 
     // ------------------------------------------------------- the planner (§4.6)

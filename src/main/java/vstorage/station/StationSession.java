@@ -1,5 +1,8 @@
 package vstorage.station;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -7,10 +10,11 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 import vstorage.VanillaStorage;
 
 /**
- * Lets a player operate a workstation they are standing away from (OVERVIEW §4.10).
+ * One player's open remote workstation: the reach that keeps it open, and which Tool Link owns it (§4.10).
  *
  * <p><b>Every vanilla workstation menu closes itself when the player walks away from its block.</b> That check
  * is a distance, and it is not a distance we can intercept: {@code AbstractContainerMenu#stillValid} and
@@ -28,6 +32,12 @@ import vstorage.VanillaStorage;
  * falls short of §4.10's "from anywhere": a Resonator's 32-block radius fits inside it comfortably, an uplinked
  * network reaching across a dimension does not. Recorded rather than hidden, and the fix — if it is worth it —
  * is a mixin on those two methods, which is a bigger decision than this block.
+ *
+ * <p><b>The session is also what makes XP banking possible.</b> A remote grindstone spawns its orbs at the
+ * grindstone, which is nowhere near the player, so §4.10 has the Tool Link bank them instead. Knowing that an
+ * orb appearing at a particular block belongs to a particular Tool Link is exactly what this map is for, and it
+ * is why the set is kept rather than only the attribute: an empty map is also how the orb listener costs a level
+ * with no remote screens open nothing at all.
  */
 public final class StationSession {
     private StationSession() {}
@@ -44,13 +54,27 @@ public final class StationSession {
     /** A little slack, so a station right on the boundary does not close itself when the player steps back. */
     private static final double SLACK = 3.0;
 
+    /** How far from the station an experience orb may appear and still be counted as the station's (§4.10). */
+    public static final double ORB_RADIUS = 3.0;
+
+    /** Which Tool Link a player's open station belongs to, and where the station is. */
+    public record Open(long linkPos, long stationPos) {}
+
+    /**
+     * Server-side and keyed by player, because a session is a property of one player's open screen.
+     *
+     * <p>A plain map rather than a data attachment: it must not be persisted. A session that survived a restart
+     * would be reach granted to a player who is looking at nothing.
+     */
+    private static final Map<UUID, Open> OPEN = new HashMap<>();
+
     /**
      * Grants enough reach to keep {@code station}'s menu open, or returns false when it is out of reach.
      *
      * <p>Measured from the eye to the block's own box, exactly as the checks this is defeating measure it, so
      * "granted" and "the menu stays open" cannot disagree.
      */
-    public static boolean grant(ServerPlayer player, BlockPos station) {
+    public static boolean grant(ServerPlayer player, BlockPos link, BlockPos station) {
         double needed = Math.sqrt(new AABB(station).distanceToSqr(player.getEyePosition())) + SLACK;
         if (needed > MAX_REACH) {
             return false;
@@ -65,11 +89,12 @@ public final class StationSession {
         reach.removeModifier(MODIFIER_ID);
         reach.addTransientModifier(
                 new AttributeModifier(MODIFIER_ID, needed, AttributeModifier.Operation.ADD_VALUE));
+        OPEN.put(player.getUUID(), new Open(link.asLong(), station.asLong()));
         return true;
     }
 
     /**
-     * Takes the granted reach back.
+     * Takes the granted reach back and forgets the session.
      *
      * <p>Called from the container-close hook, which fires for every way a menu can end — the screen being
      * shut, the player dying, a disconnect, another menu opening on top. Idempotent, because most of those
@@ -80,5 +105,36 @@ public final class StationSession {
         if (reach != null) {
             reach.removeModifier(MODIFIER_ID);
         }
+        OPEN.remove(player.getUUID());
+    }
+
+    /** The station this player has open remotely, or {@code null}. */
+    public static @Nullable Open of(ServerPlayer player) {
+        return OPEN.get(player.getUUID());
+    }
+
+    /** Whether anybody has a remote station open. The orb listener's early-out (§10). */
+    public static boolean none() {
+        return OPEN.isEmpty();
+    }
+
+    /** A session and whose it is, for the orb listener: the message and the packet both need the player. */
+    public record Owner(UUID player, Open open) {}
+
+    /**
+     * The session an experience orb at this position belongs to, or {@code null}.
+     *
+     * <p>Walks the open sessions, which is a map with as many entries as there are players looking at a remote
+     * screen — nearly always zero, occasionally one. The alternative, asking the graph which Tool Link is near
+     * an orb, would be a lookup for every orb any mob in the world ever dropped.
+     */
+    public static @Nullable Owner owningOrbAt(net.minecraft.world.phys.Vec3 orb) {
+        for (Map.Entry<UUID, Open> entry : OPEN.entrySet()) {
+            BlockPos station = BlockPos.of(entry.getValue().stationPos());
+            if (new AABB(station).inflate(ORB_RADIUS).contains(orb)) {
+                return new Owner(entry.getKey(), entry.getValue());
+            }
+        }
+        return null;
     }
 }

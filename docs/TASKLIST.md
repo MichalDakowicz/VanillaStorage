@@ -626,7 +626,19 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
       Resonator's radius fits; a dimension-wide uplink does not. Lifting it means mixing into
       `AbstractContainerMenu#stillValid` and `Container#stillValidBlockEntity`, which is a bigger decision than
       this block and is not taken here.
-- [ ] 4.6 Tool Link XP banking + Claim XP button, 1395-point cap
+- [x] 4.6 Tool Link XP banking + Claim XP button, 1395-point cap
+      *(the bank lives in the level's saved data beside the wiring, not in a block entity on the Tool Link — the
+      same call the cluster settings made, and here it also means the block stays entity-free when everything
+      else about it is derived. What is banked is caught rather than computed: a grindstone awards its orbs at the
+      grindstone, so `EntityJoinLevelEvent` intercepts an orb appearing beside a station somebody has open and
+      cancels it. **The first line of that listener is its whole cost when nobody is using a station** — every
+      entity in the level passes through it, so "no remote screen open anywhere" is one `isEmpty` and out.
+      A full bank **refuses and leaves the orbs in the world** rather than voiding them, and whole orbs only,
+      because an orb's value is fixed when it is created; §4.10 now says so.
+      The Claim XP button is added to the station's **own vanilla screen** on `ScreenEvent.Init.Post`. Two
+      ordering traps in that, both now commented: the bank payload has to be sent **before** `openMenu`, since
+      the button is added while the screen is being built; and the terminal's screen closes *between* the two, so
+      clearing the session on any container screen closing threw it away a moment before it was used.)*
 - [ ] 4.7 Furnace-like network feeding through Tool Link
 - [ ] 4.8 `Backpack Dock` (§4.9)
 - [ ] 4.9 Sophisticated Core API spike → Backpack Terminal Upgrade, swap-button fallback (§9.1)

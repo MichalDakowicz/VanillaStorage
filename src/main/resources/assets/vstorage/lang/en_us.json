@@ -142,6 +142,7 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "hint.vstorage.tuner_not_a_container": "Not a container — nothing to exclude here",
   "hint.vstorage.tuner_container_blacklisted": "This container can never be networked",
   "hint.vstorage.tool_link_no_station": "Nothing to link here — place it against a block that has a screen",
+  "hint.vstorage.xp_bank_full": "XP bank full — claim it first",
   "hint.vstorage.station_too_far": "Too far to operate from here — a remote workstation reaches 64 blocks",
   "hint.vstorage.station_unavailable": "That workstation cannot be reached — it may be gone, or its chunk unloaded",
 
@@ -257,6 +258,9 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.craft.toggle.short": "C",
   "gui.vstorage.stations.toggle": "Workstations — open a linked furnace, anvil or table from here",
   "gui.vstorage.stations.toggle.short": "W",
+  "gui.vstorage.stations.claim": "Claim XP: %s",
+  "gui.vstorage.stations.claim.full": "Claim XP: %s (full)",
+  "gui.vstorage.stations.claim.tooltip": "Experience this station banked while you were away. A remote grindstone cannot throw orbs at you, so its Tool Link holds them until you ask.",
   "gui.vstorage.stations.title": "Workstations",
   "gui.vstorage.stations.asking": "Reading the network…",
   "gui.vstorage.stations.no_answer": "No answer from the server.",

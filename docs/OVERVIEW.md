@@ -233,7 +233,11 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
 - **Banked XP cap: 1,395 points** (`toolLink.xpBankCap`) — exactly the experience of levels 0→30, so
   a full enchantment's worth always fits and you are never punished for disenchanting one good item
   before walking home. When the bank is full the station refuses further XP-producing operations with
-  "XP bank full — claim it first" rather than voiding the experience. Banked XP persists across
+  "XP bank full — claim it first" rather than voiding the experience. **What "refuses" means in practice:
+  the orbs the station made are left in the world where it made them**, so the experience still exists and can
+  be collected by walking there — the operation itself is not blocked, because a grindstone's take is vanilla's
+  own code and stopping it half way would be worse than letting it finish. Whole orbs only: an orb's value is
+  fixed when it is created, so one that would overflow the cap is left rather than split. Banked XP persists across
   restarts and is dropped as orbs if the Tool Link is broken.
 - Cost matches the power: iron block + amethyst block + Storage Chip + the station's own material,
   and `maxToolLinksPerNetwork` (default 12) in config.

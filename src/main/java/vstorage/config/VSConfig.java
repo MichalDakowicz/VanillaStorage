@@ -178,6 +178,15 @@ public final class VSConfig {
          */
         public final ModConfigSpec.IntValue maxToolLinksPerNetwork;
 
+        /**
+         * How much experience one Tool Link may hold before it refuses more (§4.10).
+         *
+         * <p>1,395 is not an arbitrary number: it is exactly the experience of levels 0 to 30, so a full
+         * enchantment's worth always fits and nobody is punished for disenchanting one good item before walking
+         * home.
+         */
+        public final ModConfigSpec.IntValue xpBankCap;
+
         // ------------------------------------------------------- performance (§10)
 
         /** Ticks between diff scans of the same cluster. Clusters are spread across this window. */
@@ -417,6 +426,13 @@ public final class VSConfig {
                             "warns and keeps working, because a refused placement would leave a player holding",
                             "a block that does nothing for no stated reason.")
                     .defineInRange("maxToolLinksPerNetwork", 12, 1, 4_096);
+
+            this.xpBankCap = builder
+                    .comment("How much experience one Tool Link banks before it stops taking more. A remote",
+                            "grindstone cannot throw orbs at a player who is not there, so it banks them and the",
+                            "station's screen grows a Claim XP button. 1395 is levels 0 to 30 exactly, so a full",
+                            "enchantment's worth always fits.")
+                    .defineInRange("xpBankCap", 1_395, 0, 100_000);
 
             builder.pop();
 

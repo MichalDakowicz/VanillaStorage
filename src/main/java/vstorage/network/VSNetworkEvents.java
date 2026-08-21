@@ -3,6 +3,7 @@ package vstorage.network;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
@@ -29,6 +30,41 @@ public final class VSNetworkEvents {
         gameBus.addListener(VSNetworkEvents::onLevelUnload);
         gameBus.addListener(VSNetworkEvents::onRightClickBlock);
         gameBus.addListener(VSNetworkEvents::onContainerClose);
+        gameBus.addListener(VSNetworkEvents::onEntityJoin);
+    }
+
+    /**
+     * §4.10 — catches the experience a remote station produced.
+     *
+     * <p>A grindstone awards its orbs at the grindstone, so a player who is operating one from across the base
+     * never collects them. The orbs are intercepted as they join the level and banked on the Tool Link instead,
+     * which is what §4.10's "XP-producing stations claim, they do not drop" means in practice.
+     *
+     * <p><b>The first line is the whole of its cost when nobody is using a station.</b> Every entity in the level
+     * passes through this hook, so it must not be a place where anything is computed: no remote screen open
+     * anywhere means one {@code isEmpty} check and out. Only when a session exists is the entity's type looked
+     * at, and only then its position.
+     */
+    private static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (vstorage.station.StationSession.none()
+                || event.loadedFromDisk()
+                || !(event.getEntity() instanceof net.minecraft.world.entity.ExperienceOrb orb)
+                || !(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+
+        vstorage.station.StationSession.Owner owner =
+                vstorage.station.StationSession.owningOrbAt(orb.position());
+        if (owner == null) {
+            return;
+        }
+        if (!(level.getPlayerByUUID(owner.player()) instanceof ServerPlayer player)) {
+            return;
+        }
+        if (vstorage.station.StationXp.capture(level, player, owner.open(), orb.getValue())) {
+            // Cancelling is what stops the orb existing at all; the points are on the Tool Link now.
+            event.setCanceled(true);
+        }
     }
 
     /**

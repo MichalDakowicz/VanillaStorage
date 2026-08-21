@@ -625,3 +625,8 @@ first rather than stacking.
 
 `PlayerContainerEvent.Close` is the hook that fires for every way a menu ends — escape, death, disconnect, or
 another menu opening on top — which is the only place a grant on somebody else's menu can be given back.
+
+**Two more renames in the same family**, found putting a button on somebody else's screen:
+`AbstractContainerScreen#getGuiLeft()` / `getGuiTop()` are deprecated for removal since NeoForge 26.1.2 in favour
+of **`getLeftPos()` / `getTopPos()`** (and `getSlotUnderMouse()` in favour of `getHoveredSlot()`). They still
+compile, with a warning, so this one is easy to leave behind by accident.
