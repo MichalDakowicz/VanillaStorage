@@ -132,7 +132,7 @@ public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTermina
     }
 
     /** How many answers get a line before this goes quiet. See {@link #canAddUpgradeTo}. */
-    private static final int MAX_LOGGED_REFUSALS = 6;
+    private static final int MAX_LOGGED_REFUSALS = 24;
 
     private static int refusalsLogged;
 

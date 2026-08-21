@@ -33,8 +33,15 @@ public final class SophisticatedClientHooks {
         });
     }
 
-    /** So the probe below is one block per game rather than one per screen opened. */
-    private static boolean probed;
+    /**
+     * How many screen-opens still get a probe line.
+     *
+     * <p>A counter rather than a "done once" flag, because one reading per launch made the diagnostic almost
+     * useless: the state that matters — whether the upgrade slot is empty — is one the player changes *between*
+     * opens, and a single shot forces a full relaunch to see the other case. Several lets one session compare
+     * an occupied slot with an empty one, which is the comparison that actually settles this.
+     */
+    private static int probesLeft = 5;
 
     /**
      * The client's answer to the same questions the server's probe asks, plus where the slot actually is.
@@ -50,10 +57,10 @@ public final class SophisticatedClientHooks {
      * cannot be hovered, and that is indistinguishable from "the click did nothing" from the player's side.
      */
     private static void onScreenOpened(net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) {
-        if (probed || !(event.getScreen() instanceof StorageScreenBase<?> screen)) {
+        if (probesLeft <= 0 || !(event.getScreen() instanceof StorageScreenBase<?> screen)) {
             return;
         }
-        probed = true;
+        probesLeft--;
 
         var menu = screen.getMenu();
         net.minecraft.world.item.ItemStack probe =
