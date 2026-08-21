@@ -32,9 +32,18 @@ import vstorage.network.sync.NetworkItemEntry;
  * @param canCraft    whether the network has an Artisan Bench, which is what puts a Craft button on the
  *                    terminal (§4.6). It rides here rather than in its own packet because it is a fact about
  *                    the network like {@code status} is, and it changes at the same moments
+ * @param hasStations whether the network carries any Tool Link, which is what puts the Workstations button on
+ *                    the terminal (§4.10). Read straight out of the graph, never from the world: whether a
+ *                    given Tool Link has adopted anything is a question for the list itself, and answering it
+ *                    here would mean six block reads per Tool Link on every delta the network sends
  */
 public record TerminalSyncPayload(
-        int containerId, boolean full, NetworkStatus status, List<NetworkItemEntry> entries, boolean canCraft)
+        int containerId,
+        boolean full,
+        NetworkStatus status,
+        List<NetworkItemEntry> entries,
+        boolean canCraft,
+        boolean hasStations)
         implements CustomPacketPayload {
 
     public static final Type<TerminalSyncPayload> TYPE = new Type<>(VanillaStorage.id("terminal_sync"));
@@ -52,6 +61,8 @@ public record TerminalSyncPayload(
                     TerminalSyncPayload::entries,
                     ByteBufCodecs.BOOL,
                     TerminalSyncPayload::canCraft,
+                    ByteBufCodecs.BOOL,
+                    TerminalSyncPayload::hasStations,
                     TerminalSyncPayload::new);
 
     @Override

@@ -605,7 +605,27 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
 >   a missing-texture cube that took an age to break and dropped nothing. Worth remembering as a *shape* of bug:
 >   the model provider validates against the block register, so it fails `runData` rather than `build`, and
 >   `requiresCorrectToolForDrops` with no mineable tag means there is no correct tool.
-- [ ] 4.5 `Tool Link` — 1:1 `MenuProvider` adoption, Workstations tab, remote menu open (§4.10)
+- [x] 4.5 `Tool Link` — 1:1 `MenuProvider` adoption, Workstations tab, remote menu open (§4.10)
+      *(one block, no block entity, and **nothing about the adopted station is stored**: which neighbour it took
+      is derived from the world on every question, for the same reason cluster membership is (§3.1) — the block
+      belongs to vanilla or to another mod, so a saved mirror of it eventually lies. `StationRules` is the
+      Minecraft-free half and holds the two tie-breaks that make §4.10's "exactly one" rules stable across a
+      reload: the first qualifying face in a fixed order, and the lowest packed position among competing links.
+      Eligibility is §4.10's rule verbatim — `state.getMenuProvider(level, pos) != null` — so a modded
+      workstation works with no patch and `vstorage:unlinkable_stations` is the exception list; our own network
+      blocks are the one hard refusal, because a terminal that opens a terminal is a loop.
+      The Workstations view is an overlay on the terminal rather than a screen, on §4.5's reasoning, and the list
+      is **asked for, never pushed** — building it reads the world around each Tool Link, so it happens on a
+      click and not on a tick. What the sync stream carries is one boolean read straight out of the graph.)*
+
+      **The 64-block ceiling is real and is written into §4.10.** A vanilla station's menu closes itself when the
+      player leaves `block_interaction_range` of its block, and that check ends at
+      `Player#isWithinBlockInteractionRange` with nothing to hook. `StationSession` therefore raises the
+      attribute for as long as the remote menu is open — and the attribute is a `RangedAttribute` capped at 64,
+      so a station further off than that is refused with a reason instead of opening and snapping shut. A
+      Resonator's radius fits; a dimension-wide uplink does not. Lifting it means mixing into
+      `AbstractContainerMenu#stillValid` and `Container#stillValidBlockEntity`, which is a bigger decision than
+      this block and is not taken here.
 - [ ] 4.6 Tool Link XP banking + Claim XP button, 1395-point cap
 - [ ] 4.7 Furnace-like network feeding through Tool Link
 - [ ] 4.8 `Backpack Dock` (§4.9)

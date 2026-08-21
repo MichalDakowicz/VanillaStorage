@@ -34,6 +34,7 @@ import vstorage.network.payload.ReserveWarningPayload;
 import vstorage.network.payload.TerminalActionPayload;
 import vstorage.network.payload.TerminalSyncPayload;
 import vstorage.network.sync.NetworkItemEntry;
+import vstorage.network.sync.StationEntry;
 import vstorage.block.StorageTerminalBlock;
 import vstorage.block.entity.StorageTerminalBlockEntity;
 import vstorage.network.payload.TerminalLayoutPayload;
@@ -147,6 +148,17 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     /** Whether this network has an Artisan Bench, i.e. whether the Craft button exists at all (§4.6). */
     private boolean canCraft;
+
+    /** Whether this network carries a Tool Link, i.e. whether the Workstations button exists at all (§4.10). */
+    private boolean hasStations;
+
+    /**
+     * The station list as the server last answered, or {@code null} when nothing has been asked yet.
+     *
+     * <p>On the menu rather than on the screen so it survives the screen being rebuilt — a resize, a resource
+     * reload — exactly like the plan and the reserve warning.
+     */
+    private @Nullable List<StationEntry> stations;
 
     /** The last plan the server answered with, or null. Held here so it survives the screen being rebuilt. */
     private @Nullable CraftPlanPayload plan;
@@ -345,6 +357,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
         this.clientStatus = payload.status();
         this.canCraft = payload.canCraft();
+        this.hasStations = payload.hasStations();
         this.clientRevision++;
 
         if (this.clientRevision == 1) {
@@ -362,6 +375,20 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** §4.6 — whether the network can craft, which is what shows the Craft button. */
     public boolean canCraft() {
         return this.canCraft;
+    }
+
+    /** §4.10 — whether the network carries a Tool Link, which is what shows the Workstations button. */
+    public boolean hasStations() {
+        return this.hasStations;
+    }
+
+    /** The station rows the Workstations view draws, or {@code null} while the answer is still coming. */
+    public @Nullable List<StationEntry> stations() {
+        return this.stations;
+    }
+
+    public void applyStations(List<StationEntry> rows) {
+        this.stations = rows;
     }
 
     /** The plan the planner overlay is drawing, or {@code null} when there is none. */
@@ -481,7 +508,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
             this.sentInitialSnapshot = true;
             this.lastSentStatus = status;
             PacketDistributor.sendToPlayer(
-                    player, new TerminalSyncPayload(this.containerId, true, status, List.of(), false));
+                    player, new TerminalSyncPayload(this.containerId, true, status, List.of(), false, false));
             return;
         }
 
@@ -549,7 +576,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
                             status,
                             entries,
                             vstorage.block.entity.ArtisanBenchBlockEntity.hasBench(level, data, this.network())
-                                    && vstorage.config.VSConfig.SERVER.artisanBenchEnabled.get()));
+                                    && vstorage.config.VSConfig.SERVER.artisanBenchEnabled.get(),
+                            // §4.10 — one map read, not a look at the world. See the payload's javadoc.
+                            !data.wiring().stationsIn(this.network()).isEmpty()));
         }
     }
 
@@ -849,6 +878,60 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 player.drop(resource.toStack(stillHeld), false);
             }
         }
+    }
+
+    // --------------------------------------------------- remote stations (§4.10)
+
+    /**
+     * "What can this network open, and open that one."
+     *
+     * <p>Both halves are re-decided here. The list is built from the world at the moment of asking, because a
+     * Tool Link stores nothing about what it adopted (see {@code StationLinks}); and an open is checked against
+     * the network the terminal is really on, so a client naming a chest across the base gets nothing.
+     *
+     * <p>Opening a station's menu closes this terminal, which is vanilla's own rule for opening a second menu
+     * and the right one here: the player asked to stand at the anvil rather than at the terminal. Walking back
+     * is one click on the terminal.
+     */
+    public void handle(vstorage.network.payload.StationActionPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        ServerLevel level = this.serverLevel();
+        NetworkGraphData data = this.data();
+        if (player == null || level == null || data == null || !this.stillValid(player)) {
+            return;
+        }
+
+        switch (payload.action()) {
+            case LIST -> PacketDistributor.sendToPlayer(
+                    player,
+                    new vstorage.network.payload.StationListPayload(
+                            this.containerId,
+                            vstorage.station.StationLinks.listOn(level, data, this.network())));
+            case OPEN -> this.openStation(player, level, data, BlockPos.of(payload.station()));
+        }
+    }
+
+    private void openStation(
+            ServerPlayer player, ServerLevel level, NetworkGraphData data, BlockPos station) {
+        net.minecraft.world.MenuProvider provider =
+                vstorage.station.StationLinks.menuFor(level, data, this.network(), station);
+        if (provider == null) {
+            // §4.10 — the station's chunk may be unloaded, the block may have been mined, or another Tool Link
+            // may have taken it. All three are "not right now" rather than errors, and the player is standing in
+            // front of a screen that can say so.
+            vstorage.network.PlacementNotices.hint(player, "hint.vstorage.station_unavailable");
+            return;
+        }
+
+        // §4.10 — the reach grant has to happen before the menu opens, because a vanilla station menu checks
+        // the distance on its very first tick and would shut itself. It also has to be able to refuse: the
+        // attribute it raises is capped at 64 blocks, and a station further off than that cannot be operated
+        // this way at all. Saying so beats opening a screen that closes itself. See StationSession.
+        if (!vstorage.station.StationSession.grant(player, station)) {
+            vstorage.network.PlacementNotices.hint(player, "hint.vstorage.station_too_far");
+            return;
+        }
+        player.openMenu(provider);
     }
 
     // ------------------------------------------------------- the planner (§4.6)

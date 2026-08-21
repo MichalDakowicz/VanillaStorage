@@ -54,6 +54,9 @@ public final class WiringGraph {
     /** §4.11 — Echo Anchors. A set rather than a count because the Tuner overlay wants to point at them. */
     private final LongSet anchors = new LongOpenHashSet();
 
+    /** §4.10 — Tool Links, so "what can this network open" is a set to read rather than a walk to make. */
+    private final LongSet stations = new LongOpenHashSet();
+
     /**
      * OVERVIEW §10 — neighbour-update coalescing. Mutations record <em>positions</em> rather than network
      * ids, because ids renumber as further mutations land in the same tick; the ids are resolved once, at
@@ -123,6 +126,7 @@ public final class WiringGraph {
             case RESONATOR -> this.resonators;
             case UPLINK -> this.uplinks;
             case ANCHOR -> this.anchors;
+            case STATION -> this.stations;
             // Trims are the bulk of the graph and nothing needs them as a set, so they are not indexed
             // separately; ask the component instead.
             case TRIM -> throw new IllegalArgumentException("Trims are not indexed by kind");
@@ -152,6 +156,11 @@ public final class WiringGraph {
     /** The Beacon Uplinks on {@code network} (OVERVIEW §4.11). Usually one; nothing forbids more. */
     public LongList uplinksIn(int network) {
         return this.ofKindIn(this.uplinks, network);
+    }
+
+    /** The Tool Links on {@code network} (OVERVIEW §4.10). One per adopted workstation, strictly 1:1. */
+    public LongList stationsIn(int network) {
+        return this.ofKindIn(this.stations, network);
     }
 
     /** Whether {@code network} carries an Echo Anchor (OVERVIEW §4.11). One is as good as ten. */
@@ -283,6 +292,7 @@ public final class WiringGraph {
         this.resonators.clear();
         this.uplinks.clear();
         this.anchors.clear();
+        this.stations.clear();
         this.dirtyPositions.clear();
     }
 
@@ -301,6 +311,7 @@ public final class WiringGraph {
             case RESONATOR -> this.resonators;
             case UPLINK -> this.uplinks;
             case ANCHOR -> this.anchors;
+            case STATION -> this.stations;
             case TRIM -> null;
         };
         if (set == null) {

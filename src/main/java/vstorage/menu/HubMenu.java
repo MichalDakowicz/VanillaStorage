@@ -254,7 +254,31 @@ public class HubMenu extends AbstractNetworkMenu {
                 data.rebuildsPerMinute(level.getGameTime()),
                 data.wiring().sizeOf(network),
                 data.wiring().hubsIn(network).size(),
-                data.wiring().networkCount());
+                data.wiring().networkCount(),
+                data.wiring().stationsIn(network).size(),
+                // §4.10 — counted by reading the world, which is affordable here for the same reason the
+                // Workstations list is: a hub screen is a form you open, not a thing that ticks.
+                linkedStations(level, data, network));
+    }
+
+    /**
+     * How many of the network's Tool Links have really adopted something (§4.10).
+     *
+     * <p>Six block reads per Tool Link, once per screen refresh. The count that matters is the difference from
+     * the total: "four Tool Links, three stations" is a player's cue to go and find the one that is doing
+     * nothing, and nothing on the block itself can tell them.
+     */
+    private static int linkedStations(ServerLevel level, NetworkGraphData data, int network) {
+        it.unimi.dsi.fastutil.longs.LongList links = data.wiring().stationsIn(network);
+        int linked = 0;
+        for (int i = 0; i < links.size(); i++) {
+            if (vstorage.station.StationLinks.stationOf(
+                            level, net.minecraft.core.BlockPos.of(links.getLong(i)))
+                    != null) {
+                linked++;
+            }
+        }
+        return linked;
     }
 
     /**

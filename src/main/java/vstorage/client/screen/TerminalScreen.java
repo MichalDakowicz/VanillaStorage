@@ -130,6 +130,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     /** §4.6 — the crafting planner, drawn over the grid when it is open. */
     private @Nullable PlannerOverlay planner;
 
+    /** §4.10 — the Workstations view, drawn over the grid when it is open. */
+    private @Nullable StationOverlay stations;
+
+    /** §4.10 — the button that opens it, present only while the network carries a Tool Link. */
+    private @Nullable Button stationButton;
+
     /** Whether clicking a grid item asks the planner about it instead of withdrawing it. */
     private boolean craftMode;
 
@@ -139,6 +145,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     protected void init() {
         super.init();
         this.planner = new PlannerOverlay(this.menu, this.font);
+        this.stations = new StationOverlay(this.menu, this.font);
 
         this.search = new EditBox(
                 this.font,
@@ -200,6 +207,20 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         this.craftButton.visible = this.menu.canCraft();
         this.addRenderableWidget(this.craftButton);
 
+        // §4.10 — the Workstations button, beside the Craft toggle and hidden the same way: a network with no
+        // Tool Link has nothing to list, and a button that opens an empty panel is a worse promise than no
+        // button. It sits left of Craft rather than right so that the two buttons do not swap places as one of
+        // them appears.
+        this.stationButton = Button.builder(
+                        Component.translatable("gui.vstorage.stations.toggle.short"),
+                        button -> this.openStations())
+                .bounds(toggleX - 36, toggleY, 16, 16)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.stations.toggle")))
+                .build();
+        this.stationButton.visible = this.menu.hasStations();
+        this.addRenderableWidget(this.stationButton);
+
         // §4.5 — Clear, to the right of the result slot. It exists because the grid now persists across a
         // close: emptying it used to be a side effect of shutting the screen, and a behaviour a player relied
         // on cannot simply vanish — it has to become a button.
@@ -230,6 +251,27 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         this.craftMode = !this.craftMode;
         if (!this.craftMode && this.planner != null) {
             this.planner.close();
+        }
+    }
+
+    /**
+     * Opens the Workstations view (§4.10).
+     *
+     * <p>Closes the planner on the way: two overlays over one grid would be two panels drawn on top of each
+     * other, and the click handling would belong to whichever was checked first rather than to what the player
+     * can see.
+     */
+    private void openStations() {
+        if (this.stations == null) {
+            return;
+        }
+        if (this.planner != null) {
+            this.planner.close();
+        }
+        if (this.stations.isOpen()) {
+            this.stations.close();
+        } else {
+            this.stations.open();
         }
     }
 
@@ -283,6 +325,18 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         this.refreshKeepToggles();
         if (this.planner != null) {
             this.planner.tick();
+        }
+        if (this.stations != null) {
+            this.stations.tick();
+        }
+        if (this.stationButton != null) {
+            // Appears when a Tool Link joins the network and goes when the last one leaves, exactly as the
+            // Craft button tracks the bench. The open view closes with it, because it would be a list of
+            // something the network no longer has.
+            this.stationButton.visible = this.menu.hasStations();
+            if (!this.menu.hasStations() && this.stations != null && this.stations.isOpen()) {
+                this.stations.close();
+            }
         }
         if (this.craftButton != null) {
             // The button appears the moment a bench joins the network and goes when it leaves; the mode goes
@@ -639,6 +693,13 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             return;
         }
 
+        // §4.10 — the Workstations view, drawn here for the same reason and above the planner in the same way
+        // the planner is above the grid: whatever is open owns the frame.
+        if (this.stations != null && this.stations.isOpen()) {
+            this.stations.draw(graphics, this.leftPos, this.topPos, this.menu.imageWidth());
+            return;
+        }
+
         // §4.6 — the planner sits above the grid and owns the frame while it is open. Drawn from here for the
         // same reason the reserve dialog is: this pass runs outside the panel's translation and above the slots.
         if (this.planner != null && this.planner.isOpen()) {
@@ -728,6 +789,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.stations != null && this.stations.isOpen()) {
+            return this.stations.scroll(scrollY);
+        }
         if (this.planner != null && this.planner.isOpen()) {
             return this.planner.scroll(scrollY);
         }
@@ -789,6 +853,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             // The dialog owns every click while it is up; clicking elsewhere cancels rather than confirms.
             this.menu.setPendingReserveWarning(null);
             return true;
+        }
+        if (this.stations != null && this.stations.isOpen()) {
+            return this.stations.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
         }
         if (this.planner != null && this.planner.isOpen()) {
             return this.planner.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
@@ -921,8 +988,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             return true;
         }
 
-        // Escape shuts the planner before it shuts the terminal: the overlay is what the player is looking at,
-        // and losing the whole screen to a key meant for the diagram is the wrong answer.
+        // Escape shuts an open overlay before it shuts the terminal: the overlay is what the player is looking
+        // at, and losing the whole screen to a key meant for it is the wrong answer.
+        if (this.stations != null && this.stations.isOpen() && event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            this.stations.close();
+            return true;
+        }
         if (this.planner != null && this.planner.isOpen() && event.key() == GLFW.GLFW_KEY_ESCAPE) {
             this.planner.close();
             return true;

@@ -1276,6 +1276,21 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 Component.literal(Integer.toString(diagnostics.nodeCount())),
                 VSPanel.TEXT);
 
+        if (diagnostics.toolLinks() > 0) {
+            // §4.10 — absent rather than zero on a network with no Tool Link, which is the rule the rest of
+            // this tab follows. Coloured as a verdict, because "one of these is adopting nothing" is exactly
+            // the state the block cannot show you.
+            y = this.diagnosticRow(
+                    graphics,
+                    y,
+                    "gui.vstorage.hub.diag.stations",
+                    Component.translatable(
+                            "gui.vstorage.hub.diag.stations.value",
+                            diagnostics.linkedStations(),
+                            diagnostics.toolLinks()),
+                    diagnostics.linkedStations() == diagnostics.toolLinks() ? OK_COLOUR : WARN_COLOUR);
+        }
+
         y += 4;
         // The two rows that are a verdict rather than a measurement, so they are coloured: an offline cluster
         // and a hub conflict are both "this is why the thing you expected is not happening".

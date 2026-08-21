@@ -32,7 +32,8 @@ public final class PlacementNotices {
     public enum Kind {
         LINK,
         TERMINAL,
-        HUB
+        HUB,
+        STATION
     }
 
     private record Entry(UUID player, long pos, Kind kind) {}
@@ -64,6 +65,7 @@ public final class PlacementNotices {
                 case LINK -> link(player, data, pos);
                 case TERMINAL -> terminal(player, data, pos);
                 case HUB -> hub(player, data, pos);
+                case STATION -> station(level, player, data, pos);
             }
         }
         this.pending.clear();
@@ -104,6 +106,45 @@ public final class PlacementNotices {
             hint(player, "hint.vstorage.no_hub");
         } else if (status == NetworkStatus.HUB_CONFLICT) {
             hint(player, "hint.vstorage.hub_conflict_blocked");
+        }
+    }
+
+    /**
+     * §4.10 — a Tool Link answers two questions on placement, and the order matters: the station first.
+     *
+     * <p>A Tool Link beside nothing linkable is doing nothing whatever the network says, and "there is no
+     * workstation here" is the more useful of the two sentences to be shown one at a time. The network notice
+     * follows the terminal's wording, because a Tool Link on a hubless network is in exactly the same position
+     * as a terminal on one: correct, and useless until the hub is placed.
+     */
+    private static void station(
+            ServerLevel level, ServerPlayer player, NetworkGraphData data, BlockPos pos) {
+        if (vstorage.station.StationLinks.stationOf(level, pos) == null) {
+            hint(player, "hint.vstorage.tool_link_no_station");
+            return;
+        }
+
+        int network = data.networkAt(pos);
+        NetworkStatus status = data.statusOf(network);
+        if (status == NetworkStatus.INERT) {
+            hint(player, "hint.vstorage.no_hub");
+            return;
+        }
+        if (status == NetworkStatus.HUB_CONFLICT) {
+            hint(player, "hint.vstorage.hub_conflict_blocked");
+            return;
+        }
+
+        // §4.10 prices remote workstations in build cost and gives servers a cap on top. A soft cap that never
+        // says anything is indistinguishable from no cap, so crossing it warns — the same treatment the cluster
+        // cap gets, and for the same reason.
+        int links = data.wiring().stationsIn(network).size();
+        int cap = VSConfig.SERVER.maxToolLinksPerNetwork.get();
+        if (links > cap) {
+            player.sendSystemMessage(
+                    Component.translatable("warning.vstorage.tool_link_cap", links, cap)
+                            .withStyle(ChatFormatting.GOLD),
+                    false);
         }
     }
 

@@ -336,6 +336,22 @@ def config_card():
     return pixels
 
 
+def tool_link(base):
+    """An iron plate with a socket in it: the block a workstation plugs into."""
+    iron = (0xC8, 0xC8, 0xD0)
+    pixels = blank(base)
+    draw_border(pixels, shade(base, 0.72))
+    fill_rect(pixels, 2, 2, 13, 13, shade(iron, 0.62))
+    fill_rect(pixels, 3, 3, 12, 12, iron)
+    # The socket: a dark square with an amethyst pin, so it reads as "something connects here".
+    fill_rect(pixels, 5, 5, 10, 10, shade(iron, 0.35))
+    fill_rect(pixels, 7, 7, 8, 8, AMETHYST)
+    # Four bolts, one per corner, which is what makes it look bolted to the block beside it.
+    for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):
+        fill_rect(pixels, x, y, x, y, shade(iron, 0.45))
+    return pixels
+
+
 def resonator(base):
     """Concentric rings on an amethyst face: a radius, drawn as a radius."""
     pixels = blank(base)
@@ -405,6 +421,9 @@ BLOCK_SPRITES = {
     "stock_node_front": stock_front,
     "salvage_bench": salvage_side,
     "salvage_bench_front": salvage_front,
+    # §4.10 — the Tool Link. A plain cube: what it adopted is whichever neighbour has a screen, so a front
+    # face would be pointing at one of six answers.
+    "tool_link": tool_link,
     # §4.11 — the three wireless blocks. Plain cubes, so one sprite each and no front face.
     "resonator": resonator,
     "beacon_uplink": beacon_uplink,

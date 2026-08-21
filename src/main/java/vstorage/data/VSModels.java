@@ -60,6 +60,9 @@ public class VSModels extends ModelProvider {
         // §4.11 — plain cubes like the trim and the hub: no facing, nothing to point at. The Resonator's
         // radius is a sphere and the uplink's beacon can be in any direction, so an oriented model would be
         // making a promise about direction that the mechanic does not keep.
+        // §4.10 — a plain cube as well, and for the same kind of reason: which neighbour it adopted is decided
+        // by which neighbour has a screen, so a front face would be pointing at one of six possible answers.
+        this.cubePerVariant(blockModels, VSBlocks.TOOL_LINK.get());
         this.cubePerVariant(blockModels, VSBlocks.RESONATOR.get());
         this.cubePerVariant(blockModels, VSBlocks.BEACON_UPLINK.get());
         this.cubePerVariant(blockModels, VSBlocks.ECHO_ANCHOR.get());
@@ -95,6 +98,7 @@ public class VSModels extends ModelProvider {
         blockModels.registerSimpleItemModel(
                 VSBlocks.SALVAGE_BENCH.get(), variantModel("salvage_bench", WoodVariant.DEFAULT));
 
+        blockModels.registerSimpleItemModel(VSBlocks.TOOL_LINK.get(), variantModel("tool_link", WoodVariant.DEFAULT));
         blockModels.registerSimpleItemModel(VSBlocks.RESONATOR.get(), variantModel("resonator", WoodVariant.DEFAULT));
         blockModels.registerSimpleItemModel(
                 VSBlocks.BEACON_UPLINK.get(), variantModel("beacon_uplink", WoodVariant.DEFAULT));

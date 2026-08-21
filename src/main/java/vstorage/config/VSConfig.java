@@ -167,6 +167,17 @@ public final class VSConfig {
          */
         public final ModConfigSpec.IntValue uplinkCheckInterval;
 
+        // ------------------------------------------------------ tool links (§4.10)
+
+        /**
+         * How many Tool Links one network may carry before it starts warning (§4.10).
+         *
+         * <p>Soft, like {@link #maxClustersPerNetwork}: remote workstations are meant to be expensive in build
+         * rather than forbidden, and a cap that silently refused a placement would leave a player holding a
+         * block that does nothing for no stated reason.
+         */
+        public final ModConfigSpec.IntValue maxToolLinksPerNetwork;
+
         // ------------------------------------------------------- performance (§10)
 
         /** Ticks between diff scans of the same cluster. Clusters are spread across this window. */
@@ -391,6 +402,21 @@ public final class VSConfig {
                             "reads the beacon's pyramid once, so this is the only recurring cost wireless has;",
                             "100 ticks is five seconds, which is faster than anyone can walk out of a base.")
                     .defineInRange("uplinkCheckInterval", 100, 20, 12000);
+
+            builder.pop();
+
+            builder.comment(
+                            "Remote workstations (OVERVIEW section 4.10). A Tool Link adopts exactly one",
+                            "adjacent block that has a screen, and every terminal on the network can open it.",
+                            "The rule is open-ended on purpose: modded workstations work with no patch from us,",
+                            "and the vstorage:unlinkable_stations block tag is the exception list.")
+                    .push("toolLink");
+
+            this.maxToolLinksPerNetwork = builder
+                    .comment("How many Tool Links one network may carry before placing another warns. Soft: it",
+                            "warns and keeps working, because a refused placement would leave a player holding",
+                            "a block that does nothing for no stated reason.")
+                    .defineInRange("maxToolLinksPerNetwork", 12, 1, 4_096);
 
             builder.pop();
 

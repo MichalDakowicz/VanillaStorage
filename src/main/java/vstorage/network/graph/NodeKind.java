@@ -52,7 +52,17 @@ public enum NodeKind {
      * uplink are two blocks a player places in two places, and the network's tier is a question about the set
      * of blocks on it rather than about any one of them.
      */
-    ANCHOR("anchor");
+    ANCHOR("anchor"),
+
+    /**
+     * OVERVIEW §4.10 — a Tool Link: one adjacent workstation, opened remotely from any terminal.
+     *
+     * <p>Its own kind because the question asked of it is "which stations does this network offer", and that is
+     * a set to walk rather than a property of the network. It is deliberately not a {@link #TERMINAL}: an access
+     * block is a place a player interacts with the network, and a Tool Link is a block the network interacts
+     * with the <em>world</em> through — a terminal lists it rather than being it.
+     */
+    STATION("station");
 
     private static final NodeKind[] VALUES = values();
 

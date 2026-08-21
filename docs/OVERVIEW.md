@@ -237,6 +237,13 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   restarts and is dropped as orbs if the Tool Link is broken.
 - Cost matches the power: iron block + amethyst block + Storage Chip + the station's own material,
   and `maxToolLinksPerNetwork` (default 12) in config.
+- **Reach is 64 blocks, same dimension** — an implementation limit, recorded here because it is the one
+  place the block falls short of "from anywhere" above. Every vanilla workstation menu closes itself when
+  the player is out of `block_interaction_range` of its block, and that check is not interceptable without a
+  mixin: it ends at `Player#isWithinBlockInteractionRange`. So opening a station raises that attribute for
+  as long as the menu is open, and the attribute is capped at 64. A Resonator's 32-block radius fits inside
+  it; an uplinked network spanning a dimension does not, and a row further off than that says "too far to
+  operate from here" rather than opening a screen that would shut itself.
 - Remote use requires the station's chunk to be loaded. With `network.forceLoadChunks` on (the
   default) a linked station on the network is held loaded like everything else; with it off, offline
   stations grey out with "chunk not loaded".

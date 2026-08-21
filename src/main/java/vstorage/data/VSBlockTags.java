@@ -52,6 +52,7 @@ public class VSBlockTags extends BlockTagsProvider {
                         // §4.11 — amethyst-and-copper blocks, and every one of them is
                         // requiresCorrectToolForDrops: a block in no mineable tag has no correct tool, takes an
                         // age to break and drops nothing. That combination is what this list exists to prevent.
+                        key(VSBlocks.TOOL_LINK.get()),
                         key(VSBlocks.RESONATOR.get()),
                         key(VSBlocks.BEACON_UPLINK.get()),
                         key(VSBlocks.ECHO_ANCHOR.get()));

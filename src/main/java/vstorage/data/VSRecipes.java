@@ -194,6 +194,18 @@ public class VSRecipes extends RecipeProvider {
         // copies for their own gear.
         NETHERITE_CHAIN.forEach(this::netheriteChain);
 
+        // §4.10, §12 — the Tool Link. §12's row reads "iron block + amethyst block + chip + the station's own
+        // material", and the last term cannot be charged: the Tool Link is one item that adopts whichever
+        // neighbour has a screen, so there is no station at crafting time to take a material from. Charging a
+        // furnace's cobblestone for a link that might end up beside an anvil would be a worse rule than
+        // dropping the term, and fifteen station-specific blocks would be fifteen blocks to place wrongly.
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.TOOL_LINK.get())
+                .requires(Items.IRON_BLOCK)
+                .requires(Items.AMETHYST_BLOCK)
+                .requires(VSItems.STORAGE_CHIP.get())
+                .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
+                .save(this.output);
+
         // §4.11, §12 — the three wireless tiers, priced in build cost rather than in energy. The Resonator is
         // cheap because covering a base is a matter of placing a few; the uplink costs a diamond block and,
         // far more to the point, the 164-block beacon it has to stand beside; the anchor costs echo shards,

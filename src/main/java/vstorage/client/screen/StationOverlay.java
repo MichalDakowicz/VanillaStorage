@@ -1,0 +1,264 @@
+package vstorage.client.screen;
+
+import java.util.List;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import vstorage.menu.TerminalMenu;
+import vstorage.network.payload.StationActionPayload;
+import vstorage.network.sync.StationEntry;
+
+/**
+ * The Workstations view: every Tool Link on the network, and a click opens one (OVERVIEW §4.10).
+ *
+ * <p>An overlay on the terminal rather than a tab of its own, for the reason §4.5 and §4.6 already established:
+ * the terminal is one screen with one menu, and a second screen would close that menu. It is also the honest
+ * shape for what this is — a short list you look at, click once, and leave.
+ *
+ * <p><b>The list is asked for, never pushed.</b> Building it reads the world around each Tool Link, so it happens
+ * when the view opens and not on a tick (§10). While the answer is in flight the panel says so rather than
+ * drawing an empty list, because "no workstations" and "no answer yet" are different things and one of them is
+ * a lie.
+ *
+ * <p>Rows that cannot be opened are still rows: a Tool Link that adopted nothing, and a station whose chunk is
+ * not loaded, each say which they are. §4.10 asks for the second one by name, and the first is the mistake the
+ * block invites — one block too far from the furnace looks exactly like a working link.
+ */
+final class StationOverlay {
+    private static final int WIDTH = 196;
+    private static final int HEIGHT = 140;
+
+    private static final int ROW_HEIGHT = 20;
+
+    /** The list's own well: below the header, above the bottom margin. */
+    private static final int LIST_TOP = 22;
+
+    private static final int LIST_BOTTOM_MARGIN = 8;
+
+    private static final int CLOSE_X = WIDTH - 20;
+
+    /** How long to wait for an answer before saying none came. Three seconds, as the planner does. */
+    private static final int ANSWER_TIMEOUT_TICKS = 60;
+
+    private static final int RED = 0xFFD05050;
+
+    private final TerminalMenu menu;
+    private final Font font;
+
+    private boolean open;
+    private int scrollRow;
+
+    /** Ticks since the request went out, or −1 when an answer has landed. */
+    private int waiting = -1;
+
+    StationOverlay(TerminalMenu menu, Font font) {
+        this.menu = menu;
+        this.font = font;
+    }
+
+    boolean isOpen() {
+        return this.open;
+    }
+
+    /**
+     * Opens the view and asks for the list.
+     *
+     * <p>Asks every time rather than reusing the last answer: a Tool Link's station is a fact about the world,
+     * and the world is exactly what has been happening while the screen was shut.
+     */
+    void open() {
+        this.open = true;
+        this.scrollRow = 0;
+        this.waiting = 0;
+        this.menu.applyStations(List.of());
+        ClientPacketDistributor.sendToServer(
+                new StationActionPayload(this.menu.containerId, StationActionPayload.Action.LIST, 0L));
+    }
+
+    void close() {
+        this.open = false;
+        this.waiting = -1;
+    }
+
+    void tick() {
+        if (this.waiting >= 0) {
+            List<StationEntry> rows = this.menu.stations();
+            if (rows != null && !rows.isEmpty()) {
+                this.waiting = -1;
+            } else {
+                this.waiting++;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    void draw(GuiGraphicsExtractor graphics, int left, int top, int panelWidth) {
+        graphics.nextStratum();
+        int x = left + (panelWidth - WIDTH) / 2;
+        int y = top + 20;
+
+        VSPanel.panel(graphics, x, y, WIDTH, HEIGHT);
+        graphics.text(
+                this.font,
+                Component.translatable("gui.vstorage.stations.title"),
+                x + 8,
+                y + 8,
+                VSPanel.LABEL,
+                false);
+        graphics.text(this.font, Component.literal("x"), x + CLOSE_X + 4, y + 8, VSPanel.LABEL, false);
+
+        int listTop = y + LIST_TOP;
+        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
+        VSPanel.inset(graphics, x + 6, listTop, WIDTH - 12, listHeight);
+
+        List<StationEntry> rows = this.menu.stations();
+        if (rows == null || rows.isEmpty()) {
+            boolean timedOut = this.waiting > ANSWER_TIMEOUT_TICKS;
+            graphics.centeredText(
+                    this.font,
+                    Component.translatable(
+                            timedOut
+                                    ? "gui.vstorage.stations.no_answer"
+                                    : this.waiting >= 0 ? "gui.vstorage.stations.asking" : "gui.vstorage.stations.none"),
+                    x + WIDTH / 2,
+                    listTop + listHeight / 2 - 4,
+                    timedOut ? RED : VSPanel.LABEL);
+            return;
+        }
+
+        graphics.enableScissor(x + 7, listTop + 1, x + WIDTH - 7, listTop + listHeight - 1);
+        int visible = listHeight / ROW_HEIGHT;
+        for (int slot = 0; slot < visible; slot++) {
+            int index = this.scrollRow + slot;
+            if (index >= rows.size()) {
+                break;
+            }
+            this.drawRow(graphics, rows.get(index), x, listTop + 2 + slot * ROW_HEIGHT);
+        }
+        graphics.disableScissor();
+    }
+
+    /**
+     * One row: the station's own item, its name, and where it is.
+     *
+     * <p>The name comes from the icon rather than from the wire (see {@link StationEntry}), so a modded
+     * workstation is named by the mod that added it with nothing asked of us. A row with no station has no icon
+     * to name, so it says what to do about it instead.
+     */
+    private void drawRow(GuiGraphicsExtractor graphics, StationEntry row, int x, int rowY) {
+        if (row.linked() && !row.icon().isEmpty()) {
+            graphics.item(row.icon().toStack(1), x + 10, rowY);
+        }
+
+        BlockPos at = BlockPos.of(row.linked() ? row.stationPos() : row.linkPos());
+        Component label;
+        int colour;
+        if (!row.linked()) {
+            label = Component.translatable("gui.vstorage.stations.empty_link");
+            colour = VSPanel.LABEL;
+        } else if (!row.loaded()) {
+            label = Component.translatable("gui.vstorage.stations.offline", row.icon().toStack(1).getHoverName());
+            colour = VSPanel.LABEL;
+        } else if (!withinReach(row)) {
+            // The client knows where it is standing, so the row that cannot be opened says so before it is
+            // clicked rather than after. The server refuses the same case, and has to: this is a label, not
+            // a permission.
+            label = Component.translatable("gui.vstorage.stations.too_far", row.icon().toStack(1).getHoverName());
+            colour = VSPanel.LABEL;
+        } else {
+            label = row.icon().toStack(1).getHoverName();
+            colour = VSPanel.TEXT;
+        }
+
+        graphics.text(this.font, label, x + 30, rowY + 1, colour, false);
+        graphics.text(
+                this.font,
+                Component.literal(at.getX() + ", " + at.getY() + ", " + at.getZ()),
+                x + 30,
+                rowY + 11,
+                VSPanel.TEXT_DIM,
+                false);
+    }
+
+    // ------------------------------------------------------------------ input
+
+    /** Every click while the overlay is up belongs to it. */
+    boolean click(double mouseX, double mouseY, int left, int top, int panelWidth) {
+        int x = left + (panelWidth - WIDTH) / 2;
+        int y = top + 20;
+        int localX = (int) mouseX - x;
+        int localY = (int) mouseY - y;
+
+        if (localX < 0 || localY < 0 || localX >= WIDTH || localY >= HEIGHT) {
+            // Clicking away closes it, as the planner and the reserve dialog both do.
+            this.close();
+            return true;
+        }
+        if (localY < LIST_TOP) {
+            if (localX >= CLOSE_X) {
+                this.close();
+            }
+            return true;
+        }
+
+        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
+        if (localY >= LIST_TOP + listHeight) {
+            return true;
+        }
+
+        List<StationEntry> rows = this.menu.stations();
+        if (rows == null) {
+            return true;
+        }
+        int index = this.scrollRow + (localY - LIST_TOP - 2) / ROW_HEIGHT;
+        if (index < 0 || index >= rows.size()) {
+            return true;
+        }
+
+        StationEntry row = rows.get(index);
+        if (!row.linked() || !row.loaded() || !withinReach(row)) {
+            // Nothing to open, and nothing to say that the row is not already saying.
+            return true;
+        }
+
+        // The server re-checks that this station really is on this network before it opens anything, so this is
+        // a request rather than a decision. The overlay closes either way: what happens next is a new screen.
+        ClientPacketDistributor.sendToServer(new StationActionPayload(
+                this.menu.containerId, StationActionPayload.Action.OPEN, row.stationPos()));
+        this.close();
+        return true;
+    }
+
+    /**
+     * Whether the player is close enough for the station's own menu to stay open (§4.10).
+     *
+     * <p>Deliberately the same arithmetic the server's grant does, because the two answers being different is
+     * the one way this could be worse than saying nothing: a row that reads as openable and refuses on click.
+     * See {@code StationSession} for why the ceiling exists at all.
+     */
+    private static boolean withinReach(StationEntry row) {
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player == null) {
+            return true;
+        }
+        BlockPos station = BlockPos.of(row.stationPos());
+        double distance = Math.sqrt(new net.minecraft.world.phys.AABB(station)
+                .distanceToSqr(player.getEyePosition()));
+        return distance + 3.0 <= vstorage.station.StationSession.MAX_REACH;
+    }
+
+    boolean scroll(double scrollY) {
+        List<StationEntry> rows = this.menu.stations();
+        if (rows == null) {
+            return true;
+        }
+        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
+        int visible = listHeight / ROW_HEIGHT;
+        int maximum = Math.max(0, rows.size() - visible);
+        this.scrollRow = Math.clamp(this.scrollRow - (int) Math.signum(scrollY), 0, maximum);
+        return true;
+    }
+}

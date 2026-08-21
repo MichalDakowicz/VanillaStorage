@@ -581,3 +581,47 @@ Two renames, both of which compile-fail rather than misbehave, so they are cheap
 - `ChunkPos.asLong(int, int)` → **`ChunkPos.pack(int, int)`** (and `pack(BlockPos)`). `getX(long)` / `getZ(long)`
   are unchanged.
 - `ResourceKey#location()` → **`ResourceKey#identifier()`**, in keeping with `ResourceLocation` → `Identifier`.
+
+## 20. Menus of somebody else's block, for the Tool Link (§4.10)
+
+Verified against the 26.2 sources while building the Tool Link.
+
+**Finding a station's menu.** `BlockStateBase#getMenuProvider(Level, BlockPos)` is public and delegates to
+`BlockBehaviour#getMenuProvider(BlockState, Level, BlockPos)`, which returns `null` by default. Two shapes cover
+everything:
+
+- `BaseEntityBlock` overrides it as `level.getBlockEntity(pos) instanceof MenuProvider mp ? mp : null` — that is
+  how a furnace, a brewing stand, a beacon and every chest answer.
+- Blocks with no block entity return a `SimpleMenuProvider` of their own — the anvil, the grindstone, the
+  stonecutter, the loom, the cartography and smithing tables, the crafting table.
+
+So "does this block have a screen" is one call and needs no list of supported stations, which is what makes
+§4.10's open-ended rule implementable rather than aspirational. `player.openMenu(provider)` then opens the real
+vanilla menu against the real position, so an enchanting table still counts its own bookshelves.
+
+**The distance check cannot be intercepted.** Both paths end in the same place:
+
+```java
+// AbstractContainerMenu
+protected static boolean stillValid(ContainerLevelAccess access, Player player, Block block) {
+    return access.evaluate((level, pos) ->
+        !level.getBlockState(pos).is(block) ? false : player.isWithinBlockInteractionRange(pos, 4.0), true);
+}
+// Container
+static boolean stillValidBlockEntity(BlockEntity be, Player player, float buffer) { ... player.isWithinBlockInteractionRange(...) }
+```
+
+`Player#isWithinBlockInteractionRange` is `new AABB(pos).distanceToSqr(getEyePosition()) < range²` where the
+range is `getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE)`. There is no event, no capability and no
+NeoForge patch on any of it, and `stillValid` is polled from `ServerPlayer#doTick`, so a remote menu opened
+without doing something about this closes on the next tick.
+
+**Hence the attribute, and hence the ceiling.** `Attributes.BLOCK_INTERACTION_RANGE` is
+`new RangedAttribute("attribute.name.block_interaction_range", 4.5, 0.0, 64.0)`, and `AttributeInstance` sanitises
+its value against that maximum — so a transient modifier can buy at most 64 blocks of reach however large the
+amount is. The modifier API is `instance.addTransientModifier(new AttributeModifier(Identifier id, double amount,
+Operation.ADD_VALUE))` and `instance.removeModifier(Identifier)`; keying by id means a second grant replaces the
+first rather than stacking.
+
+`PlayerContainerEvent.Close` is the hook that fires for every way a menu ends — escape, death, disconnect, or
+another menu opening on top — which is the only place a grant on somebody else's menu can be given back.

@@ -23,6 +23,10 @@ import net.minecraft.network.codec.StreamCodec;
  * @param nodeCount          Vanilla Storage blocks on this network
  * @param hubCount           hubs on this network — anything but 1 is the conflict the tab has to name
  * @param networkCount       separate networks in this level, so "why is my terminal empty" has an answer
+ * @param toolLinks          Tool Links on this network (§4.10)
+ * @param linkedStations     how many of them have actually adopted a workstation — the difference between the
+ *                           two is the only interesting thing about a Tool Link, and it is a mistake that is
+ *                           invisible on the block
  */
 public record NetworkDiagnostics(
         double scanAverageMillis,
@@ -32,9 +36,12 @@ public record NetworkDiagnostics(
         float rebuildsPerMinute,
         int nodeCount,
         int hubCount,
-        int networkCount) {
+        int networkCount,
+        int toolLinks,
+        int linkedStations) {
 
-    public static final NetworkDiagnostics EMPTY = new NetworkDiagnostics(0.0, 0.0, 0, 0, 0.0F, 0, 0, 0);
+    public static final NetworkDiagnostics EMPTY =
+            new NetworkDiagnostics(0.0, 0.0, 0, 0, 0.0F, 0, 0, 0, 0, 0);
 
     public static final StreamCodec<RegistryFriendlyByteBuf, NetworkDiagnostics> STREAM_CODEC =
             StreamCodec.of(NetworkDiagnostics::write, NetworkDiagnostics::read);
@@ -48,6 +55,8 @@ public record NetworkDiagnostics(
         buffer.writeVarInt(diagnostics.nodeCount);
         buffer.writeVarInt(diagnostics.hubCount);
         buffer.writeVarInt(diagnostics.networkCount);
+        buffer.writeVarInt(diagnostics.toolLinks);
+        buffer.writeVarInt(diagnostics.linkedStations);
     }
 
     private static NetworkDiagnostics read(RegistryFriendlyByteBuf buffer) {
@@ -57,6 +66,8 @@ public record NetworkDiagnostics(
                 buffer.readVarInt(),
                 buffer.readVarInt(),
                 buffer.readFloat(),
+                buffer.readVarInt(),
+                buffer.readVarInt(),
                 buffer.readVarInt(),
                 buffer.readVarInt(),
                 buffer.readVarInt());

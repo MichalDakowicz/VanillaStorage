@@ -243,6 +243,26 @@ public final class ChunkKeeper {
             }
         }
 
+        // §4.10 — the chunks around each Tool Link, owned by the Tool Link. Its own chunk is already held (it
+        // is wiring), but the station it adopted is the block *next to* it and that can be over a chunk border.
+        //
+        // Held as "the neighbouring chunks" rather than as "the station's chunk", and that is not laziness: the
+        // station is derived by reading the world, so an unloaded station reads as no station at all. Asking
+        // which chunk to load in order to see the station we can only see once it is loaded would hold nothing,
+        // for ever. Three chunks at worst, and they are added after the cap for the same reason a beacon is —
+        // one chunk each, and losing it costs the whole feature the block exists for.
+        for (Int2LongMap.Entry entry : ownerByNetwork.int2LongEntrySet()) {
+            for (LongIterator links = wiring.stationsIn(entry.getIntKey()).iterator(); links.hasNext();) {
+                long link = links.nextLong();
+                BlockPos linkPos = BlockPos.of(link);
+                LongSet chunks = wanted.computeIfAbsent(link, key -> new LongOpenHashSet());
+                for (net.minecraft.core.Direction face : net.minecraft.core.Direction.values()) {
+                    BlockPos neighbour = linkPos.relative(face);
+                    chunks.add(ChunkPos.pack(neighbour.getX() >> 4, neighbour.getZ() >> 4));
+                }
+            }
+        }
+
         if (overCap && !this.warnedOverCap) {
             this.warnedOverCap = true;
             VanillaStorage.LOGGER.warn(

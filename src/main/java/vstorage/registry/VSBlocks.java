@@ -23,6 +23,7 @@ import vstorage.block.StorageMonitorBlock;
 import vstorage.block.StorageLinkBlock;
 import vstorage.block.StorageTerminalBlock;
 import vstorage.block.StorageTrimBlock;
+import vstorage.block.ToolLinkBlock;
 
 /**
  * Block registry.
@@ -160,6 +161,22 @@ public final class VSBlocks {
                     .mapColor(MapColor.COLOR_BLACK)
                     .strength(3.0F)
                     .sound(SoundType.AMETHYST)
+                    .requiresCorrectToolForDrops());
+
+    /**
+     * OVERVIEW §4.10 — one adjacent workstation, opened from any terminal on the network.
+     *
+     * <p>Iron-coloured, because that is what it costs and because it should read as a tool rather than as
+     * wireless kit: the three wireless blocks are the amethyst family, and a Tool Link is not one of them. No
+     * block entity — what it has adopted is derived from the world (see {@code StationLinks}).
+     */
+    public static final DeferredBlock<ToolLinkBlock> TOOL_LINK = registerWithItem(
+            "tool_link",
+            ToolLinkBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.METAL)
+                    .strength(3.0F)
+                    .sound(SoundType.METAL)
                     .requiresCorrectToolForDrops());
 
     /** OVERVIEW §4.8 — one item's count, on a wall. Thin, so a row of them reads as a label board. */

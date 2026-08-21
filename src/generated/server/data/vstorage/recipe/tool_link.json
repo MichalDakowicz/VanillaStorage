@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:iron_block",
+    "minecraft:amethyst_block",
+    "vstorage:storage_chip"
+  ],
+  "result": {
+    "id": "vstorage:tool_link"
+  }
+}

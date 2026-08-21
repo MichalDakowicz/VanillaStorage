@@ -28,6 +28,21 @@ public final class VSNetworkEvents {
         gameBus.addListener(VSNetworkEvents::onServerStopping);
         gameBus.addListener(VSNetworkEvents::onLevelUnload);
         gameBus.addListener(VSNetworkEvents::onRightClickBlock);
+        gameBus.addListener(VSNetworkEvents::onContainerClose);
+    }
+
+    /**
+     * §4.10 — takes back the reach a remote workstation was granted.
+     *
+     * <p>This hook rather than the menu's own {@code removed}, because the grant is on the <em>station's</em>
+     * menu and that menu is vanilla's: there is nothing of ours in it to hang the cleanup on. The event fires
+     * for every way a menu ends — escape, death, a disconnect, another menu opening — and revoking is
+     * idempotent, so the cases where there was no grant cost one map lookup.
+     */
+    private static void onContainerClose(net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            vstorage.station.StationSession.revoke(player);
+        }
     }
 
     /**

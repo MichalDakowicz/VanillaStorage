@@ -161,6 +161,19 @@ public final class VSPayloads {
                 TerminalSyncPayload.TYPE,
                 TerminalSyncPayload.STREAM_CODEC,
                 VSPayloads::terminalSync);
+        // §4.10 — remote workstations: one request payload for "list them" and "open that one", and one answer.
+        // Both directions go through the open terminal like every other request in this file.
+        registrar.playToServer(
+                vstorage.network.payload.StationActionPayload.TYPE,
+                vstorage.network.payload.StationActionPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.handle(payload)));
+        registrar.playToClient(
+                vstorage.network.payload.StationListPayload.TYPE,
+                vstorage.network.payload.StationListPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.applyStations(payload.stations())));
+
         registrar.playToClient(
                 ReserveWarningPayload.TYPE,
                 ReserveWarningPayload.STREAM_CODEC,

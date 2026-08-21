@@ -42,6 +42,9 @@ public class VSBlockLoot extends BlockLootSubProvider {
             // §4.11 — the three wireless blocks hold nothing and configure nothing, so dropping themselves is
             // the whole table. The uplink drops itself whether or not its beacon is standing: the beacon is a
             // fact about the world, not a part of the block.
+            // §4.10 — the Tool Link holds nothing either: what it adopted is derived from the world, so there
+            // is nothing on the block for a drop to carry.
+            VSBlocks.TOOL_LINK.get(),
             VSBlocks.RESONATOR.get(),
             VSBlocks.BEACON_UPLINK.get(),
             VSBlocks.ECHO_ANCHOR.get(),
