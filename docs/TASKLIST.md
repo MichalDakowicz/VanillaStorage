@@ -535,6 +535,33 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
 > matters. And the automated pass reads `vstorage:never_deposit` rather than a player's keep list, because §7's
 > keep list belongs to a player and there is nobody standing at an automated bench to own one.
 
+## Round 4 — changes asked for during Phase 3/4 testing (2026-08-21)
+
+Three of these are behaviour changes rather than fixes, so they are recorded here as decisions:
+
+- **Chunk loading, reversing §3.3's "never force-loads".** `network.forceLoadChunks` (on by default) has each
+  network hold loaded every wiring block, every container it has adopted, and the beacon of any Beacon Uplink on
+  it. `ChunkKeeper` does it with NeoForge ticket controllers — persisted, owned by the hub, with a validation
+  callback that drops everything on load so a ticket can never outlive its reason. The recompute is triggered by
+  a graph flush, a real cluster-membership change, or an uplink's beacon changing, never by a tick; the total is
+  capped by `network.maxForcedChunks` and printed by `/vstorage graph`. Two things worth remembering: a
+  membership *rescan* is not a membership *change* (a chunk that loads and unloads repeatedly invalidates
+  clusters without altering them, and counting those would make the walk happen for ever), and a level needs a
+  first pass on load — every other trigger is a change, and a restarted server has had none.
+- **Craft means craft.** The planner's root node no longer takes from stock, so asking for 32 of something you
+  already have queues 32 more. Ingredients still come from stock. OVERVIEW §4.6.
+- **Curses are salvageable.** A grindstone cannot remove them, so refusing them made cursed gear permanently
+  unsalvageable. Curses-only counts as unenchanted, by the `#minecraft:curse` tag. OVERVIEW §4.14.
+- **The planner's amount is a typed field**, not just a stepper.
+- Two crashes, both one-liners with wide blast radii: `defineInList` + `List.of` NPEs on a config file that
+  predates the section (NeoForge validates missing keys with a null), and `Ingredient#getValues()` throws for
+  any modded ingredient, which took down every walk of the recipe list — the Salvage Bench first. API-NOTES §16
+  and §18.
+- **`deployJar` now refuses to overwrite the jar while the game is running.** It is not a convenience check: a
+  JVM classloads lazily out of the jar all session, so replacing it under a live client corrupts every class not
+  yet touched. A whole round of symptoms — "no recipe" for an iron pickaxe, a terminal stuck reading the
+  network, `NoClassDefFoundError` on our own inner classes — came from exactly that and none of them were bugs.
+
 ## Phase 4 — Reach and integration §14
 - [x] 4.1 `Resonator` — 32-block wireless radius (§4.11)
 - [x] 4.2 `Wireless Terminal` item + hub linking
