@@ -66,6 +66,15 @@ The house style is unusual and deliberate. Match it.
   `automation/NodeMath.java` + `NodeMathTest` for the shape.
 - **Never guess a 26.2 signature.** Check it. See "Verify" below, and write what you found into
   `API-NOTES-26.2.md`.
+- **For a third-party mod, read its source repository, not its jar.** Decompiled bytecode answers "what is the
+  signature"; it is very poor at "why does nothing happen", because the thing you need to see is usually a
+  silent early-return in a method you had no reason to open. The Sophisticated integration cost three rounds of
+  `javap` before the source made the shape obvious — real parameter names, comments, and neighbouring gates that
+  only read as significant with the surrounding code in front of you.
+  `https://github.com/P3pp3rF1y/SophisticatedCore` (branch `26.2`), and the same author's `SophisticatedStorage`
+  and `SophisticatedBackpacks`; JEI is at `https://github.com/mezz/JustEnoughItems`. `curl` the raw file, do not
+  clone. Use `javap` for the *shipped* jar only when the question is whether the installed build matches the
+  source you read.
 - **Prefer the smallest change that actually fixes it.** But when a report says the *specification* is wrong,
   changing the specification is the fix — do it and record it, rather than explaining the behaviour a second
   time.

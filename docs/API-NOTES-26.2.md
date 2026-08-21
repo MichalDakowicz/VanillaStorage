@@ -640,6 +640,14 @@ registry id, and needs no cooperation from Sophisticated at all. Read against
 integration covers both, and re-checked unchanged against `1.4.102.2285` — every signature below is
 byte-identical across that bump, which is one data point for how stable this surface is.
 
+**Read the source, not the jar.** `https://github.com/P3pp3rF1y/SophisticatedCore`, branch `26.2`, raw files
+over `curl`. Everything below was first worked out with `javap` against the shipped jar and that was a mistake
+worth recording: the signatures were right and the *behaviour* was not visible, because what decides whether an
+upgrade can be installed is a chain of silent early-returns across `StorageContainerMenuBase#clicked`,
+`StorageUpgradeSlot#mayPlace`, `needsSlotsThatAreOccupied` and `StorageScreenBase#getHoveredSlot` — methods
+there is no reason to disassemble until you have already read the ones around them. Use `javap` to confirm the
+installed build matches the source, not to learn what the code does.
+
 There is no maven of the author's, but **Modrinth exposes every published file under a maven layout**:
 `https://api.modrinth.com/maven`, group `maven.modrinth`, artifact = project slug, version = the version
 string. `maven.modrinth:sophisticated-core:26.2-1.4.101.2276` resolves, and a distribution jar is a usable
