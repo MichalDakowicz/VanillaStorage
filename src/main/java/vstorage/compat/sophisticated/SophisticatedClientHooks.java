@@ -1,6 +1,5 @@
 package vstorage.compat.sophisticated;
 
-import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.UpgradeGuiManager;
 
@@ -17,17 +16,16 @@ import net.p3pp3rf1y.sophisticatedcore.client.gui.UpgradeGuiManager;
 public final class SophisticatedClientHooks {
     private SophisticatedClientHooks() {}
 
-    static void register(IEventBus modBus) {
-        modBus.addListener(SophisticatedClientHooks::onClientSetup);
-    }
-
     /**
-     * Registers the strip as the upgrade's settings tab.
+     * Registers the strip as the upgrade's settings tab, from client setup.
+     *
+     * <p>Called by {@link SophisticatedSupport} rather than listening for the event itself, for the same reason
+     * the common half is: the decision of whether to call it belongs in a class that names no Sophisticated type.
      *
      * <p>{@code enqueueWork} because {@code UpgradeGuiManager}'s registry is a plain map and setup listeners run
      * in parallel — the same reason the container type is registered that way on the common side.
      */
-    private static void onClientSetup(FMLClientSetupEvent event) {
+    static void registerTab(FMLClientSetupEvent event) {
         event.enqueueWork(() ->
                 UpgradeGuiManager.registerTab(SophisticatedHooks.CONTAINER_TYPE, BackpackTerminalTab::new));
     }

@@ -4,7 +4,6 @@ import java.util.Set;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
@@ -38,15 +37,20 @@ public final class SophisticatedHooks {
     public static final UpgradeContainerType<BackpackTerminalUpgradeWrapper, BackpackTerminalContainer>
             CONTAINER_TYPE = new UpgradeContainerType<>(BackpackTerminalContainer::new);
 
-    static void register(IEventBus modBus) {
-        modBus.addListener(SophisticatedHooks::onCommonSetup);
-    }
-
-    private static void onCommonSetup(FMLCommonSetupEvent event) {
-        // enqueueWork because the registry is a plain map with no synchronisation of its own and setup listeners
-        // run in parallel. One put, on the main thread, once.
-        event.enqueueWork(() ->
-                UpgradeContainerRegistry.register(VanillaStorage.id("backpack_terminal_upgrade"), CONTAINER_TYPE));
+    /**
+     * Registers the container type, from common setup.
+     *
+     * <p>Called by {@link SophisticatedSupport} rather than listening for the event itself, because the decision
+     * of <em>whether</em> to call it has to be made in a class that names no Sophisticated type.
+     *
+     * <p>{@code enqueueWork} because the registry is a plain map with no synchronisation of its own and setup
+     * listeners run in parallel. One put, on the main thread, once.
+     */
+    static void registerContainerType(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> {
+            UpgradeContainerRegistry.register(VanillaStorage.id("backpack_terminal_upgrade"), CONTAINER_TYPE);
+            VanillaStorage.LOGGER.info("Backpack terminal strip registered with Sophisticated Core");
+        });
     }
 
     /** The upgrade item itself. Declared as {@link Item} so the caller's verifier never sees the real type. */

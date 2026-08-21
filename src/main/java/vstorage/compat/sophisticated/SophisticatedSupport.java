@@ -4,6 +4,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import vstorage.network.payload.StripActionPayload;
 
 /**
@@ -27,32 +29,46 @@ public final class SophisticatedSupport {
     /** The module that owns the upgrade and upgrade-GUI API. Backpacks and Storage both depend on it. */
     public static final String CORE = "sophisticatedcore";
 
-    private static Boolean loaded;
-
     private SophisticatedSupport() {}
 
     /**
      * Whether Sophisticated Core is installed.
      *
-     * <p>Cached after the first answer: {@code ModList} is fixed once the game has loaded, and this is asked on
-     * a click path.
+     * <p><b>Deliberately not cached, and that is a fix rather than an oversight.</b> The first version cached the
+     * answer in a {@code Boolean} field, which turned "asked before {@link ModList} could answer" into "wrong for
+     * the rest of the session" — and every part of this feature hangs off it, so one early {@code false} would
+     * register the item as the inert stand-in, skip the container type, and leave the player with an upgrade that
+     * a backpack silently refuses and no tab to explain why. A set lookup is not worth that risk; the guard is
+     * asked once per registration and once per packet, not per frame.
+     *
+     * <p>The null check on {@code ModList.get()} is the same thought carried one step further: during very early
+     * loading there may be no list at all, and "no" is the safe answer to give then rather than an exception.
      */
     public static boolean loaded() {
-        if (loaded == null) {
-            loaded = ModList.get().isLoaded(CORE);
-        }
-        return loaded;
+        ModList mods = ModList.get();
+        return mods != null && mods.isLoaded(CORE);
     }
 
     /**
      * Registers everything that plugs into Sophisticated, or does nothing at all.
      *
-     * <p>Called from the mod constructor, which is after mod discovery, so {@link ModList} already knows the
-     * answer.
+     * <p><b>The listener is added unconditionally and the guard runs inside it.</b> This is called from the mod
+     * constructor, and whether {@link ModList} can be trusted that early is exactly the assumption that made the
+     * upgrade unslottable the first time. Common setup is late enough to be certain, so the question is asked
+     * there instead — and asking it inside a listener costs nothing, because a game without Sophisticated simply
+     * runs one {@code isLoaded} and returns.
+     *
+     * <p>Adding the listener here rather than in {@link SophisticatedHooks} is what keeps the verifier happy: the
+     * method reference below is to a method of <em>this</em> class, whose descriptor names nothing of
+     * Sophisticated's. See the class comment.
      */
     public static void register(IEventBus modBus) {
+        modBus.addListener(SophisticatedSupport::onCommonSetup);
+    }
+
+    private static void onCommonSetup(FMLCommonSetupEvent event) {
         if (loaded()) {
-            SophisticatedHooks.register(modBus);
+            SophisticatedHooks.registerContainerType(event);
         }
     }
 
@@ -63,8 +79,12 @@ public final class SophisticatedSupport {
      * {@link SophisticatedClientHooks} on why a dedicated server must never load them.
      */
     public static void registerClient(IEventBus modBus) {
+        modBus.addListener(SophisticatedSupport::onClientSetup);
+    }
+
+    private static void onClientSetup(FMLClientSetupEvent event) {
         if (loaded()) {
-            SophisticatedClientHooks.register(modBus);
+            SophisticatedClientHooks.registerTab(event);
         }
     }
 
@@ -75,7 +95,16 @@ public final class SophisticatedSupport {
      * this method without loading anything of Sophisticated's.
      */
     public static Item upgradeItem(Item.Properties properties) {
-        return loaded()
+        boolean present = loaded();
+        // One line, once, at registration, and it stays in. "The backpack will not take the upgrade" is a report
+        // that cannot be told apart from "the item is the inert stand-in" by looking at the screen — the slot
+        // refuses silently either way — and that ambiguity cost a test round. This says which side to look at,
+        // in the log the player already sends.
+        vstorage.VanillaStorage.LOGGER.info(
+                "Backpack Terminal Upgrade registered as {} (sophisticatedcore {})",
+                present ? "the real upgrade" : "an inert stand-in",
+                present ? "present" : "absent");
+        return present
                 ? SophisticatedHooks.upgradeItem(properties)
                 : new vstorage.item.InertUpgradeItem(
                         properties, "tooltip.vstorage.backpack_terminal_upgrade.requires");
