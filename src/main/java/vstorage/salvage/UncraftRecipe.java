@@ -129,6 +129,22 @@ public record UncraftRecipe(
         return PlacementInfo.NOT_PLACEABLE;
     }
 
+    /**
+     * Special, which here means "do not try to place me".
+     *
+     * <p>Not cosmetic: {@code RecipeManager#finalizeRecipeLoading} logs
+     * {@code "Recipe {} can't be placed due to empty ingredients and will be ignored"} for every recipe that is
+     * not special and has no placement, so vanilla's own chain of nine uncraft files put nine warnings in every
+     * server log at every reload — the sort of noise that makes a player's log useless for finding a real fault,
+     * and it was found in exactly that way. Being special also keeps the recipe out of the recipe book and out
+     * of the ingredient property sets, both of which are right: an uncraft chain is read by the Salvage Bench
+     * through {@code SalvageIndex}, and it is not a thing anybody lays out in a grid.
+     */
+    @Override
+    public boolean isSpecial() {
+        return true;
+    }
+
     @Override
     public RecipeBookCategory recipeBookCategory() {
         // Never read: display() is empty, so nothing puts this in a recipe book. A registered vanilla category

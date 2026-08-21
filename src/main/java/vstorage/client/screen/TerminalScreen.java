@@ -63,6 +63,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     /** The filtered, ordered cells the grid draws, rebuilt only when the list or the query changed. */
     private List<TerminalCell> visible = List.of();
 
+    /** So the "no sync yet" note below is one line per screen rather than one per frame. */
+    private boolean loggedStuck;
+
     /**
      * Which non-stackable groups are open (§4.13).
      *
@@ -483,6 +486,16 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 false);
 
         if (!this.menu.hasSynced()) {
+            if (!this.loggedStuck) {
+                // Drawn once per screen, so a report of "stuck on reading the network" carries the state that
+                // makes it diagnosable rather than needing a second round of questions.
+                this.loggedStuck = true;
+                vstorage.VanillaStorage.LOGGER.info(
+                        "Terminal screen has no sync yet: menu {}, revision {}, crafting {}",
+                        this.menu.containerId,
+                        this.menu.clientRevision(),
+                        this.menu.hasCraftingGrid());
+            }
             // The first packet is one tick away. Drawing "nothing stored yet" until it lands would be a
             // statement about the network rather than about the connection, and it is not true yet.
             graphics.centeredText(

@@ -326,6 +326,17 @@ public class TerminalMenu extends AbstractNetworkMenu {
         this.clientStatus = payload.status();
         this.canCraft = payload.canCraft();
         this.clientRevision++;
+
+        if (this.clientRevision == 1) {
+            // The client half of the server's "synced" line. Together they say which side a terminal that looks
+            // empty is empty on, which is the one thing the screen itself cannot tell you.
+            vstorage.VanillaStorage.LOGGER.info(
+                    "Terminal client applied first sync: {} rows, status {}, {} entries held{}",
+                    payload.entries().size(),
+                    payload.status(),
+                    this.clientEntries.size(),
+                    this.crafting != null ? ", crafting grid" : "");
+        }
     }
 
     /** §4.6 — whether the network can craft, which is what shows the Craft button. */
@@ -482,8 +493,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
             // which side to look at, in the log the player already sends.
             this.loggedFirstSnapshot = true;
             vstorage.VanillaStorage.LOGGER.info(
-                    "Terminal at {} synced: network {}, status {}, {} rows{}",
+                    "Terminal at {} synced: menu {}, network {}, status {}, {} rows{}",
                     this.pos,
+                    this.containerId,
                     this.network(),
                     status,
                     entries.size(),
