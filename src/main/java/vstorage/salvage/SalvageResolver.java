@@ -3,12 +3,15 @@ package vstorage.salvage;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.item.equipment.trim.ArmorTrim;
 import net.neoforged.neoforge.transfer.item.ItemResource;
@@ -93,8 +96,14 @@ public final class SalvageResolver {
         }
         // §4.14 — enchantments and names are never destroyed; the bench refuses rather than stripping. The
         // grindstone keeps that job, and its XP payout with it.
-        if (!stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()
-                || !stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()) {
+        //
+        // Curses are the exception, and the reason is that the refusal's own advice does not hold for them: a
+        // grindstone strips every enchantment *except* curses, so "use a grindstone first" is impossible advice
+        // for a cursed item and the refusal made it permanently unsalvageable. Nothing is destroyed by allowing
+        // it either — a curse has no XP value at a grindstone and cannot be moved to another item, so there is
+        // no version of it a player could have kept. An item carrying curses and nothing else is therefore
+        // treated exactly as an unenchanted one; add a real enchantment to it and it is refused again.
+        if (hasRemovableEnchantments(stack)) {
             return SalvageRefusal.ENCHANTED;
         }
         if (stack.has(DataComponents.CUSTOM_NAME)) {
@@ -126,6 +135,35 @@ public final class SalvageResolver {
             return SalvageRefusal.ABOVE_THRESHOLD;
         }
         return SalvageRefusal.NONE;
+    }
+
+    /**
+     * Whether the stack carries an enchantment a player could get back.
+     *
+     * <p>"Removable" rather than "any", because that is the question the refusal is really asking: the bench
+     * refuses so that a grindstone can have the enchantment instead, and an enchantment no grindstone will
+     * hand over is not one the bench is protecting. Both component slots are checked, so an enchanted book
+     * of curses is treated the same way as a cursed tool.
+     */
+    private static boolean hasRemovableEnchantments(ItemStack stack) {
+        return anyNonCurse(stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY))
+                || anyNonCurse(stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY));
+    }
+
+    /**
+     * Whether any of these enchantments is not a curse.
+     *
+     * <p>Driven by the {@code minecraft:curse} tag rather than by a list of the two vanilla curses, so a modded
+     * or datapacked curse is covered without a change here — and so a pack that decides its own enchantment is
+     * a curse gets the same treatment at the grindstone and at the bench.
+     */
+    private static boolean anyNonCurse(ItemEnchantments enchantments) {
+        for (Holder<Enchantment> enchantment : enchantments.keySet()) {
+            if (!enchantment.is(EnchantmentTags.CURSE)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // --------------------------------------------------------------- salvage

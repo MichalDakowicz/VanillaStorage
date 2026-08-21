@@ -558,3 +558,26 @@ suppression and the reasoning in one place.
 
 Related: `isSimple()` is false for a custom ingredient that filters on components, so *membership of that list is
 not the same question as acceptance*. Use `test` when the question is "will this exact stack do".
+
+## 19. Chunk tickets, and two 26.2 renames found while wiring them up
+
+Force-loading through NeoForge, verified against 26.2.0.63:
+
+- `TicketController` is a record of `(Identifier id, @Nullable LoadingValidationCallback callback)`, registered
+  from the **mod bus** on `RegisterTicketControllersEvent`. A controller that is not registered has all of its
+  saved tickets discarded on world load and throws `IllegalArgumentException` on use, so registration has to
+  happen in the mod constructor, not lazily.
+- `forceChunk(ServerLevel, BlockPos owner, int chunkX, int chunkZ, boolean add, boolean forceNaturalSpawning)`.
+  Tickets are **persisted by NeoForge**, keyed by owner — a block position or an entity UUID. The last flag is
+  natural mob spawning, not whether the chunk ticks: a forced chunk gets block-entity ticks either way, which is
+  what makes a held beacon keep updating its beam.
+- `LoadingValidationCallback` is the hook for stale tickets: it receives a `TicketHelper` whose
+  `getBlockTickets()` / `getEntityTickets()` maps can be walked and dropped with `removeAllTickets(owner)`.
+  Dropping everything on load and letting the mod re-add what it still wants is simpler than trying to validate,
+  and it cannot leave a chunk loaded with nothing to explain it.
+
+Two renames, both of which compile-fail rather than misbehave, so they are cheap to find but worth writing down:
+
+- `ChunkPos.asLong(int, int)` → **`ChunkPos.pack(int, int)`** (and `pack(BlockPos)`). `getX(long)` / `getZ(long)`
+  are unchanged.
+- `ResourceKey#location()` → **`ResourceKey#identifier()`**, in keeping with `ResourceLocation` → `Identifier`.

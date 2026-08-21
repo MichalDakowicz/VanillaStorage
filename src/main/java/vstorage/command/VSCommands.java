@@ -113,6 +113,16 @@ public final class VSCommands {
                     wiring.linksIn(network).size(),
                     wiring.terminalsIn(network).size()));
         }
+
+        // §3.3 — what force-loading is actually costing, in the one place a player can already see what the
+        // graph believes. A number in a log is how "the mod is holding my server open" stops being a suspicion.
+        reply(source, Component.translatable(
+                "commands.vstorage.graph.chunks",
+                data.chunks().heldCount(),
+                vstorage.config.VSConfig.SERVER.maxForcedChunks.get(),
+                vstorage.config.VSConfig.SERVER.forceLoadChunks.get()
+                        ? Component.translatable("commands.vstorage.graph.chunks.on")
+                        : Component.translatable("commands.vstorage.graph.chunks.off")));
         return wiring.networkCount();
     }
 

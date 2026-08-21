@@ -164,6 +164,12 @@ public class NetworkGraphData extends SavedData {
      */
     private final UplinkTracker uplinks = new UplinkTracker();
 
+    /**
+     * The chunks this level holds loaded for its networks (§3.3). Transient: the tickets themselves are
+     * persisted by NeoForge, and this is only the bookkeeping that decides what to add and give back.
+     */
+    private final ChunkKeeper chunks = new ChunkKeeper();
+
     private long lastMonitorVersion = Long.MIN_VALUE;
 
     public NetworkGraphData(@Nullable ServerLevel level) {
@@ -642,6 +648,11 @@ public class NetworkGraphData extends SavedData {
     /** Which Beacon Uplinks currently have a beacon (§4.11). */
     public UplinkTracker uplinks() {
         return this.uplinks;
+    }
+
+    /** The chunk tickets this level's networks hold (§3.3). */
+    public ChunkKeeper chunks() {
+        return this.chunks;
     }
 
     /** Structural rebuilds in the last minute (§6, tab 6). */

@@ -191,6 +191,32 @@ tasks.register('deployJar', Copy) {
     def target = providers.gradleProperty('vstorageDeployDir')
     onlyIf { target.isPresent() }
 
+    // Refuses to overwrite the jar while the game that loaded it is still running, and this is not a
+    // convenience check. A JVM classloads lazily out of the jar for the whole session, so replacing the file
+    // under a live client does not "not take effect" — it corrupts every class the game has not touched yet.
+    // The symptoms are wild and look nothing like a stale build: NoClassDefFoundError for our own inner
+    // classes, `ZipException: invalid LOC header`, a Salvage Bench that reports no recipe for an iron pickaxe,
+    // a terminal stuck on "reading the network". A whole round of testing was reported against a jar in that
+    // state. The tell is the launcher log: the game writes to it constantly, so a recent mtime means a running
+    // game, and unlike a file lock it is something Windows will actually tell us about.
+    def force = providers.gradleProperty('vstorageForceDeploy').isPresent()
+    doFirst {
+        if (!target.isPresent() || force) {
+            return
+        }
+        def log = new File(new File(target.get()).parentFile, 'logs/latest.log')
+        if (log.isFile()) {
+            def idleSeconds = (System.currentTimeMillis() - log.lastModified()) / 1000
+            if (idleSeconds < 60) {
+                throw new GradleException(
+                        "The game looks like it is running: ${log} was written ${idleSeconds as int}s ago.\n" +
+                        'Overwriting the jar now would corrupt the classes it has not loaded yet, which shows ' +
+                        'up as NoClassDefFoundError and features that report nonsense.\n' +
+                        'Quit the game and run this again, or pass -PvstorageForceDeploy to overrule it.')
+            }
+        }
+    }
+
     from tasks.named('jar')
     into target.orElse(layout.buildDirectory.dir('libs').map { it.asFile.absolutePath })
 

@@ -352,6 +352,9 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.mode.read_only": "Read-only",
 
   "commands.vstorage.graph.header": "Vanilla Storage: %s network(s), %s node(s)",
+  "commands.vstorage.graph.chunks": "Chunks held loaded: %s of a maximum %s (%s)",
+  "commands.vstorage.graph.chunks.on": "force-loading on",
+  "commands.vstorage.graph.chunks.off": "force-loading off",
   "commands.vstorage.graph.network": "  network %s: %s, %s node(s), %s hub(s), %s link(s), %s terminal(s)",
   "commands.vstorage.graph.none": "No Vanilla Storage graph in this level yet",
   "commands.vstorage.cluster.result": "Link at %s: %s container(s), %s online, network %s (%s)",

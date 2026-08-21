@@ -96,6 +96,51 @@ class ClusterCacheTest {
         assertTrue(this.cache.isFresh(link));
     }
 
+    // ------------------------------------------------- the membership-changed flag
+
+    @Test
+    void theFlagReportsARealChangeAndClearsItself() {
+        long link = pos(0, 0, 0);
+        this.world.putContainers(pos(1, 0, 0));
+
+        assertEquals(1, this.cache.sizeOf(link));
+        assertTrue(this.cache.consumeMembershipChanged(), "a cluster appearing is a change");
+        assertFalse(this.cache.consumeMembershipChanged(), "consuming it clears it");
+
+        this.world.putContainers(pos(2, 0, 0));
+        this.cache.invalidate(link);
+        assertEquals(2, this.cache.sizeOf(link));
+        assertTrue(this.cache.consumeMembershipChanged(), "a chest joining is a change");
+    }
+
+    @Test
+    void aRescanThatFindsTheSameChestsIsNotAChange() {
+        // The whole value of the flag. Its one reader walks every cluster in the level to decide which chunks
+        // to hold loaded, and a chunk that loads and unloads repeatedly invalidates clusters without changing
+        // any of them — if that counted, the walk would happen every few seconds for ever.
+        long link = pos(0, 0, 0);
+        this.world.putContainers(pos(1, 0, 0), pos(2, 0, 0));
+
+        assertEquals(2, this.cache.sizeOf(link));
+        assertTrue(this.cache.consumeMembershipChanged());
+
+        this.cache.invalidate(link);
+        assertEquals(2, this.cache.sizeOf(link));
+        assertEquals(2, this.world.scans, "the invalidation really did cause a rescan");
+        assertFalse(this.cache.consumeMembershipChanged(), "same chests, so nothing changed");
+    }
+
+    @Test
+    void forgettingAClusterIsAChange() {
+        long link = pos(0, 0, 0);
+        this.world.putContainers(pos(1, 0, 0));
+        assertEquals(1, this.cache.sizeOf(link));
+        this.cache.consumeMembershipChanged();
+
+        this.cache.forget(link);
+        assertTrue(this.cache.consumeMembershipChanged(), "its containers stopped being anybody's");
+    }
+
     @Test
     void aLinkTouchingNoContainerAdoptsNothing() {
         long link = pos(0, 0, 0);

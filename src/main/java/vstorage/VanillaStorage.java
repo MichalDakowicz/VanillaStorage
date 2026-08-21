@@ -37,6 +37,9 @@ public class VanillaStorage {
         VSDataGeneration.register(modBus);
         VSPayloads.register(modBus);
         VSNetworkEvents.register(NeoForge.EVENT_BUS);
+        // §3.3 — the chunk-ticket controller has to exist before any level loads, or NeoForge discards the
+        // tickets it saved for us and force-loading silently stops working after a restart.
+        vstorage.network.ChunkKeeper.register(modBus);
         VSCommands.register(NeoForge.EVENT_BUS);
 
         // Server-side, because every value in it either changes gameplay or changes server cost, and a

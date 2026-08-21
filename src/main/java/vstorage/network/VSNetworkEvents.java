@@ -26,6 +26,7 @@ public final class VSNetworkEvents {
         gameBus.addListener(VSNetworkEvents::onNeighborNotify);
         gameBus.addListener(VSNetworkEvents::onChunkWatch);
         gameBus.addListener(VSNetworkEvents::onServerStopping);
+        gameBus.addListener(VSNetworkEvents::onLevelUnload);
         gameBus.addListener(VSNetworkEvents::onRightClickBlock);
     }
 
@@ -38,7 +39,8 @@ public final class VSNetworkEvents {
         if (data == null) {
             return;
         }
-        if (data.wiring().hasPendingUpdates()) {
+        boolean topologyChanged = data.wiring().hasPendingUpdates();
+        if (topologyChanged) {
             data.flushPendingUpdates();
         }
         // After the flush, never before it: a hint answered inside the placement hook would be describing the
@@ -61,7 +63,17 @@ public final class VSNetworkEvents {
             data.refreshMonitors(level);
             // §4.11 — the Beacon Uplinks' slow re-check that their beacon is still standing. A level with no
             // uplink reads isEmpty; one with an uplink reads its pyramid once every uplinkCheckInterval ticks.
-            data.uplinks().tick(level, data.wiring(), level.getGameTime());
+            boolean uplinksChanged = data.uplinks().tick(level, data.wiring(), level.getGameTime());
+            // §3.3 — the chunks the network holds loaded. Recomputed only when the shape of the network or an
+            // uplink's beacon actually changed, so an idle level does nothing at all here; the alternative,
+            // rebuilding the set every tick, would be a walk of every wiring position per tick and exactly the
+            // thing §10 exists to prevent.
+            if (data.chunks().needsPrime()
+                    || topologyChanged
+                    || uplinksChanged
+                    || data.clusters().consumeMembershipChanged()) {
+                data.chunks().refresh(level, data);
+            }
         }
     }
 
@@ -106,6 +118,23 @@ public final class VSNetworkEvents {
      * <p>It matters in single player: the next world loaded in the same process would otherwise start with the
      * previous world's datapack recipes in a static field.
      */
+    /**
+     * §3.3 — a level that is being unloaded gives its chunks back.
+     *
+     * <p>NeoForge would persist the tickets and hand them straight back on load, and the validation callback
+     * drops them then anyway; releasing here as well means a single-player world that is quit and reopened does
+     * not carry a set of tickets across the two lives of the same process.
+     */
+    private static void onLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        NetworkGraphData data = existing(level);
+        if (data != null) {
+            data.chunks().releaseAll(level);
+        }
+    }
+
     private static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
         vstorage.crafting.VanillaRecipeIndex.clear();
         // §4.14, §4.15 — the salvage index caches tier chains, trim materials and the uncraft recipes, all of

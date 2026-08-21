@@ -65,6 +65,22 @@ Nothing is consumed in this section — read the middle pane's yield line and th
 | SC8 | Queue several enchanted tools at once       | The right pane says "N skipped: Enchanted…" as **one** line        |        |
 | SC9 | Press Salvage with only refused rows        | Nothing is consumed. Check `/vstorage index` before and after      |        |
 
+## SC2. Curses (added after round 3)
+
+A grindstone strips every enchantment **except** curses, so "use a grindstone first" was impossible advice for a
+cursed item and the bench refused it for ever. An item whose only enchantments are curses is now treated as
+unenchanted. Nothing else about the enchantment rule changed.
+
+| #    | Test                                                                    | Expected result                                                         | Result |
+| ---- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------ |
+| SC10 | Queue a tool with **only Curse of Vanishing** on it                      | Accepted, and it salvages like a plain tool of that wear                 |        |
+| SC11 | Queue armour with **only Curse of Binding**                               | Accepted                                                                 |        |
+| SC12 | Queue a tool with **Curse of Vanishing and Efficiency**                   | Still refused: "Enchanted — use a grindstone first"                      |        |
+| SC13 | Grindstone that tool, then queue it again                                 | Now accepted — the curse alone does not refuse it                        |        |
+| SC14 | Uncraft a **cursed netherite** tool on the Uncraft tab                    | Accepted, ingot back whole                                              |        |
+| SC15 | Turn automation on, filter the item, put a **cursed worn** tool in         | Scrapped — automation follows the same rule                              |        |
+| SC16 | Put a **cursed and enchanted** worn tool in with automation running        | Never touched                                                            |        |
+
 ## SD. The three panes (3.12)
 
 | #    | Test                                                   | Expected result                                                           | Result |

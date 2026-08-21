@@ -114,6 +114,30 @@ block over it is exactly the case row WD5 is about, so do not build the test roo
 | WF3 | Place six uplinks and six beacons, leave a terminal open, watch the cost                 | Still flat, and no tick spike — the checks are staggered by position       |        |
 | WF4 | Set `wireless.uplinkCheckInterval = 20`, restart, repeat WF3                              | Measurably more work but still small; this is the knob if it ever matters  |        |
 
+## WG. Chunk loading (§3.3, added after round 3)
+
+**This reverses the old "never force-loads" promise**, so the point of this section is as much "is it bounded"
+as "does it work". `network.forceLoadChunks` is on by default; `/vstorage graph` prints how many chunks are held
+against `network.maxForcedChunks`.
+
+| #   | Test                                                                                   | Expected result                                                                     | Result |
+| --- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------ |
+| WG1 | Build a network, run `/vstorage graph`                                                  | A "Chunks held loaded: N of a maximum 512 (force-loading on)" line, N ≥ 1            |        |
+| WG2 | Walk 300 blocks away, open a wireless terminal (or come back and open a wall terminal)  | Nothing is greyed out; counts are real, not last-known                               |        |
+| WG3 | Walk that far away with an Import Node running into the network                          | It keeps importing — check the count went up while you were away                     |        |
+| WG4 | Same, with a crafting job queued                                                        | The job finishes while you are away                                                  |        |
+| WG5 | Walk away from a Beacon Uplink's beacon, then use the wireless terminal                  | Still "Connected through the Beacon Uplink" — the beacon's chunk is held too         |        |
+| WG6 | `/vstorage graph` after adding a chest to a cluster in a new chunk                       | The held count goes up within a second or two                                        |        |
+| WG7 | Break the chest again                                                                   | The held count goes back down                                                        |        |
+| WG8 | Mine the **hub**                                                                        | Held count drops to whatever the uplinks own — an inert network holds nothing        |        |
+| WG9 | Place a second hub on the same network (a conflict)                                     | Held count drops to zero: a conflicted network is not a network                      |        |
+| WG10| Quit to title, reload the world, `/vstorage graph` without going near the base           | The chunks are held again                                                            |        |
+| WG11| `/forceload query` in the base's chunks                                                 | **Nothing of ours listed** — vstorage uses its own tickets, not vanilla forceload    |        |
+| WG12| Stand in the base at night with the doors open                                          | Normal spawning. Then walk away and come back: no accumulated mob crowd in the storage room — held chunks do not spawn mobs |  |
+| WG13| Set `maxForcedChunks = 1`, restart, `/vstorage graph`                                    | One chunk held, a warning in the server log once, and the rest of the base offline as before |  |
+| WG14| Set `forceLoadChunks = false`, restart, walk away and open a terminal                     | Offline rows are back, exactly as they used to be                                    |        |
+| WG15| With it off, `/vstorage graph`                                                            | "Chunks held loaded: 0 of a maximum 512 (force-loading off)"                          |        |
+
 ---
 
 ## Notes for whoever runs this
@@ -124,6 +148,9 @@ block over it is exactly the case row WD5 is about, so do not build the test roo
   a row reports "it took a moment", that is the design; if it reports "it never came back", that is a bug.
 - **`/vstorage graph` is the check for "did it join the network".** All three blocks are wiring, so a Resonator
   that is not counted there is not going to grant anything however close you stand to it.
-- **Config changes need a restart**, not a `/reload`: `wireless.*` is server config.
+- **Chunk loading is a reversal, not a bug fix.** §3.3 used to promise the mod never force-loaded anything. If
+  you would rather have that back, `network.forceLoadChunks = false` is it, and WG14/WG15 are the rows that check
+  the switch really does restore the old behaviour rather than half of it.
+- **Config changes need a restart**, not a `/reload`: `wireless.*` and `network.*` are server config.
 - Anything not run, write "not tested" rather than leaving it blank — a blank row and a failed row read the same
   in a week's time.

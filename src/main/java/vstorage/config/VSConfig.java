@@ -72,6 +72,17 @@ public final class VSConfig {
          */
         public final ModConfigSpec.BooleanValue spreadInserts;
 
+        /**
+         * Whether a network holds its own chunks loaded, so nothing on it is ever offline (§3.3, §4.11).
+         *
+         * <p>On by default, which reverses what §3.3 originally promised — see {@link vstorage.network.ChunkKeeper}
+         * for why the honest-but-offline behaviour turned out to be the wrong trade. Off gives it back exactly.
+         */
+        public final ModConfigSpec.BooleanValue forceLoadChunks;
+
+        /** The hard ceiling on chunks one level may hold loaded, whatever a player builds. */
+        public final ModConfigSpec.IntValue maxForcedChunks;
+
         // ---------------------------------------------------------- automation (§4.7)
 
         /**
@@ -215,6 +226,24 @@ public final class VSConfig {
                             "so a delivery spreads round-robin rather than filling one container at a time.",
                             "Off by default: filling up keeps storage compact, which is what most builds want.")
                     .define("spreadInserts", false);
+
+            this.forceLoadChunks = builder
+                    .comment("Whether a network keeps its own chunks loaded: every wiring block, every",
+                            "container it has adopted, and the beacon of any Beacon Uplink on it. On, a base",
+                            "you walk away from keeps working — terminals list real counts, automation nodes",
+                            "keep running, and a dimension-wide uplink stays up. Off, the mod force-loads",
+                            "nothing at all and out-of-range clusters are listed as offline instead, which is",
+                            "cheaper and is what the design originally promised.",
+                            "Chunks are held without natural mob spawning, so a storage room does not become a",
+                            "mob farm while you are away, and the total is capped by maxForcedChunks.")
+                    .define("forceLoadChunks", true);
+
+            this.maxForcedChunks = builder
+                    .comment("Hard ceiling on chunks one dimension may hold loaded for its networks. Reached",
+                            "only by a very spread-out base: a compact storage room is one or two. Anything",
+                            "past the cap is simply not held and goes offline as it would with the setting off,",
+                            "and the server log says so once.")
+                    .defineInRange("maxForcedChunks", 512, 1, 8192);
 
             builder.pop();
 

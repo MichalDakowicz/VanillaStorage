@@ -60,8 +60,11 @@ public final class UplinkTracker {
      * the mod (§3.3): nothing here loads a chunk, and a beacon nobody is near is not a beacon this needs an
      * opinion about. It does <em>not</em> forget the uplink, so the answer is right again one check after the
      * chunk comes back rather than needing a placement to notice it.
+     *
+     * @return whether any uplink's answer changed, so the chunk keeper can recompute what to hold loaded
+     *         without walking the network on a tick where nothing moved
      */
-    public void tick(ServerLevel level, WiringGraph wiring, long gameTime) {
+    public boolean tick(ServerLevel level, WiringGraph wiring, long gameTime) {
         LongSet uplinks = wiring.positionsOfKind(NodeKind.UPLINK);
         if (uplinks.isEmpty()) {
             // The common case, and the reason this is cheap: a world with no uplink pays one isEmpty per tick.
@@ -69,17 +72,19 @@ public final class UplinkTracker {
                 this.active.clear();
                 this.beacons.clear();
                 this.nextCheck.clear();
+                return true;
             }
-            return;
+            return false;
         }
 
         int interval = VSConfig.SERVER.uplinkCheckInterval.get();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        boolean changed = false;
         for (LongIterator it = uplinks.iterator(); it.hasNext();) {
             long packed = it.nextLong();
             cursor.set(PackedPos.x(packed), PackedPos.y(packed), PackedPos.z(packed));
             if (!level.isLoaded(cursor)) {
-                this.setActive(packed, false, Long.MIN_VALUE);
+                changed |= this.setActive(packed, false, Long.MIN_VALUE);
                 continue;
             }
             if (gameTime < this.nextCheck.get(packed)) {
@@ -87,12 +92,13 @@ public final class UplinkTracker {
             }
 
             BlockPos beacon = findBeacon(level, cursor.immutable());
-            this.setActive(packed, beacon != null, beacon == null ? Long.MIN_VALUE : beacon.asLong());
+            changed |= this.setActive(packed, beacon != null, beacon == null ? Long.MIN_VALUE : beacon.asLong());
             // Staggered by position, so twelve uplinks placed in one build do not all walk their pyramids on
             // the same tick forever after. The offset is deterministic rather than random because a saved
             // world that reloads should settle into the same rhythm it had.
             this.nextCheck.put(packed, gameTime + interval + Math.floorMod(packed, 16L));
         }
+        return changed;
     }
 
     /** Whether any of these uplinks had a beacon at its last check. */
@@ -134,14 +140,15 @@ public final class UplinkTracker {
         this.nextCheck.remove(pos);
     }
 
-    private void setActive(long pos, boolean isActive, long beacon) {
+    /** @return whether this actually changed anything, which is what the chunk keeper is waiting to hear */
+    private boolean setActive(long pos, boolean isActive, long beacon) {
         if (isActive) {
-            this.active.add(pos);
-            this.beacons.put(pos, beacon);
-        } else {
-            this.active.remove(pos);
-            this.beacons.remove(pos);
+            boolean changed = this.active.add(pos);
+            return this.beacons.put(pos, beacon) != beacon || changed;
         }
+        boolean changed = this.active.remove(pos);
+        this.beacons.remove(pos);
+        return changed;
     }
 
     // ------------------------------------------------------------- the world half

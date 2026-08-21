@@ -100,9 +100,19 @@ A **network** is one connected graph of clusters, trims, and access blocks, anch
 **Network Hub**. No hub → inert. Two hubs on one graph → both flag a conflict (red outline, chat
 warning, no partial function); failures are never silent.
 
-- Nodes participate while their chunk is loaded. The mod **never force-loads chunks**. Offline
-  clusters stay listed with **last-known contents, greyed out**, excluded from extraction and
-  insertion, labelled "offline — chunk not loaded".
+- **A network holds its own chunks loaded** (`network.forceLoadChunks`, on by default): every wiring
+  block, every container a link has adopted, and the beacon of any Beacon Uplink on it. A base you
+  walk away from therefore keeps working — real counts in the terminal, automation still running, the
+  uplink still up. Chunks are held **without natural mob spawning**, so a storage room does not become
+  a mob farm while you are away, and the total is capped by `network.maxForcedChunks` (default 512),
+  with `/vstorage graph` printing what is held against that cap.
+  - *This reverses the original design, which force-loaded nothing.* The honest-but-offline behaviour
+    is still one config switch away, and turning `forceLoadChunks` off restores it exactly: nodes
+    participate only while their chunk is loaded, and offline clusters stay listed with **last-known
+    contents, greyed out**, excluded from extraction and insertion, labelled "offline — chunk not
+    loaded". What changed the decision is that a logistics network which only works while you stand
+    in it is not doing the job the mod exists for.
+  - Anything past the cap goes offline exactly as it used to, and the server log says so once.
 - Soft caps (server config, generous): `maxClustersPerNetwork = 512`, unlimited trim length.
   These exist for server admins, not as progression.
 
@@ -227,8 +237,9 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   restarts and is dropped as orbs if the Tool Link is broken.
 - Cost matches the power: iron block + amethyst block + Storage Chip + the station's own material,
   and `maxToolLinksPerNetwork` (default 12) in config.
-- Remote use requires the station's chunk to be loaded (no force-loading, ever). Offline stations
-  grey out with "chunk not loaded".
+- Remote use requires the station's chunk to be loaded. With `network.forceLoadChunks` on (the
+  default) a linked station on the network is held loaded like everything else; with it off, offline
+  stations grey out with "chunk not loaded".
 
 ### 4.11 Wireless: Resonator, and the Beacon Uplink
 
@@ -240,9 +251,14 @@ Three tiers, all without energy — you pay in build, not in batteries.
 | **Unlimited (in-dimension)** | **Beacon Uplink** block on the network, within 16 blocks of an **active full-pyramid beacon** (4 layers, 164 mineral blocks, clear sky) | whole dimension |
 | **Cross-dimension** | Beacon Uplink as above, plus an **Echo Anchor** (echo shards + amethyst block) on the network, and the player carrying a linked Wireless Terminal | all dimensions |
 
-- The uplink validates its beacon continuously but cheaply — it listens for beacon block updates
-  and re-checks on a slow timer, never scanning per tick. Break the pyramid or block the sky and
-  the terminal falls back to local range with a clear message: "Uplink offline — beacon obstructed".
+- The uplink validates its beacon cheaply and on a slow timer (`wireless.uplinkCheckInterval`,
+  default 100 ticks), never per tick — a beacon sixteen blocks away has no way to notify us, so the
+  timer is the mechanism rather than an event. Break the pyramid or block the sky and, within that
+  interval, the terminal falls back to local range with a clear message: "Uplink offline — beacon
+  obstructed". Right-clicking the uplink asks it the same question.
+- **The beacon's chunk is held loaded** along with the rest of the network (§3.3), because an uplink
+  whose beacon is standing but unloaded is an uplink that fails exactly when you are far enough away
+  to need it.
 - Every tier is switchable in server config (`wireless.local/unlimited/crossDimension`), so pack
   authors can cap it wherever they like.
 - No durability, no charging, no fuel. Build the beacon, keep it standing.
@@ -315,7 +331,12 @@ from becoming an infinite-material loop.
 - `vstorage:unsalvageable` tag blocks the obvious abuse cases and irreplaceables (elytra, totem,
   shulker-related, anything a pack author adds). Items with no crafting recipe return nothing.
 - **Enchantments and names are never destroyed.** The bench **refuses** enchanted or renamed items
-  outright, with the reason in the GUI ("Enchanted — use a grindstone first"). Disenchanting and its
+  outright, with the reason in the GUI ("Enchanted — use a grindstone first"). **Curses are the
+  exception**: a grindstone strips everything *except* curses, so "use a grindstone first" is
+  impossible advice for a cursed item and refusing it would make it permanently unsalvageable. An
+  item carrying curses and nothing else is treated as unenchanted — nothing is lost by it, since a
+  curse has no XP value at a grindstone and cannot be moved to another item. Driven by the
+  `#minecraft:curse` tag, so a modded curse counts too. Disenchanting and its
   XP payout stay a grindstone operation, remote grindstones included, where the XP is claimed with a
   button (§4.10). The bench has no XP mechanic at all.
 - **Upgrade and trim materials come back in full, not scaled.** Vanilla cannot recover them, so

@@ -78,6 +78,16 @@ public final class ClusterCache {
     private static final LongOpenHashSet NO_MEMBERS = new LongOpenHashSet(0);
 
     // Diagnostics for the Hub screen's Diagnostics tab (OVERVIEW §6, tab 6).
+    /**
+     * Whether any cluster's membership has actually changed since somebody last asked.
+     *
+     * <p>Not "since a rescan happened": a rescan that finds the same chests is not a change, and a chunk that
+     * loads and unloads repeatedly would otherwise report one every few seconds. The one reader is the chunk
+     * keeper (§3.3), which walks every cluster to decide what to hold loaded and must not do that on a tick
+     * where nothing moved.
+     */
+    private boolean membershipChanged;
+
     private long rescans;
     private long invalidations;
     private long membersScanned;
@@ -205,7 +215,20 @@ public final class ClusterCache {
     }
 
     /** Drops the cluster entirely, for when its link is gone. */
+    /**
+     * Whether membership changed since the last call, clearing the flag.
+     *
+     * <p>Consuming rather than peeking, so the caller cannot forget to reset it and there is exactly one
+     * reader. A second reader would need its own flag rather than a share of this one.
+     */
+    public boolean consumeMembershipChanged() {
+        boolean changed = this.membershipChanged;
+        this.membershipChanged = false;
+        return changed;
+    }
+
     public void forget(long linkPos) {
+        this.membershipChanged = true;
         if (this.membersByLink.remove(linkPos) == null) {
             return;
         }
@@ -234,7 +257,11 @@ public final class ClusterCache {
         if (members == null) {
             members = new LongOpenHashSet(scanned);
             this.membersByLink.put(linkPos, members);
+            this.membershipChanged = true;
         } else {
+            // Compared before it is overwritten, because "these are the same chests as last time" is the common
+            // case and the whole value of the flag is that it stays false through it.
+            this.membershipChanged |= !members.equals(scanned);
             members.clear();
             members.addAll(scanned);
         }
