@@ -9,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -822,8 +823,32 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 false);
     }
 
+    /**
+     * §4.6 — characters go to the planner's amount field first, when it has one focused.
+     *
+     * <p>Before the search box, and that ordering is the whole point: the planner is drawn over the grid and
+     * owns the clicks, so it has to own the typing too, or a player typing an amount into it would be silently
+     * filtering the item list behind it instead.
+     */
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (this.planner != null
+                && this.planner.isOpen()
+                && this.planner.charTyped((char) event.codepoint())) {
+            return true;
+        }
+        return super.charTyped(event);
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event) {
+        // The planner's amount field, when it has the keyboard: it takes escape (to give the field up), enter,
+        // backspace and every other key, so that space does not quick-deposit an inventory into the network
+        // while somebody is typing a number.
+        if (this.planner != null && this.planner.isOpen() && this.planner.keyPressed(event.key())) {
+            return true;
+        }
+
         // Escape shuts the planner before it shuts the terminal: the overlay is what the player is looking at,
         // and losing the whole screen to a key meant for the diagram is the wrong answer.
         if (this.planner != null && this.planner.isOpen() && event.key() == GLFW.GLFW_KEY_ESCAPE) {

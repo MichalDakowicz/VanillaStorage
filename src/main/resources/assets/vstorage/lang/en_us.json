@@ -246,7 +246,7 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.hub.bulk_mode": "Cycle mode",
   "gui.vstorage.craft.toggle": "Craft mode — click an item to plan it instead of taking it",
   "gui.vstorage.craft.toggle.short": "C",
-  "gui.vstorage.craft.title": "Craft %s × %s",
+  "gui.vstorage.craft.title": "Craft %s",
   "gui.vstorage.craft.planning": "Working it out…",
   "gui.vstorage.craft.no_answer": "No answer came back — check the server log",
   "gui.vstorage.craft.nowhere": "No way to make that from what is here",

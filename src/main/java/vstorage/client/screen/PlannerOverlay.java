@@ -43,6 +43,27 @@ final class PlannerOverlay {
 
     private static final int LIST_BOTTOM_MARGIN = 30;
 
+    /**
+     * The header's right-hand controls, as one place both {@link #draw} and {@link #clickHeader} read.
+     *
+     * <p>They used to be literal offsets written out twice, which is how a stepper ends up drawn a few pixels
+     * from where it can be clicked. All of them are measured from the right edge of the panel.
+     */
+    private static final int CLOSE_X = WIDTH - 20;
+
+    private static final int PLUS_X = WIDTH - 38;
+
+    private static final int FIELD_X = WIDTH - 76;
+
+    private static final int FIELD_WIDTH = 36;
+
+    private static final int MINUS_X = WIDTH - 90;
+
+    private static final int BUTTON_WIDTH = 12;
+
+    /** Four digits, so the field cannot express more than the 9,999 the stepper is clamped to. */
+    private static final int MAX_DIGITS = 4;
+
     private static final int STEP_SMALL = 8;
 
     private static final int STEP_LARGE = 64;
@@ -65,6 +86,21 @@ final class PlannerOverlay {
 
     private int amount;
     private int scrollRow;
+
+    /**
+     * The amount as it is being typed, which is not always the same as {@link #amount}.
+     *
+     * <p>They differ for a keystroke's worth of time: a field the player has just emptied still has to draw
+     * what they typed rather than snapping back to the last valid number under their caret. {@link #amount} is
+     * what the server is asked about, so it is only ever a parsed, clamped value.
+     */
+    private String amountText = "1";
+
+    /** Whether the amount field has the keyboard. Clicking anywhere else in the panel gives it up. */
+    private boolean amountFocused;
+
+    /** Client ticks, for the caret blink only. */
+    private int ticks;
 
     /**
      * Client ticks since the last question, or {@code -1} once it has been answered.
@@ -98,7 +134,8 @@ final class PlannerOverlay {
      */
     void open(ItemResource resource) {
         this.target = resource;
-        this.amount = 1;
+        this.setAmount(1);
+        this.amountFocused = false;
         this.scrollRow = 0;
         this.confirmArmed = false;
         this.menu.applyPlan(null);
@@ -108,6 +145,7 @@ final class PlannerOverlay {
     void close() {
         this.target = ItemResource.EMPTY;
         this.confirmArmed = false;
+        this.amountFocused = false;
         this.menu.applyPlan(null);
     }
 
@@ -118,6 +156,7 @@ final class PlannerOverlay {
      * "no answer came back" message wants.
      */
     void tick() {
+        this.ticks++;
         if (this.waiting >= 0 && this.menu.plan() == null) {
             this.waiting++;
         }
@@ -141,19 +180,26 @@ final class PlannerOverlay {
         VSPanel.panel(graphics, x, y, WIDTH, HEIGHT);
 
         CraftPlanPayload plan = this.menu.plan();
+        // The item's name only. The amount used to be in the title as well as the stepper; now that it is a
+        // field you type into, a second copy of it in the header would be the one thing on screen able to
+        // disagree with what is under the caret. Truncated to the space before the controls, because there is
+        // no scissor up here and a long modded name would otherwise draw straight over the stepper.
+        String title =
+                Component.translatable("gui.vstorage.craft.title", this.target.getHoverName()).getString();
         graphics.text(
                 this.font,
-                Component.translatable(
-                        "gui.vstorage.craft.title", this.amount, this.target.getHoverName()),
+                Component.literal(this.font.plainSubstrByWidth(title, MINUS_X - 14)),
                 x + 8,
                 y + 8,
                 VSPanel.LABEL,
                 false);
 
-        // The stepper and the close cross, top right. Same coordinates the hit test uses.
-        graphics.text(this.font, Component.literal("-"), x + WIDTH - 58, y + 8, VSPanel.LABEL, false);
-        graphics.text(this.font, Component.literal("+"), x + WIDTH - 46, y + 8, VSPanel.LABEL, false);
-        graphics.text(this.font, Component.literal("x"), x + WIDTH - 16, y + 8, VSPanel.LABEL, false);
+        // The stepper, the field and the close cross, top right. Every coordinate here comes from the same
+        // constants the hit test uses, so the two cannot drift apart.
+        graphics.text(this.font, Component.literal("-"), x + MINUS_X + 3, y + 8, VSPanel.LABEL, false);
+        this.drawAmountField(graphics, x, y);
+        graphics.text(this.font, Component.literal("+"), x + PLUS_X + 3, y + 8, VSPanel.LABEL, false);
+        graphics.text(this.font, Component.literal("x"), x + CLOSE_X + 4, y + 8, VSPanel.LABEL, false);
 
         int listTop = y + LIST_TOP;
         int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
@@ -175,6 +221,35 @@ final class PlannerOverlay {
 
         this.drawRows(graphics, plan, x, listTop, listHeight);
         this.drawFooter(graphics, plan, x, y);
+    }
+
+    /**
+     * The amount, as a field you can type in.
+     *
+     * <p>Right-aligned, so a number being edited from the right does not walk out from under the caret as it
+     * grows. The caret blinks off a tick counter rather than wall-clock time, for the same reason the wait
+     * timer does: a paused game should look paused.
+     */
+    private void drawAmountField(GuiGraphicsExtractor graphics, int x, int y) {
+        VSPanel.inset(graphics, x + FIELD_X, y + 4, FIELD_WIDTH, 14);
+
+        int textWidth = this.font.width(this.amountText);
+        graphics.text(
+                this.font,
+                Component.literal(this.amountText),
+                x + FIELD_X + FIELD_WIDTH - 5 - textWidth,
+                y + 8,
+                this.amountFocused ? VSPanel.TEXT : VSPanel.LABEL,
+                false);
+
+        if (this.amountFocused && (this.ticks / 6) % 2 == 0) {
+            graphics.fill(
+                    x + FIELD_X + FIELD_WIDTH - 4,
+                    y + 7,
+                    x + FIELD_X + FIELD_WIDTH - 3,
+                    y + 15,
+                    VSPanel.TEXT);
+        }
     }
 
     private void drawRows(
@@ -347,32 +422,122 @@ final class PlannerOverlay {
 
         int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
         if (localY < LIST_TOP + listHeight) {
+            this.blurAmount();
             return this.clickRow(localX, localY - LIST_TOP);
         }
 
         int footerY = HEIGHT - 22;
         if (localY >= footerY && localY < footerY + 16 && localX >= WIDTH - 78) {
+            // Blurring first only tidies an empty field — every keystroke has already been committed — but it
+            // means a player who typed 64 and went straight for the button crafts 64.
+            this.blurAmount();
             this.pressCraft();
         }
         return true;
     }
 
     private boolean clickHeader(int localX) {
-        if (localX >= WIDTH - 20) {
+        if (localX >= CLOSE_X) {
             this.close();
             return true;
         }
+
+        // Clicking the number puts the keyboard in it; clicking anything else in the header takes it back out.
+        // That is what makes the two controls usable in one stream of gestures — press +, type a number, press
+        // + again — instead of the field swallowing the second press.
+        if (localX >= FIELD_X && localX < FIELD_X + FIELD_WIDTH) {
+            this.amountFocused = true;
+            return true;
+        }
+        this.blurAmount();
+
         // Eight a click, sixty-four with shift, one with control: a plan is usually adjusted by a few,
         // occasionally by stacks, and — starting from one — sometimes by exactly one.
         int step = stepSize();
-        if (localX >= WIDTH - 60 && localX < WIDTH - 48) {
-            this.amount = Math.max(1, this.amount - step);
+        if (localX >= MINUS_X && localX < MINUS_X + BUTTON_WIDTH) {
+            this.setAmount(this.amount - step);
             this.ask(ItemResource.EMPTY, PlanEntry.NO_RECIPE);
-        } else if (localX >= WIDTH - 48 && localX < WIDTH - 36) {
-            this.amount = Math.min(9999, this.amount + step);
+        } else if (localX >= PLUS_X && localX < PLUS_X + BUTTON_WIDTH) {
+            this.setAmount(this.amount + step);
             this.ask(ItemResource.EMPTY, PlanEntry.NO_RECIPE);
         }
         return true;
+    }
+
+    /**
+     * Keyboard, while the overlay is up.
+     *
+     * <p>Claims a key only when the field has focus, and then claims <em>every</em> key: with a text field
+     * focused, space must not quick-deposit the player's inventory (§7) and a digit must not swap their held
+     * item. Escape gives the field up rather than closing the planner, so the first press is undo-ish and the
+     * second one leaves — the same rule the terminal's own search box follows, and worth being consistent
+     * about, because a screen where escape sometimes throws away a whole plan is a screen you stop typing in.
+     *
+     * @return true when the key was consumed and the screen must not act on it
+     */
+    boolean keyPressed(int key) {
+        if (!this.amountFocused) {
+            return false;
+        }
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
+                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
+                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
+            this.blurAmount();
+            return true;
+        }
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE && !this.amountText.isEmpty()) {
+            this.amountText = this.amountText.substring(0, this.amountText.length() - 1);
+            this.commitTypedAmount();
+        }
+        return true;
+    }
+
+    /** A typed character. Digits only: the field is a number, so nothing else is accepted rather than shown. */
+    boolean charTyped(char typed) {
+        if (!this.amountFocused) {
+            return false;
+        }
+        if (typed >= '0' && typed <= '9' && this.amountText.length() < MAX_DIGITS) {
+            // A lone leading zero would sit in the field reading as a request for none, so it is replaced
+            // rather than kept: typing 0 then 5 gives 5, which is what somebody typing 5 meant.
+            this.amountText = this.amountText.equals("0") ? String.valueOf(typed) : this.amountText + typed;
+            this.commitTypedAmount();
+        }
+        return true;
+    }
+
+    /**
+     * Re-asks the server for the number now in the field.
+     *
+     * <p><b>On every keystroke, deliberately.</b> A plan is arithmetic and asking is free (§4.6), so the panel
+     * below the field always describes the number above it. Asking only on enter would leave a plan on screen
+     * that quietly belongs to a different amount than the one being typed, which is the worse failure: the
+     * numbers in it would be wrong and there would be nothing on screen saying so. An empty field asks nothing
+     * and keeps the last plan — it is a half-typed number, not a request for none.
+     */
+    private void commitTypedAmount() {
+        if (this.amountText.isEmpty()) {
+            return;
+        }
+        int clamped = Math.clamp(Integer.parseInt(this.amountText), 1, 9999);
+        if (clamped != this.amount) {
+            this.amount = clamped;
+            this.ask(ItemResource.EMPTY, PlanEntry.NO_RECIPE);
+        }
+    }
+
+    /** Gives up the keyboard, putting a real number back if the player left the field empty or at zero. */
+    private void blurAmount() {
+        this.amountFocused = false;
+        if (this.amountText.isEmpty() || Integer.parseInt(this.amountText) < 1) {
+            this.setAmount(this.amount);
+        }
+    }
+
+    /** The one place {@link #amount} and {@link #amountText} are written, so they cannot drift apart. */
+    private void setAmount(int value) {
+        this.amount = Math.clamp(value, 1, 9999);
+        this.amountText = Integer.toString(this.amount);
     }
 
     /** A click on a row: only the chips do anything, and clicking the chosen one clears the preference. */
