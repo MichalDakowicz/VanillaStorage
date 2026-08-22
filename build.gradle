@@ -110,12 +110,30 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+/**
+ * Whether {@code mods/} already ships a jar for a mod, matched on the filename prefix jars conventionally use.
+ *
+ * <p>Exists for one reason: a mod on the run's classpath <em>and</em> in its mods folder is two files
+ * declaring the same mod id, which FML refuses to boot rather than picking a winner. So anything `mods/`
+ * supplies has to drop out of `localRuntime`.
+ */
+def devModsProvide = { String prefix ->
+    def dir = file('mods')
+    dir.isDirectory() && dir.listFiles({ f -> f.name.toLowerCase().startsWith(prefix) } as FileFilter)
+}
+
 dependencies {
     // OVERVIEW §9.3 — JEI is a soft dependency. The API is compile-only so nothing in the mod links against
     // JEI at runtime unless the player installed it; the full jar is a local runtime dependency so the
     // integration can actually be exercised in the dev client.
     compileOnly "mezz.jei:jei-${jei_minecraft_version}-neoforge-api:${jei_version}"
-    localRuntime "mezz.jei:jei-${jei_minecraft_version}-neoforge:${jei_version}"
+
+    // ...unless mods/ has its own JEI, in which case that one wins. Two jars claiming mod id `jei` is a
+    // duplicate-mod crash on boot, and the one in mods/ is the one worth keeping: it is usually newer than the
+    // API this compiles against, and a newer JEI is exactly where the integration breaks first.
+    if (!devModsProvide('jei-')) {
+        localRuntime "mezz.jei:jei-${jei_minecraft_version}-neoforge:${jei_version}"
+    }
 
     // OVERVIEW section 9.1 -- Sophisticated Core, same soft-dependency discipline as JEI and for the same
     // reason: the Backpack Terminal Upgrade is one package of classes that names Sophisticated types, reached
@@ -148,6 +166,42 @@ tasks.named('test', Test).configure {
         events 'passed', 'skipped', 'failed'
         showStandardStreams = true
     }
+}
+
+/**
+ * Puts the jars in {@code mods/} into the dev run's mods folder.
+ *
+ * The dev client used to be a lonely one — JEI off the classpath and nothing else — and the comment on the
+ * Sophisticated dependency below says why that mattered: a mod loaded off the classpath takes a different
+ * loading path from a mod in a mods folder, and Sophisticated ships mixins, so the classpath was never a
+ * place its integration could be honestly tested. `deployJar` existed to get the mod into a real profile
+ * instead.
+ *
+ * This is the other half of that: rather than moving our jar out to a real profile, bring the real profile's
+ * mods in. They land in `run/mods` and load through the ordinary mod-folder path, mixins and all, which is
+ * the path the OVERVIEW section 9 integrations actually have to work on.
+ *
+ * A {@code Sync}, not a {@code Copy}: `run/mods` is made to *match* `mods/`, so removing a jar from `mods/`
+ * removes it from the next run rather than leaving a version of it behind to be puzzled over.
+ *
+ * **Wired to the client and server runs only.** Not to `runGameTestServer`, deliberately — a gametest result
+ * that depended on which third-party mods happened to be in a folder would not be a test of this mod. Not to
+ * the datagen runs either, for the stronger version of the same reason: another mod's data providers joining
+ * the run would write files into `src/generated/`.
+ */
+var syncDevMods = tasks.register('syncDevMods', Sync) {
+    description = 'Copies the jars in mods/ into the dev run folder so the client boots with them.'
+    group = 'vanilla storage'
+
+    def source = layout.projectDirectory.dir('mods')
+    onlyIf { source.asFile.isDirectory() }
+
+    from(source) { include '*.jar' }
+    into layout.projectDirectory.dir('run/mods')
+}
+
+tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    dependsOn syncDevMods
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {

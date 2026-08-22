@@ -35,6 +35,10 @@ bin/
 ### Minecraft Modding ###
 run/
 !**/src/**/run/
+# Third-party jars for the dev run (see syncDevMods in build.gradle). Local to each machine, and
+# not ours to redistribute.
+mods/
+!**/src/**/mods/
 **/src/generated/**/.cache/
 repo/
 !**/src/**/repo/
