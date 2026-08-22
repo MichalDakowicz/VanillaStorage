@@ -725,3 +725,44 @@ which reads oddly for an entry whose whole point is that the item may be absent,
 generation time, so `ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("othermod", "thing"))`
 is the way to name a foreign item from datagen. Useful whenever a recipe has to reference a soft dependency's
 item: an `Ingredient` needs the item to exist, a tag entry is a string.
+
+## 23. Gametests are data-driven in 26.2, and `TestFunctionLoader` is unusable from a mod
+
+There is no `@GameTest` annotation any more. A test is two halves that have to agree on an id:
+
+- a `Consumer<GameTestHelper>` in the `Registries.TEST_FUNCTION` registry, and
+- a datapack `data/<ns>/test_instance/<name>.json` naming it:
+
+```json
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "vstorage:insert_rejects_when_full",
+  "max_ticks": 40,
+  "setup_ticks": 2,
+  "structure": "minecraft:empty",
+  "required": true
+}
+```
+
+`minecraft:empty` is a real shipped structure, which is what lets a test build its own world out of
+`helper.setBlock` calls instead of checking a template NBT into the repo. The full field list is
+`TestData.CODEC`: `environment` and `structure` and `max_ticks` are required, and `setup_ticks`, `required`,
+`rotation`, `manual_only`, `max_attempts`, `required_successes`, `sky_access` and `padding` are optional.
+
+**`TestFunctionLoader.registerLoader` looks like the entry point and cannot work from a mod.**
+`Registries.TEST_FUNCTION` is a *simple* registry, and `BuiltInRegistries` bootstraps it from its own static
+initialiser (`registerSimple(Registries.TEST_FUNCTION, BuiltinTestFunctions::bootstrap)`), which calls
+`runLoaders` there and then — long before any mod constructor runs. A loader registered from a mod therefore
+arrives after the only call that would have read it, and the symptom is the tests being *found* and then failing
+with `Trying to access missing test function`. Use a `DeferredRegister` against the same registry key instead;
+NeoForge's register event fires after that bootstrap.
+
+`TestFunctionLoader` is also an abstract class rather than a functional interface, so it needs an anonymous
+subclass, not a lambda — which is only worth knowing if you try the broken route first.
+
+## 24. `net.minecraft.Util` does not exist under that name
+
+There is no `net.minecraft.Util` to get `getMillis()` from. For a timed UI effect inside a screen, count ticks
+down in `containerTick()` instead — the screen is already being ticked, and a tick count is the unit the rest of
+a screen's state is in anyway.

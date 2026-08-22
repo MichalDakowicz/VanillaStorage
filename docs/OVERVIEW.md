@@ -200,8 +200,14 @@ Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `max
 
 ### 4.8 Storage Monitor
 
-Wall-mounted, item-frame-thin. Live network count for one item, rendered in world. Left-click
-withdraws a stack, right-click deposits, sneak-right-click assigns the item. Camouflageable frame.
+Wall-mounted, item-frame-thin. Live network count for one item, rendered in world. **Left-click
+withdraws one, sneak-left-click a stack**, right-click deposits, sneak-right-click assigns the item.
+Camouflageable frame.
+
+*One rather than a stack is a correction, not a caprice.* This section used to say a left-click took a stack, and
+a monitor is a block you punch to grab something on the way past — a whole stack every time meant you could not
+take one arrow without putting sixty-three back. The stack is still one gesture away, behind the modifier the
+rest of the mod uses for "more of it".
 
 ### 4.9 Backpack Dock
 
@@ -283,8 +289,13 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   own code and stopping it half way would be worse than letting it finish. Whole orbs only: an orb's value is
   fixed when it is created, so one that would overflow the cap is left rather than split. Banked XP persists across
   restarts and is dropped as orbs if the Tool Link is broken.
-- Cost matches the power: iron block + amethyst block + Storage Chip + the station's own material,
-  and `maxToolLinksPerNetwork` (default 12) in config.
+- Cost matches the power: iron block + amethyst block + Storage Chip, and `maxToolLinksPerNetwork`
+  (default 12) in config.
+  - *An earlier draft priced in "the station's own material" as well, which cannot be built.* The supported
+    station list is open-ended **by rule** — anything with a menu qualifies, modded blocks included — so there is
+    no set of recipes to write: a material-per-station recipe can only exist for stations somebody has enumerated,
+    which is the design this section exists to reject. One recipe, and the gate is the amethyst block and the
+    per-network cap.
 - **Reach is 64 blocks, same dimension** — an implementation limit, recorded here because it is the one
   place the block falls short of "from anywhere" above. Every vanilla workstation menu closes itself when
   the player is out of `block_interaction_range` of its block, and that check is not interceptable without a
@@ -323,7 +334,7 @@ Three tiers, all without energy — you pay in build, not in batteries.
 | Item | Function |
 | --- | --- |
 | **Tuner** | The *only* handheld, and it holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, and shows conflict markers |
-| **Config Card** | Named filter template stored in a data component — reusable across Export/Stock nodes and the Backpack Dock |
+| **Config Card** | A whole node setup — filter, redstone mode, round-robin, stock amount — stored in a data component. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click reads or writes; sneak always reads |
 | **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
 | **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
 | **Storage Manual** | The guide book (§11) |
@@ -345,9 +356,13 @@ room: 200 items, 200 slots, all identical-looking, none stackable. The Armory Ra
 - Default priority **+25 insert / +25 extract**, so routing sends every tool and every piece of
   armour to racks first and only spills into chests once racks are full. Zero configuration needed,
   same as the drawer case.
-- Wood-variant frames and camouflageable back face; the model displays the last few items placed
-  (a sword, a bow, a helmet on pegs), so a wall of racks reads as an armoury rather than as a wall
-  of identical blocks.
+- Wood-variant frames. **Not facadeable**, unlike the wiring blocks: §8's list is the deliberate one, and a
+  rack is furniture you want to recognise rather than a thing you want to hide — the whole point of the block is
+  that a wall of them reads as an armoury. *This section used to promise a camouflageable back face and §8 never
+  listed one; §8 wins.*
+- **Still to do:** the model showing the last few items placed (a sword, a bow, a helmet on pegs). The block is a
+  static model today, so a wall of racks does read as a wall of identical blocks, which is the problem this bullet
+  was for. Listed here rather than quietly dropped because it is the difference between a cabinet and a crate.
 - Cluster-compatible like any container, so racks next to chests are one cluster with the rack's
   hard filter doing the sorting for you.
 - Variant idea for Phase 5: a wide **Display Rack** that shows all its contents on the block face
@@ -461,6 +476,14 @@ useless leather backpacks behind.
   **"Move contents to network"** button right there in the warning; installed upgrades must be
   removed first (or pulled out by the same button). A downgrade that would shrink capacity below the
   contents cannot be started at all. This is the one hard rule of the feature.
+  - Contents are caught generically, because vanilla has `minecraft:container` and
+    `minecraft:bundle_contents` and every container item uses one of them. **Upgrades are caught by the chain
+    itself**: an uncraft recipe carries a `blocked_by` list of data-component ids that must be absent, and the
+    step is refused if the item has any of them. That is the only shape that works — a Sophisticated backpack
+    keeps its installed upgrades in a component of Sophisticated's own, reached through their storage wrapper,
+    and this mod may not name a Sophisticated type in code it runs without Sophisticated installed. It also
+    means a pack author adding a chain for modded gear names that gear's own components and needs nothing
+    from us.
 - Efficiency and rounding follow §4.14 — including its tier-material rule, so netherite (or any modded
   tier material) always comes back whole while the ordinary materials are lossy. Upgrade-then-downgrade
   loops still never pay.
@@ -468,7 +491,7 @@ useless leather backpacks behind.
   vanilla barrel/chest), for the same reason: found and surplus storage blocks become useful again.
 
 **Datapack-driven, not hardcoded.** The tier chains live in a `vstorage:uncraft` datapack recipe
-type — `{input, output, returns[], efficiency?}` — so Sophisticated's chains ship as data files, pack
+type — `{input, output, tier_material[], returns[], blocked_by[], efficiency?}` — so Sophisticated's chains ship as data files, pack
 authors can add chains for any modded gear, and removing the data file removes the behaviour. Nothing
 about this feature requires Sophisticated to be installed; with it absent, the chains simply do not
 load and the Uncraft tab shows only whatever chains other packs define.
@@ -555,6 +578,11 @@ Reserves live on the **item**, not on a container, and are edited in one table i
 | Group | Inherit from a named Cluster Group |
 | Void overflow | Explicit, off by default, double confirmation — for cobble sinks |
 
+Priorities and mode are edited on the Hub's **Priority ladder** (§6, tab 2); everything else on this table — the
+filter, the capacity guard, sticky, void overflow and the extract strategy of §5.2 — on its **Cluster** tab,
+which acts on whichever row the ladder last selected. Void overflow's double confirmation is a chip that arms and
+asks for a second click rather than a dialog, and it disarms itself after two seconds.
+
 ### 5.5 Container-type defaults (ships pre-tuned)
 
 | Container | Insert | Extract | Note |
@@ -624,8 +652,15 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
   player.
 - Search bar, auto-focus toggle, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`.
   Two-way sync with JEI/EMI search.
-- Sort by Name / Count / Mod / Recently added / Durability / Cluster order, direction toggle,
-  persisted.
+- Sort by Name / Count / Mod / Recently added / Durability, direction toggle, persisted.
+  - **Recently added** means "recently added as far as this screen has seen": the client stamps the order rows
+    arrive in from the deltas it is already being sent, rather than the server keeping a first-seen time for every
+    resource. Withdrawing does not count as arriving.
+  - *Cluster order was in this list and has been removed.* It would need every row to carry which cluster it
+    lives in, and the terminal deliberately syncs a network-wide aggregate with no per-cluster breakdown — §10's
+    budget, at 50k items and eight open terminals, is the reason the aggregate is all that is sent. A sort order
+    is not worth that. The Hub's Flow tab (§6) answers "where would this come from" properly, per item, on
+    demand.
 - **Non-stackables collapse into grouped rows** ("Diamond Sword ×7 ▸") with durability bars and
   enchantment icons on expand; search extends to `*enchantment`, `>50%`, `!damaged`, `#sword`. Ten
   looted stone axes take one row, not ten.
@@ -654,6 +689,17 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
 No GUI, no slot, no crafting step. Right-click with an empty hand + sneak to strip it back (the
 donor block pops out). Facadeable: trims, Storage Links, Tool Links, Import/Export/Stock nodes,
 terminal back faces, monitor frames.
+
+- **A block with a screen or an action of its own is painted only with the Tuner in hand.** Trims, links and
+  Resonators have no competing use and are the blocks you paint by the hundred, so their gesture is bare. The
+  Hub, the terminals, the benches, the nodes, the uplink and the Tool Link all answer a plain right-click by
+  doing their job, and paint only when the mod's maintenance tool — which is already what reveals facades — is
+  held. Otherwise carrying building blocks past your own network repaints it, and reaching a screen depends on
+  having empty hands. Deliberately not the sneak modifier, which is how a player places a block against an
+  interactive one.
+- **Blocks with a block entity cannot be donors.** A facade is a picture, and a chest is not one; it is also
+  exactly the block somebody is most likely to be holding when they click a trim by accident, and eating it to
+  paint a wall is not a trade anybody agreed to.
 
 - Rendering samples the donor block's baked quads, preserving biome tint and connected-texture
   behaviour where the donor supports it. A whole storage wall can read as plain oak planks.
@@ -723,10 +769,17 @@ is a world that cannot be opened in the other.
 ### 9.2 Sophisticated Storage specifics
 
 - **Limited barrels are drawers**: honour per-slot limits, upgrade-modified capacity, and their
-  void/compacting upgrades rather than fighting them. They carry the drawer priority tag.
-- Respect their controller/storage-link system — a container already claimed by a Sophisticated
-  controller makes our Storage Link warn instead of double-managing it.
-- Read their display and lock state so terminal counts match the block.
+  void/compacting upgrades rather than fighting them. They carry the drawer priority tag —
+  `vstorage:priority/drawer_like` names them as optional entries, so a game without Sophisticated still loads one
+  tag file rather than an error. The upgraded barrels, chests and shulkers are in `priority/bulk` the same way;
+  the vanilla-tier Sophisticated barrel and chest are deliberately not, because they hold a chest's worth and
+  belong at the 0/0 baseline beside the block they copy.
+  - Honouring the limits themselves needs no code: routing goes through the container's item-handler capability,
+    so a limited barrel's per-slot cap, its upgrade-modified capacity and its void and compacting upgrades are
+    all already the answers we get back.
+- **Still to do:** respect their controller/storage-link system, so a container already claimed by a
+  Sophisticated controller makes our Storage Link warn instead of double-managing it. And read their display and
+  lock state so terminal counts match the block.
 
 ### 9.3 Other compat
 
@@ -784,20 +837,28 @@ With this many blocks, discoverability is a feature.
   containers on the network."*
 - **In-world hints**: placing a link with no hub on the network, or a trim that connects nothing,
   shows an actionbar hint with the fix.
-- **Storage Manual** — a guide book (Modonomicon, or a built-in book screen if we keep it
-  dependency-free), given on first Storage Chip craft, containing:
-  1. Quick start: hub, trim, link, terminal in four pages.
-  2. Clusters and exclusion, with pictures of right and wrong builds.
+- **Storage Manual** — a guide book, built in rather than depending on Modonomicon or Patchouli, **craftable
+  from a book and a Storage Chip**. *It was specified as a gift on your first Storage Chip craft; it is a recipe
+  instead* — the chip is already the gate, an item pushed into your inventory is an item you did not ask for, and
+  a recipe is a thing you can make again after losing it. Fourteen chapters, in this order:
+  1. Quick start: hub, trim, link, terminal.
+  2. Clusters and exclusion.
   3. The priority ladder, worked example: drawer bank + chest overflow.
-  4. Reserves and the keep list.
-  5. Crafting planner and every upgrade, with a torch example.
-  6. Tool Links and remote workstations.
-  7. Wireless: Resonator, beacon uplink, cross-dimension.
-  8. Armory Racks, non-stackable grouping, the Salvage Bench, and uncrafting by tier.
-  9. Camouflage and decoration.
-  10. Sophisticated integration.
-  11. Troubleshooting and the Diagnostics tab.
-- Every book entry links to the recipe, and every screen has a "?" that opens the relevant page.
+  4. Reserves.
+  5. The keep list.
+  6. Filters.
+  7. Cluster groups.
+  8. Storage Monitors.
+  9. Armory Racks and non-stackable grouping.
+  10. Automation nodes.
+  11. The crafting planner and every upgrade.
+  12. The Salvage Bench and uncrafting by tier.
+  13. Camouflage and decoration.
+  14. Troubleshooting and the Diagnostics tab.
+- **Every screen has a "?"** that opens the manual at that screen's own chapter and hands you back to the screen
+  when you close it. Wireless, Tool Links and the Sophisticated integration are the three subjects the book does
+  not have a chapter for yet, and are the next three to write.
+- **Still to do:** book entries linking to the recipe they describe.
 
 ---
 
@@ -819,7 +880,7 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | Storage Monitor | Storage Link + item frame + glass pane |
 | **Armory Rack** | 4 planks (variant) + 2 iron ingots + chip + 2 sticks |
 | **Salvage Bench** | iron block + grindstone + chip + 2 iron ingots |
-| **Tool Link** | iron block + amethyst block + chip + the station's own material |
+| **Tool Link** | iron block + amethyst block + chip (one recipe — see §4.10 on why not per station) |
 | Tuner | iron ingot + amethyst shard + stick |
 | Wireless Terminal | Storage Terminal + ender pearl + amethyst block |
 | Resonator | amethyst block + 4 copper ingots + chip |
@@ -873,6 +934,25 @@ Trims are deliberately cheap. The real gates are the hub, the Tool Links, and th
 18. **Shulkers and bundles in racks** → excluded. Racks are gear-only: max-stack-1 **and** no container
     contents, plus a deny tag (§4.13).
 
+**Decided by the August 2026 audit.** All five came from the same finding: a feature can be written, stored,
+synced and honoured and still be unreachable, and the spec had no way to notice.
+
+19. **Where the rest of §5.4 is edited** → the Hub's **Cluster** tab, not the Priority ladder. The ladder is a
+    list you drag; sticky, the capacity guard, void overflow and the extract strategy are facts about one
+    cluster, which is what that tab already was (§5.4, §6).
+20. **Void overflow's double confirmation** → a chip that arms and asks for a second click, disarming itself
+    after two seconds. **Not a modal**: the Hub screen has no dialog layer and building one for a single boolean
+    would be machinery whose only job is to be in the way. Turning it *off* stays one click (§5.4).
+21. **Cluster-order sort** → **dropped from §7.** It needs per-row cluster data the terminal deliberately does
+    not sync, and §10's budget at 50k items and eight open terminals is the reason it does not. A sort order is
+    not worth spending that; the Flow tab answers the same question properly and on demand (§7, §10).
+22. **The Tool Link's recipe** → one recipe, no station material. A material-per-station recipe can only exist
+    for an enumerated station list, which is the design §4.10 exists to reject (§4.10, §12).
+23. **How "upgrades are never destroyed" is enforced** → `blocked_by` on the uncraft chain, a list of
+    data-component ids that must be absent. The only shape available: installed upgrades live in a component
+    belonging to the storage mod, and this mod may not name that type in code it runs without that mod
+    installed (§4.15).
+
 **Still open**
 
 Nothing blocking. The design is settled enough to start Phase 1; the remaining unknowns are
@@ -909,3 +989,15 @@ Upgrade, Backpack Dock, Sophisticated spike then Backpack Terminal Upgrade, Jade
 
 **Phase 5 — Long tail.** Display Rack variant, fluid clusters (tanks only, still no energy),
 datapack priority presets, per-player terminal profiles, blueprint helpers.
+
+**Carried forward from the August 2026 audit**, in the order it recommended. These are the "still to do" bullets
+above, gathered so they are findable in one place:
+
+1. The Armory Rack's model showing the last few items placed (§4.13) — the block is a static model today.
+2. Sophisticated's controller-claim warning and display/lock reading (§9.2). The priority tags are done.
+3. Jade/WTHIT, which §4.2 promises for the Storage Link's hover count, and Curios (§9.3).
+4. Manual chapters for wireless, Tool Links and the Sophisticated integration, and book entries linking to the
+   recipe they describe (§11).
+5. Harnesses for the three §10 targets that have none: 0.5 ms/tick at 512 clusters and 50k items with eight
+   terminals open, terminal open-to-interactive under 100 ms, and zero allocation churn in the scan loop. The
+   50 µs graph-update target is the one that has a benchmark.

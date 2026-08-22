@@ -708,7 +708,13 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
       **The reserve confirmation is a second click, not a dialog** (§5.3). A modal over a backpack screen would
       be a modal over somebody else's screen; the refusal is an actionbar sentence and clicking the same row
       again carries the confirmation. The check stays entirely server-side.)*
-- [ ] 4.10 Sophisticated Storage limited-barrel drawer semantics (§9.2)
+- [~] 4.10 Sophisticated Storage limited-barrel drawer semantics (§9.2)
+      *(the priorities are done: `priority/drawer_like` and `priority/bulk` name Sophisticated's limited barrels
+      and its upgraded barrels, chests and shulkers as **optional** tag entries, so §5.5's "+20/+20, drawer-first
+      out of the box" actually happens with Sophisticated installed. It never did before — both tags shipped
+      empty with a comment saying they were waiting for Sophisticated to join them, which it had no reason to do.
+      Honouring the per-slot limits themselves needs no code, because routing goes through the container's item
+      handler. **Left:** the controller-claim warning, and reading their display and lock state.)*
 - [ ] 4.11 Jade/WTHIT + Curios compat (§9.3)
 
 ## Phase 5 — Long tail §14
@@ -764,3 +770,23 @@ The graph's own tests are Minecraft-free and instant, so the game-facing half is
 - [x] S3 Graph update benchmark — 50 µs on 512 clusters (gates all of 1d)
       *(resolved: incremental weighted merge + early-out reachability walk come in ~100x under
       budget; the structural bound, not just the timing, is asserted in tests.)*
+
+## Carried forward from the August 2026 audit (§13.19–23)
+
+The audit is `docs/CODE-AUDIT-2026-08.md`; what it fixed is in the commits, and what it decided is in §13 of the
+overview. These are the boxes it left open.
+
+- [x] A6.1 Reach the four §5.4 settings nothing could reach — sticky, capacity guard, void overflow, extract
+      strategy — on the Hub's Cluster tab, with void overflow arming for a second click (§5.4, §6)
+- [x] A6.2 Enforce §4.15's "upgrades are never destroyed" through `blocked_by` on the uncraft chain
+- [x] A6.3 Read every refusal before the void in `NetworkRouter.insert`; a sticky void sink was voiding what it
+      refused (§5.6)
+- [x] A6.4 Real gametests behind `runGameTestServer`, which had none at all
+- [x] A6.5 §7's "recently added" sort, client-side from the deltas the terminal already receives
+- [x] A6.6 The "?" button §11 asks every screen to have
+- [ ] A6.7 The Armory Rack's model showing the last few items placed (§4.13)
+- [ ] A6.8 Manual chapters for wireless, Tool Links and Sophisticated; book entries linking to their recipe (§11)
+- [ ] A6.9 Harnesses for §10's three unbenchmarked targets: 0.5 ms/tick at 512 clusters and 50k items with eight
+      terminals open, terminal open-to-interactive under 100 ms, zero allocation churn in the scan loop
+- [ ] A6.10 Fill in Sophisticated's own upgrade component id in the backpack uncraft chain's `blocked_by`, once
+      it has been read off a running game. Until then that chain blocks on contents only

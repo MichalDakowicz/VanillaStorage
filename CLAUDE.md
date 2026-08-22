@@ -124,8 +124,11 @@ Three layers, and each exists because the layer above it cannot cover that groun
 
 1. **JUnit, no Minecraft** (`src/test/java`) — the algorithms. Instant, so it is where regressions get pinned.
    A logic bug found in a test round should leave a test behind.
-2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There is
-   exactly one of these so far**, which is worth knowing before treating a green run as coverage.
+2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There are two**
+   (`gametest/VSGameTests.java`), so a green run is a floor and not coverage. This line said "exactly one" for
+   three phases while there were none at all, and `runGameTestServer` passed the whole time — if you add one,
+   update the number, and if the number looks suspiciously round, grep before believing it. The framework is
+   data-driven in 26.2 and has one trap that costs an afternoon; see `API-NOTES-26.2.md` §23.
 3. **Manual test plans** (`docs/PHASE*-TEST-PLAN.md`) — the user, in a real game, with a real build. This is
    where almost every real bug has actually been found, because the failures are in placement, rendering,
    gestures and timing rather than in arithmetic.
