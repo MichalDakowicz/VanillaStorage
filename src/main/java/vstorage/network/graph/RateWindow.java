@@ -53,9 +53,26 @@ public final class RateWindow {
             this.newestBucket = bucket;
             return;
         }
-        if (bucket <= this.newestBucket) {
-            // Game time can go backwards — /time set, or a saved data instance outliving a level reload — and
-            // rewinding into stale buckets would report events that already expired. Treat it as no movement.
+        if (bucket == this.newestBucket) {
+            return;
+        }
+        if (bucket < this.newestBucket) {
+            // Game time running backwards is a discontinuity, and the whole window is measured against the
+            // clock that just stopped existing — so it is thrown away rather than kept.
+            //
+            // **This used to return here without clearing anything**, which was worse than it looks: the
+            // window then had a high-water mark it could not reach, so nothing expired and nothing advanced
+            // until game time climbed back past it. "Rebuilds per minute" would accumulate with no expiry —
+            // for hours, if the jump was a big one — and the tab that exists to be trustworthy about cost
+            // would be reporting a number that only ever went up.
+            //
+            // <b>The old comment blamed {@code /time set}, and that is not what does it:</b> in 26.2 that
+            // command moves a {@code WorldClock} through {@code ServerClockManager} and never touches
+            // {@code getGameTime()}, which is monotonic for a running level. Nor does a reload, since this is
+            // not persisted. So this branch is defensive rather than a case anyone has hit — kept because a
+            // rate counter that goes wrong quietly is exactly the kind of diagnostic that starts lying.
+            java.util.Arrays.fill(this.counts, 0);
+            this.newestBucket = bucket;
             return;
         }
 
