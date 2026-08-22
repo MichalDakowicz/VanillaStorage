@@ -1,3 +1,196 @@
 {
-  "values": []
+  "values": [
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_spruce",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_spruce",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_spruce",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_spruce",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_birch",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_birch",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_birch",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_birch",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_jungle",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_jungle",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_jungle",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_jungle",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_acacia",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_acacia",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_acacia",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_acacia",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_dark_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_dark_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_dark_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_dark_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_mangrove",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_mangrove",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_mangrove",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_mangrove",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_cherry",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_cherry",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_cherry",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_cherry",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_pale_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_pale_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_pale_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_pale_oak",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_bamboo",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_bamboo",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_bamboo",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_bamboo",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_crimson",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_crimson",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_crimson",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_crimson",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_1_warped",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_2_warped",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_3_warped",
+      "required": false
+    },
+    {
+      "id": "sophisticatedstorage:limited_barrel_4_warped",
+      "required": false
+    }
+  ]
 }

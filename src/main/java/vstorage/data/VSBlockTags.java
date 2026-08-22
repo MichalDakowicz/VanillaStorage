@@ -2,7 +2,10 @@ package vstorage.data;
 
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.PackOutput;
+import net.minecraft.data.tags.TagAppender;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
@@ -29,6 +32,25 @@ public class VSBlockTags extends BlockTagsProvider {
     }
 
     /** 26.2's tag appenders take registry keys rather than the objects themselves. */
+    /**
+     * The materials Sophisticated Storage ships a limited barrel in (§9.2).
+     *
+     * <p>Written out rather than derived, because there is nothing to derive it from: the blocks belong to a mod
+     * that may not be installed, so the only thing available at generation time is their names. A material this
+     * list is missing costs a drawer its +20 and nothing else, and a material that does not exist costs nothing
+     * at all — every entry is optional.
+     */
+    private static final String[] STORAGE_MATERIALS = {
+        "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "bamboo",
+        "crimson", "warped"
+    };
+
+    /** A Sophisticated Storage block by name, unresolved, for an optional tag entry (API-NOTES §22). */
+    private static ResourceKey<Block> storage(String name) {
+        return ResourceKey.create(
+                Registries.BLOCK, Identifier.fromNamespaceAndPath("sophisticatedstorage", name));
+    }
+
     private static ResourceKey<Block> key(Block block) {
         return block.builtInRegistryHolder().key();
     }
@@ -92,14 +114,38 @@ public class VSBlockTags extends BlockTagsProvider {
         this.tag(VSTags.Blocks.BLACKLISTED_CONTAINERS)
                 .add(key(Blocks.ENDER_CHEST));
 
-        // §5.5 — vanilla ships no drawers, so this one is empty by design and waits for Sophisticated Storage's
-        // limited barrels or any other mod's drawers to join it.
-        this.tag(VSTags.Blocks.PRIORITY_DRAWER_LIKE);
+        // §5.5, §9.2 — the drawer tag, and the reason it is not empty any more.
+        //
+        // It used to ship empty, with a comment saying it "waits for Sophisticated Storage's limited barrels to
+        // join it". They never would: Sophisticated has no reason to know our tag exists, so the wait was
+        // indefinite and §5.5's headline row — limited barrel at +20/+20, "drawer-first out of the box" — simply
+        // did not happen in a game with Sophisticated installed. A limited barrel sat at 0/0 like a chest, and
+        // the whole zero-configuration promise of §5.1's top-up pass was carried by the top-up pass alone.
+        //
+        // Named optionally, so this is still one tag file in a game without Sophisticated rather than a load
+        // error (see API-NOTES §22). Every wood family plus the metal tiers, because the limited barrel is one
+        // block per material and a tag cannot say "all of these but by prefix".
+        TagAppender<Block> drawers = this.tag(VSTags.Blocks.PRIORITY_DRAWER_LIKE);
+        for (String material : STORAGE_MATERIALS) {
+            drawers.addOptional(storage("limited_barrel_1_" + material));
+            drawers.addOptional(storage("limited_barrel_2_" + material));
+            drawers.addOptional(storage("limited_barrel_3_" + material));
+            drawers.addOptional(storage("limited_barrel_4_" + material));
+        }
 
         // §4.13, §5.5 — the rack ships pre-tuned at +25/+25, which is the whole of "zero configuration needed".
         this.tag(VSTags.Blocks.PRIORITY_RACK).add(key(VSBlocks.ARMORY_RACK.get()));
 
-        this.tag(VSTags.Blocks.PRIORITY_BULK);
+        // §5.5, §9.2 — the upgraded Sophisticated barrels and chests at +10/+10: high capacity, so routing
+        // prefers them over a vanilla chest and under a drawer. Optional for the same reason as above. The
+        // *vanilla-tier* Sophisticated barrel and chest are deliberately absent: they hold a chest's worth and
+        // belong at the 0/0 baseline with the block they are a copy of.
+        TagAppender<Block> bulk = this.tag(VSTags.Blocks.PRIORITY_BULK);
+        for (String tier : new String[] {"iron", "gold", "diamond", "netherite"}) {
+            bulk.addOptional(storage(tier + "_barrel"));
+            bulk.addOptional(storage(tier + "_chest"));
+            bulk.addOptional(storage(tier + "_shulker_box"));
+        }
 
         // §4.9, §5.5 — mobile storage at −20/−20: a docked pack is drawn from like anything else and is never
         // where a deposit lands first.
