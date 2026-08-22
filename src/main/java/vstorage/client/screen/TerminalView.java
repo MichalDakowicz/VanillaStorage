@@ -207,7 +207,7 @@ public final class TerminalView {
             }
             boolean negated = term.startsWith("!");
             String body = negated ? term.substring(1) : term;
-            if (body.isEmpty()) {
+            if (body.isEmpty() || isPrefixOnly(body)) {
                 continue;
             }
             if (matchesTerm(entry, body) == negated) {
@@ -215,6 +215,27 @@ public final class TerminalView {
             }
         }
         return true;
+    }
+
+    /** The prefixes of §7's search vocabulary, for {@link #isPrefixOnly}. */
+    private static final String PREFIXES = "@#$*><";
+
+    /**
+     * Whether a term is a bare prefix with nothing after it yet — i.e. one keystroke into typing a real one.
+     *
+     * <p>Such a term contributes nothing rather than doing something, and the four prefixes used to disagree
+     * about which nothing: {@code @} matched everything, because {@code "".contains("")} is true; {@code #}
+     * matched anything carrying any tag at all; {@code $} and {@code *} matched nothing and emptied the grid.
+     * A lone {@code >} fell through to a plain text match on the arrow and emptied it too — despite the comment
+     * on {@link #compare} promising the opposite, which is what makes this the fix for that promise rather than
+     * a new rule.
+     *
+     * <p>Skipping is the answer the surrounding loop already gives an empty term, and it is the one that keeps
+     * the grid still while somebody types {@code @minecraft} a character at a time. Only the prefix alone is
+     * treated this way: {@code >abc} is still a text match, as {@link #compare} documents.
+     */
+    private static boolean isPrefixOnly(String term) {
+        return term.length() == 1 && PREFIXES.indexOf(term.charAt(0)) >= 0;
     }
 
     private static boolean matchesTerm(NetworkItemEntry entry, String term) {
