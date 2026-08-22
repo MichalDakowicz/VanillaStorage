@@ -1,7 +1,12 @@
 package vstorage.client.screen;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -123,5 +128,23 @@ public final class VSPanel {
     /** The full count with thousands separators, for tooltips where there is room for the truth. */
     public static String fullCount(long count) {
         return String.format(java.util.Locale.ROOT, "%,d", count);
+    }
+
+    /**
+     * The "?" button §11 asks every screen to have.
+     *
+     * <p>One helper rather than four copies, so the button is the same size in the same corner everywhere and a
+     * screen adding one cannot get the geometry subtly wrong. It opens the manual at the chapter the caller
+     * names and comes back to the caller when closed.
+     *
+     * @param chapter the manual chapter this screen is about, by name (see {@code ManualScreen})
+     */
+    public static Button helpButton(Screen screen, int x, int y, String chapter) {
+        return Button.builder(
+                        Component.literal("?"),
+                        ignored -> Minecraft.getInstance().setScreenAndShow(new ManualScreen(screen, chapter)))
+                .bounds(x, y, 12, 12)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.help")))
+                .build();
     }
 }

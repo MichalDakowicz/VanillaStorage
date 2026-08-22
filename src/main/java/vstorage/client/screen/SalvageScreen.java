@@ -76,6 +76,10 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
     @Override
     protected void init() {
         super.init();
+        // §11 — "every screen has a '?' that opens the relevant page". Top-right, clear of the title, and it
+        // comes back here when closed.
+        this.addRenderableWidget(VSPanel.helpButton(
+                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "salvage"));
 
         int buttonsTop = this.topPos + SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT - 16;
         int rightPane = this.leftPos + paneLeft(2);

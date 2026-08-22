@@ -59,8 +59,43 @@ public class ManualScreen extends Screen {
     private int left;
     private int top;
 
+    /** What was open before, so a "?" can hand the player back to the screen they asked from. */
+    private final @org.jspecify.annotations.Nullable Screen parent;
+
     public ManualScreen() {
+        this(null, null);
+    }
+
+    /**
+     * Opens at a named chapter, on the way back to {@code parent} (§11).
+     *
+     * <p>§11 promises that "every screen has a '?' that opens the relevant page", which needs two things this
+     * constructor is: a chapter by name rather than by index, so a screen naming a chapter cannot silently point
+     * at the wrong one when the list is reordered, and a way back, because a help page you have to close and
+     * then re-open the Hub from is a help page nobody presses twice.
+     *
+     * @param chapter the chapter's own name, as {@link #CHAPTERS} spells it. Unknown names open at the start,
+     *                which is the right failure: the book still works
+     */
+    public ManualScreen(@org.jspecify.annotations.Nullable Screen parent, @org.jspecify.annotations.Nullable String chapter) {
         super(Component.translatable("gui.vstorage.manual.title"));
+        this.parent = parent;
+        this.chapter = Math.max(0, CHAPTERS.indexOf(chapter));
+    }
+
+    /**
+     * Closing goes back to what asked, when something did.
+     *
+     * <p>Deliberately not a "back" button: escape is the gesture a player already uses to leave a screen, and
+     * the manual opened from an item has nothing to go back to, so one code path covers both.
+     */
+    @Override
+    public void onClose() {
+        if (this.parent != null) {
+            net.minecraft.client.Minecraft.getInstance().setScreenAndShow(this.parent);
+            return;
+        }
+        super.onClose();
     }
 
     @Override

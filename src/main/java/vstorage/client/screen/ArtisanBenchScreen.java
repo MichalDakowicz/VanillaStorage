@@ -42,6 +42,14 @@ public class ArtisanBenchScreen extends AbstractContainerScreen<ArtisanBenchMenu
     }
 
     @Override
+    protected void init() {
+        super.init();
+        // §11 — "every screen has a '?' that opens the relevant page". The bench's page is the planner's.
+        this.addRenderableWidget(VSPanel.helpButton(
+                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "crafting"));
+    }
+
+    @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         super.extractBackground(graphics, mouseX, mouseY, partial);
         VSPanel.panel(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
