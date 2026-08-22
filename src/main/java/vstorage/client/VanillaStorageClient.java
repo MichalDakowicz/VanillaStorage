@@ -43,6 +43,10 @@ public class VanillaStorageClient {
         // gesture; the server re-derives which variant results, so the packet cannot be used to ask for one.
         VSClientInput.register(NeoForge.EVENT_BUS);
 
+        // OVERVIEW §7 — "rebindable keys". Quick deposit was a hardcoded Space, on a key vanilla also binds
+        // to Jump; it is now a mapping in the Controls screen like any other.
+        VSKeyMappings.register(modBus);
+
         // OVERVIEW §11 — every block and item says what it does, always visible rather than shift-gated.
         VSTooltips.register(NeoForge.EVENT_BUS);
 

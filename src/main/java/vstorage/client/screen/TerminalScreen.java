@@ -19,6 +19,7 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
+import vstorage.client.VSKeyMappings;
 import vstorage.menu.TerminalMenu;
 import vstorage.network.graph.NetworkStatus;
 import vstorage.network.payload.ReserveWarningPayload;
@@ -1050,8 +1051,10 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             }
         }
 
-        // §7 — quick deposit. Only when the search box does not have focus, or the key would be a space.
-        if (event.key() == GLFW.GLFW_KEY_SPACE && (this.search == null || !this.search.isFocused())) {
+        // §7 — quick deposit, on its own rebindable mapping rather than on a hardcoded Space. Still gated on
+        // the search box not having focus, and that gate now matters for more than spaces: whatever the player
+        // has bound this to, typing it into the search box has to type it.
+        if (VSKeyMappings.QUICK_DEPOSIT.matches(event) && (this.search == null || !this.search.isFocused())) {
             this.send(TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false);
             return true;
         }

@@ -250,6 +250,8 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.hub.diag.offline": "Offline clusters",
   "gui.vstorage.hub.diag.stations": "Workstations",
   "gui.vstorage.hub.diag.stations.value": "%s of %s linked",
+  "key.category.vstorage.main": "Vanilla Storage",
+  "key.vstorage.quick_deposit": "Quick deposit",
   "gui.vstorage.hub.diag.jobs": "Crafting jobs",
   "gui.vstorage.hub.diag.jobs.value": "%s running",
   "gui.vstorage.hub.diag.jobs.stalled": "%s running, %s stalled",
