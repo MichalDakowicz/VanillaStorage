@@ -6,7 +6,7 @@
 #
 # Runs once, scheduled after the diff scan has had time to index the containers smoke.mcfunction stocked:
 # the cluster holds a full stack of 64 iron ingots, 32 redstone, and 5 diamonds.
-# Install at <world>/datapacks/vstest/data/vstest/function/route.mcfunction
+# Ships in the same datapack as smoke.mcfunction, which is where the install instructions are.
 
 say [vstest] --- routing ---
 

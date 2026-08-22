@@ -5,10 +5,14 @@
 # Link has something to adopt the moment you place one. Stocking a network by hand was a real share of every
 # previous test round.
 #
-# Install: put this at
-#   <world>/datapacks/vstest/data/vstest/function/setup.mcfunction
-# beside the other functions in docs/dev/ (see smoke-test.mcfunction for the pack.mcmeta the loader wants),
-# then in game:
+# Install: copy the whole `docs/dev/vstest/` folder into `<world>/datapacks/`, so it lands as
+# `<world>/datapacks/vstest/pack.mcmeta` with the functions under `data/vstest/function/`. Nothing is renamed
+# on the way in: the folder in the repo *is* the datapack, laid out the way the loader reads it. It used to be
+# a flat pile of `*-test.mcfunction` files plus prose telling you where each one went, and the names did not
+# even match the ones the load tag and the `schedule` calls ask for — so a straight copy produced a pack that
+# loaded and did nothing.
+#
+# Then, in game:
 #   /function vstest:setup
 #
 # Deliberately NOT in load.json: it fills your inventory, and a function that did that on every datapack

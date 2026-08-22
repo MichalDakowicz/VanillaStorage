@@ -4,13 +4,19 @@
 # game-facing half gets checked: real block placements in a real world, driven from a datapack function so a
 # headless server can run it.
 #
-# Install: put this at
-#   <world>/datapacks/vstest/data/vstest/function/smoke.mcfunction
-# with a pack.mcmeta declaring min_format/max_format (a bare pack_format is refused above format 81, and a
-# min_format at or below 81 makes the loader demand a supported_formats field instead — 107/999 is the pair
-# that loads cleanly on 26.2), and
-#   <world>/datapacks/vstest/data/minecraft/tags/function/load.json  =  { "values": ["vstest:smoke"] }
-# then start the server and read the log for [vstest] and [/vstorage] lines.
+# Install: copy the whole `docs/dev/vstest/` folder into `<world>/datapacks/`, so it lands as
+# `<world>/datapacks/vstest/pack.mcmeta` with the functions under `data/vstest/function/`. Nothing is renamed
+# on the way in: the folder in the repo *is* the datapack, laid out the way the loader reads it. It used to be
+# a flat pile of `*-test.mcfunction` files plus prose telling you where each one went, and the names did not
+# even match the ones the load tag and the `schedule` calls ask for — so a straight copy produced a pack that
+# loaded and did nothing.
+#
+# This function is in `minecraft:load` (`data/minecraft/tags/function/load.json`), so it runs on every world
+# load and every `/reload`. Read the log for [vstest] and [/vstorage] lines.
+#
+# The format pair in pack.mcmeta is load-bearing: a bare `pack_format` is refused above format 81, and a
+# `min_format` at or below 81 makes the loader demand a `supported_formats` field instead — 107/999 is the
+# pair that loads cleanly on 26.2.
 #
 # Two things learned the hard way, both of which made a working mod look broken:
 #   * forceload first. setblock fails *silently* in an unloaded chunk, and a load function runs before

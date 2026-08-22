@@ -1,8 +1,8 @@
 # Vanilla Storage — the item index, checked after the diff scan has had time to run.
 #
 # Scheduled from smoke.mcfunction rather than run inline, because the whole point of the staggered scan is
-# that it does not happen the instant a container changes (OVERVIEW §10). Install alongside it at
-#   <world>/datapacks/vstest/data/vstest/function/index.mcfunction
+# that it does not happen the instant a container changes (OVERVIEW §10). It ships in the same datapack;
+# install instructions are in smoke.mcfunction.
 #
 # Read the [/vstorage] lines: the header is the measured scan cost the Diagnostics tab will show, and the
 # per-cluster line is what the terminal would list.

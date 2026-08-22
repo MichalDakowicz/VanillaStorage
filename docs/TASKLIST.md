@@ -64,7 +64,7 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
       *(graph half: `ComponentIndexBenchmarkTest` measures place/remove on a 512-cluster network — 0.6 µs place,
       0.23 µs mean remove against the 50 µs budget, asserted under `-PvstoragePerf`.
       Scan half: measured in a real world, because a diff scan's cost is the cost of reading other mods'
-      containers and no Minecraft-free test can stand in for that. `docs/dev/perf-test.mcfunction` builds 16
+      containers and no Minecraft-free test can stand in for that. `vstest`'s `perf.mcfunction` builds 16
       independent clusters, which **saturates the budget** — per-tick cost is capped by `maxScansPerTick`, so
       any network with at least that many clusters pays what the largest one would. Measured **0.095 ms/tick
       warm** against the 0.5 ms budget (the first reading after a world loads is class loading and first
@@ -102,7 +102,7 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
       dropping real art in needs no code change.
 
 > **1b is complete.** All four blocks, both items, variants, recipes, loot, models and tags are in and
-> verified in a real world by `docs/dev/smoke-test.mcfunction`. One bug worth remembering came out of that:
+> verified in a real world by `vstest`'s `smoke.mcfunction`. One bug worth remembering came out of that:
 > swapping a trim for a hub in place fires *both* the placement and the removal hook for one position, and the
 > naive handling of that dropped the position out of the graph while the block was plainly still there. Fixed
 > on both sides so the outcome no longer depends on hook order; the swap is now a case in the smoke test.
@@ -734,20 +734,24 @@ The graph's own tests are Minecraft-free and instant, so the game-facing half is
 - `/vstorage graph` and `/vstorage cluster <pos>` print what the graph believes, and `/vstorage index` prints
   what the item index believes plus its measured cost per tick. Every line is logged as well as replied, so a
   headless run is readable from the log. They are the text form of the Diagnostics tab (§6, tab 6).
-- `docs/dev/smoke-test.mcfunction` drives a real world through build → cut → hub conflict → resolve → break a
+- `vstest`'s `smoke.mcfunction` drives a real world through build → cut → hub conflict → resolve → break a
   container → grow the cluster → break the link → wood-variant round trip → stock a cluster and let the diff
   scan find it, with the expectation written before each check. Drop it in a world datapack and read the server
   log. **`forceload` first** — `setblock` fails silently in an unloaded chunk, which is how the first run of
   this looked like a mod bug and was not one.
-- `docs/dev/pack.mcmeta` and `load.json` are the two files that make the rest of `docs/dev/` a working
-  datapack. Copy the lot into `<world>/datapacks/vstest/`, with the functions under
-  `data/vstest/function/` named `smoke`, `index`, `route`, `perf` and `perf_report`.
-- `docs/dev/route-test.mcfunction` exercises §5 for real: `/vstorage insert` and `/vstorage extract` run
+- `docs/dev/vstest/` **is** the datapack, laid out the way the loader reads it: `pack.mcmeta` at its root,
+  the functions at `data/vstest/function/{smoke,index,route,perf,perf_report,setup}.mcfunction`, and the load
+  tag at `data/minecraft/tags/function/load.json`. Copy the folder into `<world>/datapacks/` and it works.
+  It used to be a flat folder of `*-test.mcfunction` files with the install layout described in prose, and the
+  file names did not match the ids the load tag and the `schedule` calls use (`smoke-test` vs `vstest:smoke`,
+  `perf-report` vs `vstest:perf_report`) — so following the instructions produced a pack that loaded and ran
+  nothing, which is exactly what happened.
+- `route.mcfunction` exercises §5 for real: `/vstorage insert` and `/vstorage extract` run
   exactly the code a terminal click runs, so insert passes, extract amounts, partial fulfilment and "nothing to
   take, and nothing invented" are all checked in a world rather than only in unit tests. It runs once, because
   it changes what is stored and a second run would be measuring a different world than its expectations were
   written against.
-- `docs/dev/perf-test.mcfunction` + `perf-report.mcfunction` build sixteen independent clusters, which is
+- `perf.mcfunction` + `perf_report.mcfunction` build sixteen independent clusters, which is
   enough to **saturate the scan budget**, and report the measured cost twice: once cold and once warm. The
   second reading is the one to compare against §10. Both index checks are scheduled rather than run inline,
   because the whole point of a staggered scan is that it does not happen the instant a container changes —

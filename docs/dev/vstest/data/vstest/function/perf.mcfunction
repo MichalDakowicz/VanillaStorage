@@ -6,8 +6,9 @@
 # round (asserted in ScanBudgetTest). So this builds 16 independent clusters, saturating the budget, and reads
 # the measured cost.
 #
-# Install at <world>/datapacks/vstest/data/vstest/function/perf.mcfunction and call it from a load function or
-# by hand. Read the [/vstorage] Index line; the second reading is the warm one.
+# Ships in the same datapack as smoke.mcfunction (install instructions are in its header) and is in the
+# `minecraft:load` tag with it, so it also runs on every world load; `/function vstest:perf` re-runs it by
+# hand. Read the [/vstorage] Index line; the second reading is the warm one.
 
 say [vstest] --- scan budget: 16 independent clusters ---
 forceload add 16 16 56 24
