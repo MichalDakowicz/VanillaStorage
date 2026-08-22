@@ -103,6 +103,12 @@ public final class VSGameTests {
      * <p>Reserve arithmetic is unit-tested in {@code NetworkSettings}; what is not is that the reserve is read
      * at all on the path a real extract takes, against a real chest's real contents. The chest holds 64 iron,
      * the reserve is 40, and an automation-style extract asking for the lot must come back with 24.
+     *
+     * <p><b>It commits, and that is the point.</b> This ran with {@code simulate = true} for its whole life,
+     * which asserted that the planner returns 24 — a thing {@code ExtractPlanner}'s unit tests already say,
+     * without needing a world. What only a world can check is that committing the plan really takes 24 ingots
+     * out of a real chest and leaves exactly the reserve behind, so the count in the chest is asserted after
+     * the move as well as the number the router reported. Reporting 24 and moving 40 would have passed before.
      */
     private static void extractLeavesReserve(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -116,15 +122,33 @@ public final class VSGameTests {
                 64,
                 network.linkPos(),
                 true,
-                true);
+                false);
 
         if (result.moved() != 24) {
             helper.fail("reserve of 40 out of 64 should leave 24 takeable, took " + result.moved());
+            return;
+        }
+
+        // Read back through the chest's own container rather than through our index, for the same reason
+        // `fill` writes through it: an index that agreed with a router that had not moved anything would be
+        // two halves of the code under test agreeing with each other.
+        int left = countIn(helper, IRON_CHEST, Items.IRON_INGOT);
+        if (left != 40) {
+            helper.fail("the chest should be left holding the 40-ingot reserve, holds " + left);
+            return;
         }
         helper.succeed();
     }
 
     // ------------------------------------------------------------------ setup
+
+    /**
+     * Where {@link #buildIronNetwork} puts its chest.
+     *
+     * <p>A constant because the test now reads the chest back after the move, and a position written out at
+     * both ends is a position that can be written out differently at one of them.
+     */
+    private static final BlockPos IRON_CHEST = new BlockPos(3, 1, 2);
 
     /** A built network: its saved data, its id, and the two positions a test needs to name. */
     private record Network(NetworkGraphData data, int id, long linkPos, long hubPos) {}
@@ -167,7 +191,7 @@ public final class VSGameTests {
 
     /** The same network, holding exactly 64 iron ingots. */
     private static Network buildIronNetwork(GameTestHelper helper) {
-        BlockPos chest = new BlockPos(3, 1, 2);
+        BlockPos chest = IRON_CHEST;
         Network network = buildNetwork(helper, chest);
         fill(helper, chest, Items.IRON_INGOT, 64);
         reindex(helper, network);
@@ -216,5 +240,24 @@ public final class VSGameTests {
             remaining -= stack;
         }
         chest.setChanged();
+    }
+
+    /** How much of one item a chest holds, read the same way {@link #fill} writes it. */
+    private static int countIn(
+            GameTestHelper helper, BlockPos relative, net.minecraft.world.item.Item item) {
+        BlockPos pos = helper.absolutePos(relative);
+        if (!(helper.getLevel().getBlockEntity(pos)
+                instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest)) {
+            helper.fail("no chest at " + relative);
+            return -1;
+        }
+        int total = 0;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            net.minecraft.world.item.ItemStack stack = chest.getItem(slot);
+            if (stack.is(item)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
     }
 }
