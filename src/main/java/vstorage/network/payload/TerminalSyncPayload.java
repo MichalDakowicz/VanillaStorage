@@ -32,10 +32,15 @@ import vstorage.network.sync.NetworkItemEntry;
  * @param canCraft    whether the network has an Artisan Bench, which is what puts a Craft button on the
  *                    terminal (§4.6). It rides here rather than in its own packet because it is a fact about
  *                    the network like {@code status} is, and it changes at the same moments
- * @param hasStations whether the network carries any Tool Link, which is what puts the Workstations button on
- *                    the terminal (§4.10). Read straight out of the graph, never from the world: whether a
- *                    given Tool Link has adopted anything is a question for the list itself, and answering it
- *                    here would mean six block reads per Tool Link on every delta the network sends
+ * @param hasStations whether any Tool Link on the network has actually <em>adopted</em> a workstation, which is
+ *                    what puts the Workstations button on the terminal (§4.10). Adoption, not existence: a Tool
+ *                    Link placed one block too far from the furnace is one the graph knows about that has
+ *                    nothing to offer, and testing existence put a button on the terminal that opened an empty
+ *                    list. This did read straight out of the graph, on the reasoning that adoption costs six
+ *                    block reads per Tool Link and a delta goes out whenever the index moves — true, and the
+ *                    conclusion drawn from it was wrong by one step: the client only reads this when it builds
+ *                    the button, so the real question is asked on the full snapshot and every delta carries
+ *                    that answer forward. One screen opened, not one index change
  */
 public record TerminalSyncPayload(
         int containerId,

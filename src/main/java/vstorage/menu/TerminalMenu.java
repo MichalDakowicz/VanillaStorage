@@ -103,6 +103,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** Whether the staggered scanner has been asked to catch up for this screen. See {@link #syncNetwork}. */
     private boolean primedScanner;
 
+    /** The last answer {@link #hasStations} worked out, carried across deltas rather than re-asked. */
+    private boolean lastHasStations;
+
     /** §10 — a client-triggered snapshot is a cost, so it is allowed at most once a second. */
     private static final int RESYNC_COOLDOWN_TICKS = 20;
 
@@ -611,9 +614,31 @@ public class TerminalMenu extends AbstractNetworkMenu {
                             entries,
                             vstorage.block.entity.ArtisanBenchBlockEntity.hasBench(level, data, this.network())
                                     && vstorage.config.VSConfig.SERVER.artisanBenchEnabled.get(),
-                            // §4.10 — one map read, not a look at the world. See the payload's javadoc.
-                            !data.wiring().stationsIn(this.network()).isEmpty()));
+                            this.hasStations(level, data, full)));
         }
+    }
+
+    /**
+     * Whether the Workstations button has anything to show (§4.10).
+     *
+     * <p><b>Whether a Tool Link has <em>adopted</em> something, not whether one exists.</b> The button's own
+     * rule is that "a button that opens an empty panel is a worse promise than no button", and it was tested
+     * against the wrong thing: a Tool Link placed one block too far from the furnace — the exact mistake
+     * {@code ToolLinkBlock}'s javadoc says the block invites — is a Tool Link the graph knows about that has
+     * adopted nothing, and it put a button on the terminal that opened an empty list.
+     *
+     * <p><b>Recomputed only on a full snapshot, and that is what keeps it affordable.</b> Adoption is six block
+     * reads per Tool Link and the answer cannot come out of the graph, which is why the cheap test was chosen
+     * in the first place; but the sync fires whenever the index version moves, i.e. constantly on a base
+     * anybody is using, while a full snapshot is one per screen opened. So the real question is asked once when
+     * the screen opens — the only moment the client reads it, since the button's visibility is decided in
+     * {@code init} — and every delta after that carries the answer forward unchanged.
+     */
+    private boolean hasStations(ServerLevel level, NetworkGraphData data, boolean full) {
+        if (full) {
+            this.lastHasStations = vstorage.station.StationLinks.anyOn(level, data, this.network());
+        }
+        return this.lastHasStations;
     }
 
     /**
