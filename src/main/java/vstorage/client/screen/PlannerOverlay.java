@@ -61,6 +61,27 @@ final class PlannerOverlay {
 
     private static final int BUTTON_WIDTH = 12;
 
+    /**
+     * The footer's two buttons, measured from the right edge like the header's controls above.
+     *
+     * <p>Constants for the same reason the header has them: Craft's left edge used to be the literal
+     * {@code WIDTH - 78} written once in {@link #draw} and again in {@link #click}, which is exactly how a
+     * button ends up drawn a few pixels from where it can be pressed.
+     */
+    private static final int CRAFT_WIDTH = 70;
+
+    private static final int CRAFT_X = WIDTH - 78;
+
+    /** Cancel sits left of Craft, with a gap, and appears only when there is something to cancel. */
+    private static final int CANCEL_WIDTH = 48;
+
+    private static final int CANCEL_X = CRAFT_X - 4 - CANCEL_WIDTH;
+
+    /** The footer's own band: sixteen pixels, six clear of the bottom edge. */
+    private static final int FOOTER_Y = HEIGHT - 22;
+
+    private static final int FOOTER_HEIGHT = 16;
+
     /** Four digits, so the field cannot express more than the 9,999 the stepper is clamped to. */
     private static final int MAX_DIGITS = 4;
 
@@ -164,10 +185,25 @@ final class PlannerOverlay {
 
     /** Re-asks, optionally recording a chip click on the way (§4.6). */
     private void ask(ItemResource chooseFor, Identifier chooseRecipe) {
+        this.ask(chooseFor, chooseRecipe, false);
+    }
+
+    /**
+     * Re-asks, optionally cancelling this player's running jobs first (§4.6).
+     *
+     * <p>Cancel goes out as a query rather than as a message of its own because the answer it wants — the same
+     * panel with the running count back at zero — is the answer a query already sends. Clearing the plan makes
+     * the panel say "Working it out…" for the round trip, which is the honest state: the count on the button is
+     * about to change and drawing the old one would be a stale number the player just acted on.
+     */
+    private void ask(ItemResource chooseFor, Identifier chooseRecipe, boolean cancelJobs) {
         this.confirmArmed = false;
         this.waiting = 0;
+        if (cancelJobs) {
+            this.menu.applyPlan(null);
+        }
         ClientPacketDistributor.sendToServer(new CraftQueryPayload(
-                this.menu.containerId, this.target, this.amount, chooseFor, chooseRecipe));
+                this.menu.containerId, this.target, this.amount, chooseFor, chooseRecipe, cancelJobs));
     }
 
     // ---------------------------------------------------------------- drawing
@@ -343,7 +379,22 @@ final class PlannerOverlay {
     }
 
     private void drawFooter(GuiGraphicsExtractor graphics, CraftPlanPayload plan, int x, int y) {
-        int footerY = y + HEIGHT - 22;
+        int footerY = y + FOOTER_Y;
+
+        // §4.6 — Cancel, drawn only when this player has something running on this network. A button that
+        // cancels nothing would be a promise that there is a queue to manage on a network where there is not,
+        // which is the same rule the Workstations and Craft buttons follow on the terminal behind this panel.
+        boolean cancellable = plan.runningJobs() > 0;
+        if (cancellable) {
+            int cancelX = x + CANCEL_X;
+            VSPanel.inset(graphics, cancelX, footerY, CANCEL_WIDTH, FOOTER_HEIGHT);
+            graphics.centeredText(
+                    this.font,
+                    Component.translatable("gui.vstorage.craft.cancel", plan.runningJobs()),
+                    cancelX + CANCEL_WIDTH / 2,
+                    footerY + 5,
+                    AMBER);
+        }
 
         Component summary;
         if (plan.isTruncated()) {
@@ -354,7 +405,16 @@ final class PlannerOverlay {
         } else {
             summary = Component.translatable("gui.vstorage.craft.short");
         }
-        graphics.text(this.font, summary, x + 8, footerY + 5, VSPanel.LABEL, false);
+        // Clipped to whatever the buttons left behind rather than drawn at full length: with Cancel present
+        // there are 40 fewer pixels, and a summary that ran under it would read as one garbled word.
+        int summaryRoom = (cancellable ? CANCEL_X : CRAFT_X) - 12;
+        graphics.text(
+                this.font,
+                Component.literal(this.font.plainSubstrByWidth(summary.getString(), summaryRoom)),
+                x + 8,
+                footerY + 5,
+                VSPanel.LABEL,
+                false);
 
         boolean runnable = plan.isComplete();
         Component label;
@@ -368,12 +428,12 @@ final class PlannerOverlay {
             label = Component.translatable("gui.vstorage.craft.button");
         }
 
-        int buttonX = x + WIDTH - 78;
-        VSPanel.inset(graphics, buttonX, footerY, 70, 16);
+        int buttonX = x + CRAFT_X;
+        VSPanel.inset(graphics, buttonX, footerY, CRAFT_WIDTH, FOOTER_HEIGHT);
         graphics.centeredText(
                 this.font,
                 label,
-                buttonX + 35,
+                buttonX + CRAFT_WIDTH / 2,
                 footerY + 5,
                 runnable ? (this.confirmArmed ? AMBER : VSPanel.TEXT) : VSPanel.TEXT_DIM);
     }
@@ -426,14 +486,25 @@ final class PlannerOverlay {
             return this.clickRow(localX, localY - LIST_TOP);
         }
 
-        int footerY = HEIGHT - 22;
-        if (localY >= footerY && localY < footerY + 16 && localX >= WIDTH - 78) {
+        if (localY >= FOOTER_Y && localY < FOOTER_Y + FOOTER_HEIGHT) {
             // Blurring first only tidies an empty field — every keystroke has already been committed — but it
             // means a player who typed 64 and went straight for the button crafts 64.
             this.blurAmount();
-            this.pressCraft();
+            if (localX >= CRAFT_X) {
+                this.pressCraft();
+            } else if (localX >= CANCEL_X && this.hasRunningJobs()) {
+                // Hit-tested against the same condition that draws it, so a click cannot land on a button that
+                // is not there. One press, no arming — see the server handler for why.
+                this.ask(ItemResource.EMPTY, PlanEntry.NO_RECIPE, true);
+            }
         }
         return true;
+    }
+
+    /** Whether the last answer said this player has jobs running, i.e. whether Cancel is on screen. */
+    private boolean hasRunningJobs() {
+        CraftPlanPayload plan = this.menu.plan();
+        return plan != null && plan.runningJobs() > 0;
     }
 
     private boolean clickHeader(int localX) {

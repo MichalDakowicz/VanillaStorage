@@ -19,6 +19,7 @@ import vstorage.VanillaStorage;
 import vstorage.block.entity.ArtisanBenchBlockEntity;
 import vstorage.config.VSConfig;
 import vstorage.crafting.CraftPreferences;
+import vstorage.crafting.CraftingJobs;
 import vstorage.crafting.CraftingPlan;
 import vstorage.crafting.CraftingPlanner;
 import vstorage.crafting.PlanRows;
@@ -72,6 +73,22 @@ final class TerminalCrafting {
 
         recordChoice(player, payload);
 
+        // §4.6 — Cancel. Before the plan is resolved, so the count the reply carries is the count after the
+        // cancel rather than the one the player was looking at when they pressed it.
+        //
+        // **One click, deliberately, where the reserve confirmation of §5.3 takes two.** A confirmation exists
+        // to stand in the way of losing something, and a job holds no items — cancelling one loses queued work
+        // and nothing else. The click that reaches for Cancel is nearly always undoing a mistyped amount, so
+        // making it hard would be the confirmation working backwards, which is the same argument the August
+        // audit made for turning Void Overflow *off* in one click.
+        if (payload.cancelJobs()) {
+            int dropped = data.jobs().cancelFor(data, menu.network(), player.getUUID());
+            if (dropped > 0) {
+                player.sendSystemMessage(
+                        Component.translatable("hint.vstorage.craft_cancelled", dropped), true);
+            }
+        }
+
         Resolved resolved;
         try {
             resolved = resolve(menu, level, data, player, payload.resource(), payload.amount());
@@ -102,14 +119,35 @@ final class TerminalCrafting {
                         resolved.plan().crafts(),
                         resolved.upgrades().stepTicks(),
                         reserveDip(level, data, menu.network(), resolved.plan()),
-                        flags));
+                        flags,
+                        runningJobs(data, menu.network(), player)));
     }
 
-    /** "There is no plan." A real answer, so the screen stops waiting for one. */
+    /**
+     * "There is no plan." A real answer, so the screen stops waiting for one.
+     *
+     * <p>It still carries the running-job count, and that matters more than it looks: a player whose network
+     * has lost its bench gets no plan, and the Cancel button is the one control on the panel that still has
+     * work to do. Reporting zero here would hide the jobs it can still stop.
+     */
     private static void sendNothing(TerminalMenu menu, ServerPlayer player, CraftQueryPayload payload) {
+        NetworkGraphData data = menu.data();
+        int running = data == null ? 0 : runningJobs(data, menu.network(), player);
         PacketDistributor.sendToPlayer(
                 player,
-                new CraftPlanPayload(menu.containerId, payload.resource(), 0, List.of(), 0, 20, 0, 0));
+                new CraftPlanPayload(
+                        menu.containerId, payload.resource(), 0, List.of(), 0, 20, 0, 0, running));
+    }
+
+    /** How many jobs this player has running on this network, for the planner's Cancel button (§4.6). */
+    private static int runningJobs(NetworkGraphData data, int network, ServerPlayer player) {
+        int count = 0;
+        for (CraftingJobs.Job job : data.jobs().jobsOn(data, network)) {
+            if (job.owner().equals(player.getUUID())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** Queues the plan (§4.6, roadmap 3.9). */

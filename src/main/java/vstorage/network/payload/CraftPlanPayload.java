@@ -27,6 +27,10 @@ import vstorage.network.sync.PlanEntry;
  * @param stepTicks    what one step costs at this network's benches, for the time estimate
  * @param reserveDip   how many items the plan would take out of a reserve, or zero (§5.3)
  * @param flags        {@link #FLAG_COMPLETE} and {@link #FLAG_TRUNCATED}
+ * @param runningJobs  how many jobs the asking player already has running on this network, so the planner can
+ *                     offer to cancel them. Carried on the plan rather than pushed, because the planner re-asks
+ *                     after every change to the amount and every chip click — the count is therefore as fresh
+ *                     as the diagram beside it, and a screen nobody has open costs nothing to keep in step
  */
 public record CraftPlanPayload(
         int containerId,
@@ -36,7 +40,8 @@ public record CraftPlanPayload(
         int crafts,
         int stepTicks,
         int reserveDip,
-        int flags)
+        int flags,
+        int runningJobs)
         implements CustomPacketPayload {
 
     /** The plan accounts for everything and can be run. */
@@ -47,7 +52,7 @@ public record CraftPlanPayload(
 
     public static final Type<CraftPlanPayload> TYPE = new Type<>(VanillaStorage.id("craft_plan"));
 
-    /** Hand-rolled: {@link StreamCodec#composite} tops out at six components and this has eight. */
+    /** Hand-rolled: {@link StreamCodec#composite} tops out at six components and this has nine. */
     public static final StreamCodec<RegistryFriendlyByteBuf, CraftPlanPayload> STREAM_CODEC = StreamCodec.of(
             (buffer, payload) -> {
                 ByteBufCodecs.VAR_INT.encode(buffer, payload.containerId);
@@ -58,12 +63,14 @@ public record CraftPlanPayload(
                 ByteBufCodecs.VAR_INT.encode(buffer, payload.stepTicks);
                 ByteBufCodecs.VAR_INT.encode(buffer, payload.reserveDip);
                 ByteBufCodecs.VAR_INT.encode(buffer, payload.flags);
+                ByteBufCodecs.VAR_INT.encode(buffer, payload.runningJobs);
             },
             buffer -> new CraftPlanPayload(
                     ByteBufCodecs.VAR_INT.decode(buffer),
                     ItemResource.STREAM_CODEC.decode(buffer),
                     ByteBufCodecs.VAR_INT.decode(buffer),
                     PlanEntry.STREAM_CODEC.apply(ByteBufCodecs.list()).decode(buffer),
+                    ByteBufCodecs.VAR_INT.decode(buffer),
                     ByteBufCodecs.VAR_INT.decode(buffer),
                     ByteBufCodecs.VAR_INT.decode(buffer),
                     ByteBufCodecs.VAR_INT.decode(buffer),
