@@ -562,11 +562,28 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      * over twice and the first test round reported it as "amber corner doesn't appear but doesn't deposit": the
      * behaviour was right and the only thing missing was the pixel that says so. This pass runs above
      * everything, which is the only place a mark on top of an item can go.
+     *
+     * <p><b>Both halves of the keep list, not one.</b> This asked only {@link KeepList#keeps(ItemStack)} — pins
+     * and the {@code never_deposit} tag — while the server's quick deposit skips a slot if <em>either</em> that
+     * or {@link KeepList#keepsSlot} says so. With "keep hotbar" on, every hotbar slot was therefore protected
+     * and none of them was marked, which is the same shape of bug as the one above: the behaviour was right and
+     * the pixel that explains it was missing. The two reasons deliberately draw the same mark, because the
+     * question a player is asking is "will Space eat this" and not "which rule spared it".
+     *
+     * <p>Only the player's own slots can be kept, so a crafting-grid slot is skipped by the container check
+     * rather than by a slot-number range — the grid's container is not the inventory, and asking the object
+     * cannot drift the way a hardcoded range would.
      */
     private void drawPins(GuiGraphicsExtractor graphics) {
         KeepList keep = this.menu.keepList();
         for (Slot slot : this.menu.slots) {
-            if (slot.hasItem() && keep.keeps(slot.getItem())) {
+            if (!slot.hasItem()) {
+                continue;
+            }
+            boolean kept = keep.keeps(slot.getItem())
+                    || (slot.container instanceof Inventory inventory
+                            && keep.keepsSlot(inventory, slot.getSlotIndex()));
+            if (kept) {
                 int x = this.leftPos + slot.x;
                 int y = this.topPos + slot.y;
                 graphics.fill(x + 13, y - 1, x + 17, y + 3, 0xFFE0A030);
