@@ -41,6 +41,9 @@ public class VanillaStorage {
         // tickets it saved for us and force-loading silently stops working after a restart.
         vstorage.network.ChunkKeeper.register(modBus);
         VSCommands.register(NeoForge.EVENT_BUS);
+        // The gametests of `runGameTestServer`. Registering the loader is all this costs outside a test run; the
+        // functions themselves are only ever called by the test framework.
+        vstorage.gametest.VSGameTests.register(modBus);
 
         // OVERVIEW §9.1 — the Backpack Terminal Upgrade, if Sophisticated Core is installed. Everything this
         // touches lives behind one ModList check; see SophisticatedSupport on why the check cannot live in the
