@@ -73,6 +73,15 @@ public final class VSConfig {
         public final ModConfigSpec.BooleanValue spreadInserts;
 
         /**
+         * The deposit trail of §7 — "(config, on)", which is the spec asking for this switch by name.
+         *
+         * <p>A server setting rather than a client one because the particles are spawned server-side, which is
+         * how they reach everybody in the room rather than only the person who pressed the key. A player who
+         * wants them off for themselves has vanilla's own particle setting.
+         */
+        public final ModConfigSpec.BooleanValue routingParticles;
+
+        /**
          * Whether a network holds its own chunks loaded, so nothing on it is ever offline (§3.3, §4.11).
          *
          * <p>On by default, which reverses what §3.3 originally promised — see {@link vstorage.network.ChunkKeeper}
@@ -249,6 +258,12 @@ public final class VSConfig {
                             "so a delivery spreads round-robin rather than filling one container at a time.",
                             "Off by default: filling up keeps storage compact, which is what most builds want.")
                     .define("spreadInserts", false);
+
+            this.routingParticles = builder
+                    .comment("A short trail of item particles from a terminal to the cluster a deposit went",
+                            "into, so routing reads at a glance without opening the Hub's Flow tab. Drawn on",
+                            "the deposit itself, never on a tick, and capped at a few destinations.")
+                    .define("routingParticles", true);
 
             this.forceLoadChunks = builder
                     .comment("Whether a network keeps its own chunks loaded: every wiring block, every",

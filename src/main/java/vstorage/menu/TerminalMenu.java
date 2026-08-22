@@ -40,6 +40,7 @@ import vstorage.registry.VSMenus;
 import vstorage.settings.KeepList;
 import vstorage.settings.TerminalLayout;
 import vstorage.routing.NetworkRouter;
+import vstorage.routing.RoutingParticles;
 
 /**
  * The Storage Terminal's menu (OVERVIEW §7).
@@ -148,7 +149,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** Whether this network has an Artisan Bench, i.e. whether the Craft button exists at all (§4.6). */
     private boolean canCraft;
 
-    /** Whether this network carries a Tool Link, i.e. whether the Workstations button exists at all (§4.10). */
+    /**
+     * Whether a Tool Link on this network has adopted a workstation, i.e. whether the Workstations button
+     * exists at all (§4.10). Adoption, not existence — see {@link #hasStations(ServerLevel, NetworkGraphData,
+     * boolean)} on the server side.
+     */
     private boolean hasStations;
 
     /**
@@ -757,6 +762,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         Inventory inventory = player.getInventory();
         int network = this.network();
         boolean moved = false;
+        RoutingParticles.Batch trails = new RoutingParticles.Batch();
 
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (keep.keepsSlot(inventory, slot)) {
@@ -773,6 +779,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
             if (consumed > 0) {
                 inventory.setItem(slot, stack.copyWithCount(stack.getCount() - consumed));
                 moved = true;
+                // §7 — the trails, against one budget for the whole keypress rather than one per stack. A
+                // full inventory is up to thirty-six inserts, so a per-insert cap would be a hundred lines.
+                RoutingParticles.deposit(
+                        level, this.pos.asLong(), result.plan(), ItemResource.of(stack), trails);
             }
         }
 
@@ -816,6 +826,8 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return;
         }
         this.setCarried(carried.copyWithCount(carried.getCount() - consumed));
+        // §7 — where it went, drawn from the terminal you dropped it on.
+        RoutingParticles.deposit(level, this.pos.asLong(), result.plan(), resource);
     }
 
     private void withdraw(
@@ -1106,6 +1118,8 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (consumed > 0) {
             slot.setByPlayer(stack.copyWithCount(stack.getCount() - consumed));
             slot.setChanged();
+            // §7 — a shift-click is a deposit like any other and gets the same trail.
+            RoutingParticles.deposit(level, this.pos.asLong(), result.plan(), ItemResource.of(stack));
         }
         return ItemStack.EMPTY;
     }
