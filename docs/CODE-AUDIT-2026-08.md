@@ -27,12 +27,12 @@ serialises them, `NetworkRouter` honours all of them, and `ClusterSettingsPayloa
 screen only ever writes four: insert priority, extract priority, mode and filter (plus group). The tell is that
 these copy-with methods are never called from anywhere:
 
-| Method | Setting | Spec |
-| --- | --- | --- |
-| `ClusterSettings.withSticky` (`:188`) | Sticky — "accept only items already present", the arrows chest | §5.4 |
-| `ClusterSettings.withCapacityGuard` (`:175`) | Capacity guard — leave N slots free for hoppers and players | §5.4 |
-| `ClusterSettings.withVoidOverflow` (`:214`) | Void overflow — the cobble sink | §5.4 |
-| `ClusterSettings.withExtractStrategy` (`:227`) | `CONSOLIDATE` / `DRAIN_FULL` / `NEAREST` | §5.2 |
+| Method                                         | Setting                                                        | Spec |
+| ---------------------------------------------- | -------------------------------------------------------------- | ---- |
+| `ClusterSettings.withSticky` (`:188`)          | Sticky — "accept only items already present", the arrows chest | §5.4 |
+| `ClusterSettings.withCapacityGuard` (`:175`)   | Capacity guard — leave N slots free for hoppers and players    | §5.4 |
+| `ClusterSettings.withVoidOverflow` (`:214`)    | Void overflow — the cobble sink                                | §5.4 |
+| `ClusterSettings.withExtractStrategy` (`:227`) | `CONSOLIDATE` / `DRAIN_FULL` / `NEAREST`                       | §5.2 |
 
 Consequences, in order of how much they matter:
 
@@ -41,7 +41,7 @@ Consequences, in order of how much they matter:
   three as a per-cluster choice.
 - **Void overflow cannot be switched on.** §5.4 calls for it "explicit, off by default, double confirmation",
   and §6 names it among the destructive actions that confirm first. The confirmation dialogue does not exist
-  because the toggle does not exist. The mod is therefore *safer* than the spec, and the one item-destroying
+  because the toggle does not exist. The mod is therefore _safer_ than the spec, and the one item-destroying
   branch in `NetworkRouter.insert` is unreachable — but the feature is missing, not delivered.
 - **Sticky and capacity guard are missing features**, both named in §5.4 and both cited by name in the routing
   code that implements them (`NetworkRouter.java:118–124`).
@@ -51,8 +51,8 @@ already written and already correct.
 
 ### 1.2 §4.15's one hard rule is not enforced for upgrades
 
-§4.15: *"Contents and upgrades are never destroyed. A non-empty backpack is refused … installed upgrades must be
-removed first."* `SalvageRefusal.HAS_UPGRADES` exists (`salvage/SalvageRefusal.java:47`) and has a language
+§4.15: _"Contents and upgrades are never destroyed. A non-empty backpack is refused … installed upgrades must be
+removed first."_ `SalvageRefusal.HAS_UPGRADES` exists (`salvage/SalvageRefusal.java:47`) and has a language
 string (`en_us.json:350`, "Remove its upgrades first") — **and is never returned by any code path.** A grep
 across `src/` finds the declaration and nothing else.
 
@@ -69,8 +69,8 @@ blocks a salvage or an uncraft.
 ### 1.3 There are no gametests
 
 `build.gradle:61–72` wires `runGameTestServer` to `neoforge.enabledGameTestNamespaces = vstorage`, and
-`CLAUDE.md` says *"There is exactly one of these so far, which is worth knowing before treating a green run as
-coverage."* There are **zero**: no `@GameTest`, no `@TestHolder`, no gametest class anywhere in `src/`. A green
+`CLAUDE.md` says _"There is exactly one of these so far, which is worth knowing before treating a green run as
+coverage."_ There are **zero**: no `@GameTest`, no `@TestHolder`, no gametest class anywhere in `src/`. A green
 `runGameTestServer` currently means the server started.
 
 Related, and worth stating together: §10 names four CI-benchmarked targets. One of them has a harness —
@@ -99,7 +99,7 @@ if (settings.sticky() && !holdsItem) {
 ```
 
 A cluster that is both sticky and a void sink, and does not already hold the item, is added to `voidSinks` and
-*then* dropped from the candidate list. It never receives the item and it destroys the leftover anyway. The
+_then_ dropped from the candidate list. It never receives the item and it destroys the leftover anyway. The
 comment above the check explains carefully why `voidOverflow` is tested after mode and filter — the same
 argument applies to sticky and the check is on the wrong side of it. Move it below the `continue`.
 
@@ -112,17 +112,17 @@ Unreachable today because of 1.1, which is why it is last in this section rather
 CLAUDE.md's rule is that the overview wins and a disagreement means the overview is stale. These four are
 disagreements where the code made the better call.
 
-1. **§4.8 Storage Monitor** — spec: *"Left-click withdraws a stack."* Code: one item per click, a stack while
+1. **§4.8 Storage Monitor** — spec: _"Left-click withdraws a stack."_ Code: one item per click, a stack while
    sneaking (`StorageMonitorBlockEntity.withdrawAmount`, `:130`). The change is a recorded decision —
    `PHASE3-BUGS.md` §5, "Left-clicking a monitor took a whole stack — `[fixed]`" — but §4.8 was never updated.
-2. **§12 Tool Link recipe** — spec: *"iron block + amethyst block + Storage Chip + the station's own material."*
+2. **§12 Tool Link recipe** — spec: _"iron block + amethyst block + Storage Chip + the station's own material."_
    Code: one shapeless recipe, iron block + amethyst block + chip (`VSRecipes.java:202`). This is correct:
    §4.10 makes the supported station list open-ended by rule, so "the station's own material" cannot be
    expressed as recipes for stations that do not exist yet. The spec line is unimplementable and should be
    rewritten, not the recipe.
-3. **§11 Storage Manual** — spec: *"given on first Storage Chip craft."* Code: a shapeless recipe
+3. **§11 Storage Manual** — spec: _"given on first Storage Chip craft."_ Code: a shapeless recipe
    (`VSRecipes.java:127`). Craftable, never granted.
-4. **§4.12 Config Card** — spec: *"**Named** filter template."* The card carries a `NodeSettings` with no name
+4. **§4.12 Config Card** — spec: _"**Named** filter template."_ The card carries a `NodeSettings` with no name
    field. (It also carries more than a filter — see §4.7 below.)
 
 ---
@@ -131,18 +131,18 @@ disagreements where the code made the better call.
 
 These are small, all cosmetic or ergonomic, and all inside a TASKLIST line that reads as done.
 
-1. **Two of six terminal sorts are missing.** §7 lists *Name / Count / Mod / Recently added / Durability /
-   Cluster order*. `TerminalView.Sort` (`client/screen/TerminalView.java:44`) has `NAME`, `COUNT`, `MOD`,
+1. **Two of six terminal sorts are missing.** §7 lists _Name / Count / Mod / Recently added / Durability /
+   Cluster order_. `TerminalView.Sort` (`client/screen/TerminalView.java:44`) has `NAME`, `COUNT`, `MOD`,
    `DURABILITY`. No "recently added", no "cluster order". TASKLIST 1.27 and 2.6 are `[x]`. The search vocabulary
    beside it is complete — `@`, `#`, `$`, `*`, `>`/`<`, `%`, `damaged`, `!` negation, all ANDed — and matches
    both §7 and §4.13.
-2. **No "?" button on any screen.** §11: *"every screen has a '?' that opens the relevant page."* `ManualScreen`
-   is constructed from exactly one place, `VSClientInput:41`, the item's own right-click. §11's *"every book
-   entry links to the recipe"* is also absent. TASKLIST 2.13 is `[x]`. (The manual itself is generous — 14
+2. **No "?" button on any screen.** §11: _"every screen has a '?' that opens the relevant page."_ `ManualScreen`
+   is constructed from exactly one place, `VSClientInput:41`, the item's own right-click. §11's _"every book
+   entry links to the recipe"_ is also absent. TASKLIST 2.13 is `[x]`. (The manual itself is generous — 14
    chapters against §11's 11.)
-3. **The Armory Rack model does not show its contents.** §4.13: *"the model displays the last few items placed
+3. **The Armory Rack model does not show its contents.** §4.13: _"the model displays the last few items placed
    (a sword, a bow, a helmet on pegs), so a wall of racks reads as an armoury rather than as a wall of
-   identical blocks."* Only one block entity renderer is registered in the whole mod
+   identical blocks."_ Only one block entity renderer is registered in the whole mod
    (`VanillaStorageClient:80`, the Storage Monitor); the rack is a static orientable model
    (`VSModels.java:55`). TASKLIST 2.7 is `[x]`.
 4. **The spec contradicts itself about the rack's back face.** §4.13 gives the rack a "camouflageable back
@@ -154,7 +154,7 @@ These are small, all cosmetic or ergonomic, and all inside a TASKLIST line that 
 
 ## 4. Already-tracked gaps, with their concrete consequence
 
-Not defects — TASKLIST has them as `[ ]`. Recorded because the *effect* of one of them is bigger than its task
+Not defects — TASKLIST has them as `[ ]`. Recorded because the _effect_ of one of them is bigger than its task
 line suggests.
 
 **§9.2 Sophisticated Storage specifics (TASKLIST 4.10).** `vstorage:priority/drawer_like` and
@@ -162,10 +162,10 @@ line suggests.
 (`src/generated/server/data/vstorage/tags/block/priority/`). Nothing in the mod, and nothing Sophisticated
 ships, puts a limited barrel in the drawer tag. So with Sophisticated Storage installed:
 
-- §5.5's headline row, *limited barrel → **+20 / +20**, "drawer-first out of the box"*, does not happen. A
+- §5.5's headline row, _limited barrel → **+20 / +20**, "drawer-first out of the box"_, does not happen. A
   limited barrel sits at 0/0 like a vanilla chest.
-- §5.5's *upgraded barrel / chest → +10 / +10* does not happen either.
-- §9.2's *"They carry the drawer priority tag"* is not true.
+- §5.5's _upgraded barrel / chest → +10 / +10_ does not happen either.
+- §9.2's _"They carry the drawer priority tag"_ is not true.
 
 Worth separating out what **does** work: because routing goes through the container's item capability, limited
 barrels' per-slot limits, upgrade-modified capacity and their void/compacting upgrades are honoured by
@@ -173,8 +173,8 @@ construction, exactly as §9.2 asks — that half needs no code. What is missing
 the two remaining §9.2 bullets (warn when a Sophisticated controller already claims a container; read their
 display and lock state).
 
-**§9.3 Jade/WTHIT + Curios (TASKLIST 4.11).** §4.2 promises the Storage Link *"shows the cluster's item count on
-hover (Jade/WTHIT)"*. No Jade integration exists, so that line of §4.2 is unfulfilled by a Phase 4 task, not by
+**§9.3 Jade/WTHIT + Curios (TASKLIST 4.11).** §4.2 promises the Storage Link _"shows the cluster's item count on
+hover (Jade/WTHIT)"_. No Jade integration exists, so that line of §4.2 is unfulfilled by a Phase 4 task, not by
 an oversight.
 
 ---
@@ -183,15 +183,15 @@ an oversight.
 
 Nothing here changes behaviour; all of it is noise a future round would have to read past.
 
-| Location | What |
-| --- | --- |
-| `block/NetworkHubBlock.java:79` | `warnConflict` — unused private method, superseded by `PlacementNotices`. The only genuinely unreachable private method in the mod. |
-| `block/StorageLinkBlock.java:55` | `hint` — unused package-private method. |
-| `automation/NodeRole.java` | `acceptsPatternEntries` — unused. The rule it describes is enforced directly in `AutomationNodeBlockEntity.runStock`, which reads `filter().items()`. |
-| `routing/NetworkRouter.java:412` | `execute(…, boolean inserting)` — only ever called with `false` (`:251`). The `insertIntoCluster` branch is dead; `executeInsert` is the live insert path. Drop the parameter. |
-| `compat/sophisticated/SophisticatedHooks.onStorageOpened` | The debug probe from this branch's last five commits. Log-once diagnostic; remove before merge. |
-| Unused imports | `NetworkHubBlock` (`NetworkStatus`), `StorageLinkBlock` (`ChatFormatting`, `VSConfig`, `NetworkStatus`), `StorageTerminalBlock` (`NetworkStatus`), `TerminalMenu` (`LongList`, `LongSet`, `EquipmentSlot`, `ClusterAccess`), `WirelessLink` (`ByteBufCodecs`). |
-| `client/screen/TerminalView.java` | `java.util.Map` imported twice. |
+| Location                                                  | What                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `block/NetworkHubBlock.java:79`                           | `warnConflict` — unused private method, superseded by `PlacementNotices`. The only genuinely unreachable private method in the mod.                                                                                                                            |
+| `block/StorageLinkBlock.java:55`                          | `hint` — unused package-private method.                                                                                                                                                                                                                        |
+| `automation/NodeRole.java`                                | `acceptsPatternEntries` — unused. The rule it describes is enforced directly in `AutomationNodeBlockEntity.runStock`, which reads `filter().items()`.                                                                                                          |
+| `routing/NetworkRouter.java:412`                          | `execute(…, boolean inserting)` — only ever called with `false` (`:251`). The `insertIntoCluster` branch is dead; `executeInsert` is the live insert path. Drop the parameter.                                                                                 |
+| `compat/sophisticated/SophisticatedHooks.onStorageOpened` | The debug probe from this branch's last five commits. Log-once diagnostic; remove before merge.                                                                                                                                                                |
+| Unused imports                                            | `NetworkHubBlock` (`NetworkStatus`), `StorageLinkBlock` (`ChatFormatting`, `VSConfig`, `NetworkStatus`), `StorageTerminalBlock` (`NetworkStatus`), `TerminalMenu` (`LongList`, `LongSet`, `EquipmentSlot`, `ClusterAccess`), `WirelessLink` (`ByteBufCodecs`). |
+| `client/screen/TerminalView.java`                         | `java.util.Map` imported twice.                                                                                                                                                                                                                                |
 
 ### One performance note
 
@@ -217,7 +217,7 @@ All of this is welcome; it is listed because you asked to be told. Nothing here 
 3. **Multi-tier salvage walk.** §4.14 describes one tier step (netherite → the diamond item beneath it). The
    code walks up to eight, so a modded five-tier tool returns each upgrade material it was actually paid for.
 4. **Insert re-planning.** `NetworkRouter.MAX_INSERT_ROUNDS` re-plans up to three times around clusters that
-   accepted *nothing*. §5.6 says plans are caps rather than promises but describes carrying a shortfall forward,
+   accepted _nothing_. §5.6 says plans are caps rather than promises but describes carrying a shortfall forward,
    not re-planning. The comment records the case that motivated it (a rack outranking chests and then declining
    cobblestone), which is a real bug this prevents.
 5. **Per-block ordering inside a winning cluster.** `ContainerDefaults.blockPriority` plus

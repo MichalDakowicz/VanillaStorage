@@ -1,9 +1,6 @@
 package vstorage.block;
 
-import it.unimi.dsi.fastutil.longs.LongList;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -19,9 +16,7 @@ import org.jspecify.annotations.Nullable;
 import vstorage.block.entity.NetworkHubBlockEntity;
 import vstorage.network.NetworkGraphData;
 import vstorage.network.PlacementNotices;
-import vstorage.network.graph.NetworkStatus;
 import vstorage.network.graph.NodeKind;
-import vstorage.network.graph.PackedPos;
 
 /**
  * Network Hub — the anchor, and the only configuration surface (OVERVIEW §4.1, §6).
@@ -73,22 +68,6 @@ public class NetworkHubBlock extends NetworkNodeBlock implements EntityBlock {
         }
 
         NetworkGraphData.get(serverLevel).notices().queue(player, pos, PlacementNotices.Kind.HUB);
-    }
-
-    /** Names every hub in the conflict, because there is no basis for picking one of them as the real owner. */
-    private static void warnConflict(ServerPlayer player, NetworkGraphData data, int network) {
-        LongList hubs = data.wiring().conflictingHubs(network);
-        StringBuilder positions = new StringBuilder();
-        for (int i = 0; i < hubs.size(); i++) {
-            if (i > 0) {
-                positions.append(", ");
-            }
-            positions.append(PackedPos.toShortString(hubs.getLong(i)));
-        }
-        player.sendSystemMessage(
-                Component.translatable("warning.vstorage.hub_conflict", hubs.size(), positions.toString())
-                        .withStyle(ChatFormatting.RED),
-                false);
     }
 
     /**

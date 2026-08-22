@@ -58,6 +58,19 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     private static final int WARN_COLOUR = 0xFFE0A030;
 
+    /** How long a refused {@code #tag} entry keeps saying so. Long enough to read, short enough to forget. */
+    private static final int REFUSAL_TICKS = 60;
+
+    /**
+     * Ticks left on the "a stock list needs real items" line.
+     *
+     * <p>A timed line rather than a dialog: the refusal is about one keystroke, and a modal for it would be
+     * heavier than the mistake. Counted down in {@link #containerTick} rather than compared against a wall
+     * clock, because the screen is already being ticked and a tick count is the unit everything else here uses.
+     * Client-only state, because nothing was sent.
+     */
+    private int patternRefusedTicks;
+
     private @Nullable Button redstoneButton;
     private @Nullable Button roundRobinButton;
     private @Nullable Button stockDownButton;
@@ -121,6 +134,9 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
             this.redstoneButton.setMessage(this.redstoneLabel());
             this.roundRobinButton.setMessage(this.roundRobinLabel());
         }
+        if (this.patternRefusedTicks > 0) {
+            this.patternRefusedTicks--;
+        }
     }
 
     // --------------------------------------------------------------- drawing
@@ -165,6 +181,17 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
                     41,
                     VSPanel.TEXT,
                     false);
+            if (this.patternRefusedTicks > 0) {
+                // §4.7 — a stock list names items, so a #tag or @mod entry was refused rather than accepted
+                // and quietly ignored. Drawn over the label it replaces, so it cannot be missed.
+                graphics.text(
+                        this.font,
+                        Component.translatable("gui.vstorage.node.stock_needs_items"),
+                        CONTENT_X + 6,
+                        MODE_Y,
+                        WARN_COLOUR,
+                        false);
+            }
         } else {
             graphics.text(
                     this.font,
@@ -354,10 +381,25 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
         this.send(this.menu.settings().withFilter(filter.withItems(items)));
     }
 
-    /** Adds whatever the box holds: {@code #tag}, {@code @mod}, or an item id. */
+    /**
+     * Adds whatever the box holds: {@code #tag}, {@code @mod}, or an item id.
+     *
+     * <p><b>A Stock Node refuses the first two, out loud.</b> §4.7 says it reads only the filter's explicit item
+     * entries — "keep 64 of this here" needs a specific item and {@code #logs} does not name one — and
+     * {@link NodeRole#acceptsPatternEntries} is that rule. It used to be enforced only by
+     * {@code runStock} reading {@code items()} and ignoring the rest, which meant a player could type
+     * {@code #logs} into a Stock Node, watch it appear in the list, and get no explanation for why nothing was
+     * ever stocked. Refusing at the point of typing is the same information delivered where it is useful.
+     */
     private void addEntry(String raw) {
         String text = raw.trim();
         if (text.isEmpty()) {
+            return;
+        }
+
+        boolean pattern = text.startsWith("#") || text.startsWith("@");
+        if (pattern && !this.menu.role().acceptsPatternEntries()) {
+            this.patternRefusedTicks = REFUSAL_TICKS;
             return;
         }
 

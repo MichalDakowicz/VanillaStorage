@@ -1,8 +1,6 @@
 package vstorage.block;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.server.level.ServerPlayer;
@@ -10,10 +8,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
-import vstorage.config.VSConfig;
 import vstorage.network.NetworkGraphData;
 import vstorage.network.PlacementNotices;
-import vstorage.network.graph.NetworkStatus;
 import vstorage.network.graph.NodeKind;
 
 /**
@@ -49,10 +45,5 @@ public class StorageLinkBlock extends NetworkNodeBlock {
         // Queued rather than answered: this runs in the same tick the placement was queued in, so the graph
         // here still predates the block in the player's hand (see PlacementNotices).
         NetworkGraphData.get(serverLevel).notices().queue(player, pos, PlacementNotices.Kind.LINK);
-    }
-
-    /** An actionbar line: present enough to read while building, gone before it becomes noise. */
-    static void hint(ServerPlayer player, String translationKey) {
-        player.sendSystemMessage(Component.translatable(translationKey), true);
     }
 }

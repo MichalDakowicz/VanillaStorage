@@ -25,7 +25,6 @@ import vstorage.block.entity.StorageTerminalBlockEntity;
 import vstorage.network.NetworkGraphData;
 import vstorage.settings.TerminalLayout;
 import vstorage.network.PlacementNotices;
-import vstorage.network.graph.NetworkStatus;
 import vstorage.network.graph.NodeKind;
 
 /**
