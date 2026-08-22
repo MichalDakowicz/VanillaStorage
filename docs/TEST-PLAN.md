@@ -1,6 +1,6 @@
 # Vanilla Storage — the test plan
 
-One plan, replacing the eight that came before it. Those had 675 rows across six sessions; this has 118 in one
+One plan, replacing the eight that came before it. Those had 675 rows across six sessions; this has 119 in one
 build, because 372 of those rows had never been run and a plan nobody has time for tests nothing.
 
 **How to use it.** Three lanes, in order. Each is self-contained and each ends somewhere sensible, so stopping
@@ -16,60 +16,55 @@ Write in **Result**: `OK`, or *what actually happened*. Leave it blank if you di
 "not run", and that is a real and useful answer. **Do not write `cant check`**: if a row is blocked by an
 earlier failure, write `blocked by <row>` so it comes back next round instead of being explained away.
 
-★ marks a row that has **never been tested**. There are 69 of them.
+★ marks a row that has **never been tested**. There are 70 of them.
 
 ---
 
-## Setup — once, five minutes
+## Setup — one command, two minutes
 
-Creative, any world you do not mind building in. Then paste this in one go:
+1. Copy `docs/dev/` into `<world>/datapacks/vstest/` — the layout is in the header of
+   `docs/dev/smoke-test.mcfunction`, and `setup.mcfunction` goes beside the others as
+   `data/vstest/function/setup.mcfunction`.
+2. Creative, `/reload`, clear about a dozen inventory slots, then:
 
 ```
+/function vstest:setup
 /gamerule doDaylightCycle false
 /gamerule doMobSpawning false
-/give @s vstorage:network_hub 4
-/give @s vstorage:storage_trim 64
-/give @s vstorage:storage_link 8
-/give @s vstorage:storage_terminal 4
-/give @s vstorage:crafting_terminal 2
-/give @s vstorage:tuner
-/give @s vstorage:storage_manual
-/give @s vstorage:config_card 4
-/give @s vstorage:import_node 4
-/give @s vstorage:export_node 4
-/give @s vstorage:stock_node 4
-/give @s vstorage:artisan_bench 2
-/give @s vstorage:salvage_bench 2
-/give @s vstorage:armory_rack 4
-/give @s vstorage:storage_monitor 4
-/give @s vstorage:tool_link 4
-/give @s vstorage:backpack_dock 2
-/give @s vstorage:resonator 2
-/give @s vstorage:beacon_uplink 2
-/give @s vstorage:echo_anchor 2
-/give @s vstorage:wireless_terminal 2
-/give @s vstorage:sub_recipe_upgrade 2
-/give @s vstorage:bulk_upgrade 2
-/give @s vstorage:speed_upgrade 3
-/give @s vstorage:workstation_upgrade 2
-/give @s minecraft:chest 32
-/give @s minecraft:barrel 16
-/give @s minecraft:cobblestone 64
-/give @s minecraft:iron_ingot 64
-/give @s minecraft:oak_log 64
-/give @s minecraft:coal 64
-/give @s minecraft:raw_iron 64
-/give @s minecraft:shulker_box
-/give @s minecraft:iron_pickaxe
-/give @s minecraft:diamond_pickaxe
-/give @s minecraft:netherite_pickaxe
-/give @s minecraft:furnace
-/give @s minecraft:grindstone
-/give @s minecraft:anvil
 ```
 
-Damage a pickaxe by hitting stone, enchant one at a table, and rename one at an anvil — lane 2's salvage
-section needs one of each and making them is the slowest part of it.
+That hands you **eight chests, already stocked**. Place them wherever your base wants them — they are chest
+items carrying their contents, so the chest you put down is already full.
+
+| Chest | What is in it |
+| --- | --- |
+| **Vanilla Storage Kit** *(named, gold)* | Every block and item this mod adds, one slot each |
+| **Test Support Kit** *(named, gold)* | The vanilla side: 164 iron blocks — exactly a four-layer beacon — plus a beacon, bookshelves, enchanting table, anvil, grindstone, furnaces, dyes, hoppers, redstone, and a shulker box already holding bread and torches |
+| **Six unnamed chests** | The test contents. **Place these six in a row, touching** — they become one cluster, and a Storage Link adopts all six at once |
+
+The two kits are named so you can find them in a full inventory. The six content chests are deliberately
+unnamed: they are just stuff, and naming them would imply they meant something.
+
+What is in the six, and why:
+
+- **Building blocks, eight kinds of log, ores and ingots, food and materials.** Enough variety that the
+  search, sort and grouping rows have something to bite on. The ore chest already holds iron, which is what
+  makes the top-up pass visible with no configuration. Bread and torches are what the Backpack Dock's stock
+  list asks for.
+- **Ten iron pickaxes at ten different wears.** Two salvage rows depend on the exact numbers: an iron pickaxe
+  has 250 durability, so `damage 125` is the half-worn one the bench must **refuse**.
+- **One of every case the Salvage Bench answers differently:** fresh, nearly-broken netherite, enchanted,
+  renamed, curse-only, elytra, trident, totem, armour.
+
+**No hand-crafting needed.** The damaged, enchanted and renamed tools the salvage rows want are already made.
+
+**Third-party mods.** `gradlew runClient` now boots with whatever jars are in the project's `mods/` folder —
+they are copied into the run folder first, so they load through the ordinary mod-folder path rather than off
+the classpath. That is what makes lane 2E (Sophisticated) and the Jade rows runnable at all. Gametests and
+datagen are deliberately left out of that, so neither depends on which mods happen to be installed.
+
+**If the function will not load**, the eight `/give` lines are in `docs/dev/setup.mcfunction` and can be pasted
+into chat one at a time instead — the file is plain commands with `#` comments.
 
 **The three commands that answer everything:** `/vstorage graph`, `/vstorage index`,
 `/vstorage cluster <link pos>`. When a row says "check the graph", that is what it means.
@@ -89,9 +84,9 @@ Build the base and check the ten things that changed in the last round. If this 
 | # | Do | Expect | Result |
 | --- | --- | --- | --- |
 | 1 | Place a Network Hub. Run out a line of 6 Storage Trims from it | Trims are full solid cubes. `/vstorage graph` shows one network, one hub | |
-| 2 | Build a wall of 6 chests touching each other, put a Storage Link against it | Actionbar names what it adopted. `/vstorage cluster <link>` lists all 6 chests | |
-| 3 | Put a Storage Terminal on the trim run and open it | Opens. Empty grid says *"Nothing stored yet"*, not *"Reading the network"* forever | |
-| 4 | Throw cobble, iron and logs into the chests by hand, reopen the terminal | All three listed with correct counts, within a second or two | |
+| 2 | Put the six unnamed chests in a row, run the trims to them, place a Storage Link against any of them | Actionbar names what it adopted. `/vstorage cluster <link>` lists **all six** — they touch, so they are one cluster | |
+| 3 | Put a Storage Terminal on the trim run and open it | Opens **already full** — the wall's contents, within a second or two. Never stuck on *"Reading the network"* | |
+| 4 | Put a lone chest somewhere on the cluster, drop cobble in it **by hand**, watch the terminal | The count appears without you touching the terminal — this is the diff scan noticing an outside change | |
 | 5 | Sneak-scroll the hub, a trim and the terminal | Frame material cycles on each. Break one and it drops **the variant you set**, not oak | |
 | 6 | Mine hub, trim, link and terminal with a pickaxe, then place them back | All drop themselves and break in about a second. By hand: slow, drops nothing | |
 | 7 | Right-click a trim with a dye, then with a plain block. Sneak-right-click it empty-handed | Dyes; then wears the block as a facade; then gives the donor block back | |
@@ -136,13 +131,14 @@ the bugs are**, simply because nothing has looked yet.
 | # | Do | Expect | Result |
 | --- | --- | --- | --- |
 | 26 ★ | Place a Salvage Bench on the trim run, open it | Three panes: candidates, queue, yield. `/vstorage graph` counts it as an access block | |
-| 27 ★ | Put ten damaged tools in the network, look at the candidates pane | All listed, **worst durability first**, with matching durability bars | |
+| 27 ★ | Open the bench and look at the candidates pane (one of the six already holds ten pickaxes at ten wears) | All listed, **worst durability first**, with matching durability bars | |
 | 28 ★ | Hold a damaged tool in your own inventory | Listed too, marked *"on you"* rather than *"in network"* | |
 | 29 ★ | Left-click a candidate, then right-click one | Left queues 1; right queues up to 64. Middle pane shows the exact yield | |
 | 30 ★ | Queue a **fresh iron pickaxe** | `1 iron ingot, 1 stick` | |
 | 31 ★ | Queue a **half-worn iron pickaxe** | Refused: *"Too worn to return anything"* | |
 | 32 ★ | Queue a fresh **netherite** pickaxe, then a nearly-broken one | Both give **1 netherite ingot**, in a different colour. Tier material is never scaled | |
-| 33 ★ | Queue an enchanted tool, a renamed tool, an elytra, a full shulker box | Four different refusals, each naming its reason. Clicking the shulker row empties it into the network | |
+| 33 ★ | Queue the enchanted pickaxe, the renamed one, the elytra, and the totem | Three different refusals — *Enchanted*, *Named*, *Cannot be salvaged*. The totem is **not listed at all**: no durability, so it is not a candidate | |
+| 33a ★ | Queue the **curse-only** pickaxe (Vanishing Curse, damaged) | **Accepted.** A grindstone cannot strip a curse, so refusing it would be impossible advice — add a real enchantment and it is refused again | |
 | 34 ★ | Queue several enchanted tools at once | *"N skipped: Enchanted…"* as **one** line, not N lines | |
 | 35 ★ | Press **Salvage** once | Label becomes *"Click again to confirm"*. Check `/vstorage index` — **nothing consumed yet** | |
 | 36 ★ | Add a row, look at the button | Back to *"Salvage"*. An edit takes the confirmation away | |
@@ -198,7 +194,7 @@ the bugs are**, simply because nothing has looked yet.
 | 71 ★ | Deposit 64 cobble while the cluster's chests have room | Lands in the **chests**, not the pack — a dock is −20 insert | |
 | 72 ★ | Fill every chest, deposit again | Now it goes in the pack. −20 is a low priority, not a refusal | |
 | 73 ★ | Dock a box with items, **reload the world** | Still docked, still holding the same items. *This is the row that catches missing serialization* | |
-| 74 ★ | Write a Config Card at an Export Node with torches + bread, right-click the dock with it, then right-click empty-handed | *"Stocked n item(s) from the network"*; the pack holds them | |
+| 74 ★ | Write a Config Card at an Export Node filtered to torches + bread, right-click the dock with it, then right-click empty-handed | *"Stocked n item(s) from the network"*; the pack holds them | |
 
 ## 2E. Sophisticated backpack strip (~10 min) ★ all new — **skip if Sophisticated is not installed**
 
