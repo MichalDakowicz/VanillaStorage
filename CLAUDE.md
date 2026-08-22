@@ -33,7 +33,7 @@ scanner, `routing/` insert and extract planning, `settings/` the per-cluster and
 | `docs/OVERVIEW.md` | **The spec.** Numbered sections (§4.7, §5.5, …). Code comments cite these; keep the citations true. Behaviour questions are answered here, not by reading code. |
 | `docs/TASKLIST.md` | Living checklist derived from the overview, by phase. `[x]` done, `[~]` partial. Update the boxes when you finish something. |
 | `docs/API-NOTES-26.2.md` | Every 26.2 API fact that was *verified against decompiled sources* rather than remembered. 26.x renamed a great deal (`ResourceLocation` → `Identifier`, and much more). **Add to it whenever you check a signature.** |
-| `docs/PHASE*-TEST-PLAN*.md` | Manual test plans, one per phase, filled in by the user in a real game. The **Result** column is the user's writing — do not edit or reorder existing rows; moving them invalidates results already recorded. |
+| `docs/TEST-PLAN.md` | **The** manual test plan, filled in by the user in a real game. One file, three lanes (smoke / never-tested backlog / regression). The **Result** column is the user's writing — do not edit or reorder existing rows; moving them invalidates results already recorded. It replaced eight per-phase plans whose 675 rows nobody had time for; if you add rows, add them to a lane, and keep the count something a person can finish in a sitting. |
 | `docs/PHASE*-BUGS.md` | The write-up of what a test round found: what happened, why, what changed, and an explicit "not fixed, and why" section. One per round. |
 | `docs/dev/*.mcfunction` | Datapack smoke/route/perf tests for things that need a live world. Install instructions are in the header comment of each file. |
 
@@ -129,7 +129,7 @@ Three layers, and each exists because the layer above it cannot cover that groun
    three phases while there were none at all, and `runGameTestServer` passed the whole time — if you add one,
    update the number, and if the number looks suspiciously round, grep before believing it. The framework is
    data-driven in 26.2 and has one trap that costs an afternoon; see `API-NOTES-26.2.md` §23.
-3. **Manual test plans** (`docs/PHASE*-TEST-PLAN.md`) — the user, in a real game, with a real build. This is
+3. **The manual test plan** (`docs/TEST-PLAN.md`) — the user, in a real game, with a real build. This is
    where almost every real bug has actually been found, because the failures are in placement, rendering,
    gestures and timing rather than in arithmetic.
 

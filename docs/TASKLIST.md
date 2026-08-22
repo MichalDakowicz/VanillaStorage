@@ -197,9 +197,10 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
       a crafting grid, and Phase 1 has no crafting grid** — the Crafting Terminal is 3.6, and the handler lands
       beside this one then. EMI and REI plug into the same bridge and are not done.)*
 
-> **`docs/PHASE1-TEST-PLAN.md`** is the manual counterpart to the harness below: every Phase 1 promise as a
+> **`docs/TEST-PLAN.md`** is the manual counterpart to the harness below: every promise as a
 > *do this → expect exactly that* row, with a blank column to fill in. It is the thing to run before calling a
-> phase done, because most of what Phase 1 claims is a claim about what a player sees.
+> phase done, because most of what this mod claims is a claim about what a player sees. The per-phase plans it
+> replaced, and their recorded results, are in git history at `2afac29`.
 
 > **Phase 1 is complete**, with 1.33 partial for the reason given above. A network built out of chests, a link,
 > trims and a hub now indexes itself, routes inserts and extracts by priority with filters and reserves, and is

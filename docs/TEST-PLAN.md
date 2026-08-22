@@ -1,0 +1,308 @@
+# Vanilla Storage — the test plan
+
+One plan, replacing the eight that came before it. Those had 675 rows across six sessions; this has 118 in one
+build, because 372 of those rows had never been run and a plan nobody has time for tests nothing.
+
+**How to use it.** Three lanes, in order. Each is self-contained and each ends somewhere sensible, so stopping
+after any lane leaves a useful result rather than a half-finished one.
+
+| Lane | What it is | Time | Run it when |
+| --- | --- | --- | --- |
+| **1 — Smoke** | Does the mod work, and do the ten changes nobody has played yet | ~25 min | Every build |
+| **2 — Backlog** | The five features that shipped and have **never** been in a game | ~20 min each | Once, then only after touching them |
+| **3 — Regression** | What already passed once | ~30 min | Only if lane 1 turns up something odd |
+
+Write in **Result**: `OK`, or *what actually happened*. Leave it blank if you did not get to it — blank means
+"not run", and that is a real and useful answer. **Do not write `cant check`**: if a row is blocked by an
+earlier failure, write `blocked by <row>` so it comes back next round instead of being explained away.
+
+★ marks a row that has **never been tested**. There are 69 of them.
+
+---
+
+## Setup — once, five minutes
+
+Creative, any world you do not mind building in. Then paste this in one go:
+
+```
+/gamerule doDaylightCycle false
+/gamerule doMobSpawning false
+/give @s vstorage:network_hub 4
+/give @s vstorage:storage_trim 64
+/give @s vstorage:storage_link 8
+/give @s vstorage:storage_terminal 4
+/give @s vstorage:crafting_terminal 2
+/give @s vstorage:tuner
+/give @s vstorage:storage_manual
+/give @s vstorage:config_card 4
+/give @s vstorage:import_node 4
+/give @s vstorage:export_node 4
+/give @s vstorage:stock_node 4
+/give @s vstorage:artisan_bench 2
+/give @s vstorage:salvage_bench 2
+/give @s vstorage:armory_rack 4
+/give @s vstorage:storage_monitor 4
+/give @s vstorage:tool_link 4
+/give @s vstorage:backpack_dock 2
+/give @s vstorage:resonator 2
+/give @s vstorage:beacon_uplink 2
+/give @s vstorage:echo_anchor 2
+/give @s vstorage:wireless_terminal 2
+/give @s vstorage:sub_recipe_upgrade 2
+/give @s vstorage:bulk_upgrade 2
+/give @s vstorage:speed_upgrade 3
+/give @s vstorage:workstation_upgrade 2
+/give @s minecraft:chest 32
+/give @s minecraft:barrel 16
+/give @s minecraft:cobblestone 64
+/give @s minecraft:iron_ingot 64
+/give @s minecraft:oak_log 64
+/give @s minecraft:coal 64
+/give @s minecraft:raw_iron 64
+/give @s minecraft:shulker_box
+/give @s minecraft:iron_pickaxe
+/give @s minecraft:diamond_pickaxe
+/give @s minecraft:netherite_pickaxe
+/give @s minecraft:furnace
+/give @s minecraft:grindstone
+/give @s minecraft:anvil
+```
+
+Damage a pickaxe by hitting stone, enchant one at a table, and rename one at an anvil — lane 2's salvage
+section needs one of each and making them is the slowest part of it.
+
+**The three commands that answer everything:** `/vstorage graph`, `/vstorage index`,
+`/vstorage cluster <link pos>`. When a row says "check the graph", that is what it means.
+
+**Reading conventions.** *Actionbar* is the line above the hotbar. *Cluster* = containers touching face-to-face.
+*Network* = clusters + trims + hub + access blocks. A **restart** means quit to title and back — needed only in
+lane 3's config block, which is why that block is last.
+
+---
+
+# Lane 1 — Smoke (~25 min)
+
+Build the base and check the ten things that changed in the last round. If this lane is green, the mod works.
+
+## 1A. Build it (one continuous build, ~6 min)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 1 | Place a Network Hub. Run out a line of 6 Storage Trims from it | Trims are full solid cubes. `/vstorage graph` shows one network, one hub | |
+| 2 | Build a wall of 6 chests touching each other, put a Storage Link against it | Actionbar names what it adopted. `/vstorage cluster <link>` lists all 6 chests | |
+| 3 | Put a Storage Terminal on the trim run and open it | Opens. Empty grid says *"Nothing stored yet"*, not *"Reading the network"* forever | |
+| 4 | Throw cobble, iron and logs into the chests by hand, reopen the terminal | All three listed with correct counts, within a second or two | |
+| 5 | Sneak-scroll the hub, a trim and the terminal | Frame material cycles on each. Break one and it drops **the variant you set**, not oak | |
+| 6 | Mine hub, trim, link and terminal with a pickaxe, then place them back | All drop themselves and break in about a second. By hand: slow, drops nothing | |
+| 7 | Right-click a trim with a dye, then with a plain block. Sneak-right-click it empty-handed | Dyes; then wears the block as a facade; then gives the donor block back | |
+| 8 | Hold the Tuner and look at the base | Copper particles on wiring, yellow on facaded wiring, green around adopted containers | |
+| 9 | Quit to title, reload, `/vstorage graph` | Identical. Nothing dissolved | |
+
+## 1B. The two promises (~4 min) — these must never regress
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 10 | Fill every chest in the cluster to the brim with cobble, then deposit iron from the terminal | Refused. The iron **stays on your cursor**. Nothing is destroyed | |
+| 11 | Same, but with your own inventory also full, and withdraw a stack | Whatever will not fit goes **back into the network**, not on the floor | |
+| 12 | `/vstorage index` on the base, then again with a terminal open and nothing moving | Scan cost per tick well under 0.5 ms, and the second reading is not higher for the screen being open | |
+| 13 | Break the trim in the middle of the run, then put it back | Network splits and rejoins. The terminal on the far side says *why* it is empty | |
+
+## 1C. New this round — ten changes with zero play time
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 14 ★ | Open the terminal, tick **keep hotbar** in the keep list, look at your hotbar slots | Every hotbar slot holding something has an **amber corner mark**. Before this round only pinned items did | |
+| 15 ★ | Press Space (quick deposit) with keep hotbar on | Nothing from the hotbar moves. The marks told the truth | |
+| 16 ★ | Escape → Options → Controls, scroll for **Vanilla Storage** | A category with **Quick deposit**, bound to Space. **Not** flagged as conflicting with Jump | |
+| 17 ★ | Rebind it to `G`, reopen the terminal, press `G` | Quick deposit runs. Space no longer does it | |
+| 18 ★ | Deposit a stack from the terminal into a chest cluster ~10 blocks away | A short arc of **item particles** flies from the terminal to that cluster | |
+| 19 ★ | Press quick deposit with a full inventory spread across several clusters | At most **3** trails, not one per stack. Judge whether it reads or is a mess — this is the row most likely to need tuning | |
+| 20 ★ | Type `@` in the search box, one character at a time toward `@minecraft` | The grid **stays still**. It used to flash the whole network on the bare `@`. Same for `#`, `$`, `*`, `>` | |
+| 21 ★ | Place a Tool Link on the trim run with **no workstation beside it**, open a terminal | **No W button.** Before this round it appeared and opened an empty list | |
+| 22 ★ | Put a furnace beside that Tool Link, then **reopen** the terminal | W button is there. (It will not appear while the screen is already open — that is expected) | |
+| 23 ★ | Artisan Bench on the network, queue a big craft, reopen the planner on any item | A **Cancel n** button left of Craft. One click cancels; the count goes to zero | |
+| 24 ★ | Hub screen → Diagnostics, with a job running and a Resonator placed | Rows for **Crafting jobs** and **Wireless reach**. Neither existed before | |
+| 25 ★ | Same screen with no jobs and no wireless blocks | Those two rows are **absent**, not showing zero | |
+
+---
+
+# Lane 2 — The backlog
+
+Five features that shipped and were never played. Do them in any order; each is independent. **These are where
+the bugs are**, simply because nothing has looked yet.
+
+## 2A. Salvage Bench (~20 min, 79 rows compressed to 16) ★ all new
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 26 ★ | Place a Salvage Bench on the trim run, open it | Three panes: candidates, queue, yield. `/vstorage graph` counts it as an access block | |
+| 27 ★ | Put ten damaged tools in the network, look at the candidates pane | All listed, **worst durability first**, with matching durability bars | |
+| 28 ★ | Hold a damaged tool in your own inventory | Listed too, marked *"on you"* rather than *"in network"* | |
+| 29 ★ | Left-click a candidate, then right-click one | Left queues 1; right queues up to 64. Middle pane shows the exact yield | |
+| 30 ★ | Queue a **fresh iron pickaxe** | `1 iron ingot, 1 stick` | |
+| 31 ★ | Queue a **half-worn iron pickaxe** | Refused: *"Too worn to return anything"* | |
+| 32 ★ | Queue a fresh **netherite** pickaxe, then a nearly-broken one | Both give **1 netherite ingot**, in a different colour. Tier material is never scaled | |
+| 33 ★ | Queue an enchanted tool, a renamed tool, an elytra, a full shulker box | Four different refusals, each naming its reason. Clicking the shulker row empties it into the network | |
+| 34 ★ | Queue several enchanted tools at once | *"N skipped: Enchanted…"* as **one** line, not N lines | |
+| 35 ★ | Press **Salvage** once | Label becomes *"Click again to confirm"*. Check `/vstorage index` — **nothing consumed yet** | |
+| 36 ★ | Add a row, look at the button | Back to *"Salvage"*. An edit takes the confirmation away | |
+| 37 ★ | Press it twice | Queue runs, items gone, yields in the network | |
+| 38 ★ | Fill the network completely, then salvage | Yields go to **your inventory**. Nothing destroyed | |
+| 39 ★ | Close the screen with a queue in it, reopen | Queue is empty and nothing was consumed | |
+| 40 ★ | Switch to the **Uncraft** tab, queue a netherite pickaxe, run it | A diamond pickaxe **and** a netherite ingot. Queue the diamond one: *"Nothing to step down to"* | |
+| 41 ★ | Craft an iron pickaxe from network stock, then salvage it fresh | You are **down** at least one ingot. This is §4.14's whole promise — never level, never up | |
+
+## 2B. Tool Links and remote workstations (~15 min, 59 rows → 12) ★ all new
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 42 ★ | Tool Link touching a furnace, right-click it | *"Linked to Furnace at x, y, z"* | |
+| 43 ★ | Tool Link touching only trims, right-click | *"Nothing linkable beside this — a workstation has to have a screen"* | |
+| 44 ★ | Tool Link against a **Storage Terminal** | Refused — our own network blocks are never stations | |
+| 45 ★ | Press **W** on a terminal | Panel lists one row per Tool Link with icon, name and coordinates | |
+| 46 ★ | Click the furnace row, put something in, walk to the real furnace | The item is really in that furnace | |
+| 47 ★ | Link an **anvil** and an **enchanting table** (with bookshelves), open both remotely | Anvil costs levels as in person; enchanting offers are what the bookshelves earn | |
+| 48 ★ | Click a row for a station more than 64 blocks away | *"— too far from here"*, and the click does nothing | |
+| 49 ★ | Open a station remotely, then walk beyond 64 blocks from it | Screen closes itself | |
+| 50 ★ | Open a linked **grindstone** remotely and disenchant something | A **Claim XP** button above the panel. No orbs reach you; its number goes up | |
+| 51 ★ | Press it, then reload the world and check again | XP arrives; button reads 0. Banked XP **survives a reload** | |
+| 52 ★ | Break a Tool Link with XP banked on it | Orbs pop out where the block stood, worth what was banked | |
+| 53 ★ | Write a Config Card at an Import Node filtered to coal + raw iron, right-click the Tool Link with it, stock the network | The furnace gets fed and ingots come back. Terminal counts move both ways | |
+
+## 2C. Wireless (~15 min, 75 rows → 12) ★ all new
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 54 ★ | Right-click the ground with an unlinked Wireless Terminal | *"Not linked — right-click a Network Hub with this first."* | |
+| 55 ★ | Right-click your hub with it, then use it with **no Resonator** on the network | Links. Then: *"This network has no wireless range — place a Resonator on it."* | |
+| 56 ★ | Place a Resonator on the network, stand beside it, use the terminal | Opens. *"Connected through a Resonator."* Withdraw and deposit work as at a wall terminal | |
+| 57 ★ | Walk to ~30 blocks, then ~40 blocks | 30 opens; 40 says *"Out of range — walk closer to a Resonator, or build a Beacon Uplink."* | |
+| 58 ★ | Open it in range, then walk out of range **with the screen open** | Screen closes itself rather than continuing to work | |
+| 59 ★ | Place a Beacon Uplink, no beacon anywhere, right-click it | *"No lit four-layer beacon within 16 blocks."* | |
+| 60 ★ | Build a full four-layer beacon within 16 blocks, wait ~5s, right-click the uplink | *"Beacon found… reachable dimension-wide."* | |
+| 61 ★ | Remove the Resonator, use the terminal 500 blocks away in the same dimension | Opens. *"Connected through the Beacon Uplink."* | |
+| 62 ★ | Take one block out of the beacon's base (or roof it over), wait ~5s | Uplink reports offline; terminal says *"Uplink offline — beacon obstructed."* | |
+| 63 ★ | With the uplink working, go to the **Nether** and use the terminal | Refuses — whole-dimension range stops at the dimension | |
+| 64 ★ | Add an **Echo Anchor** to the network, go to the Nether, use it | Opens, shows the Overworld network. Withdraw there and `/vstorage index` agrees | |
+| 65 ★ | Break the beacon while you are in the Nether, wait ~5s, use it again | Refuses. The anchor **raises** the uplink's reach, it does not replace it | |
+
+## 2D. Backpack Dock (~10 min, 37 rows → 9) ★ all new
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 66 ★ | Place a dock against a chest a Storage Link has adopted. Right-click it with an **empty shulker box** | *"Docked Shulker Box"*; one box leaves your hand | |
+| 67 ★ | Right-click again with a second box | *"Something is already docked here…"*. Nothing consumed | |
+| 68 ★ | Right-click with a **cobblestone stack**, then with a **bundle** | Cobble does nothing; the bundle docks. The rule is "carries an inventory" | |
+| 69 ★ | Sneak-right-click empty-handed with your inventory **full** | The pack drops on the floor rather than vanishing | |
+| 70 ★ | Dock a box with 20 bread in it, open the terminal | The 20 bread are listed with everything else | |
+| 71 ★ | Deposit 64 cobble while the cluster's chests have room | Lands in the **chests**, not the pack — a dock is −20 insert | |
+| 72 ★ | Fill every chest, deposit again | Now it goes in the pack. −20 is a low priority, not a refusal | |
+| 73 ★ | Dock a box with items, **reload the world** | Still docked, still holding the same items. *This is the row that catches missing serialization* | |
+| 74 ★ | Write a Config Card at an Export Node with torches + bread, right-click the dock with it, then right-click empty-handed | *"Stocked n item(s) from the network"*; the pack holds them | |
+
+## 2E. Sophisticated backpack strip (~10 min) ★ all new — **skip if Sophisticated is not installed**
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 75 ★ | Craft a **Backpack Terminal Upgrade**, right-click your hub with it | *"Linked to the hub at x, y, z"*. The hub screen does **not** open | |
+| 76 ★ | Slot it into a backpack, open the backpack | A tab on the **right** edge with the upgrade's icon | |
+| 77 ★ | Click the tab | Panel flies out: search box, item column with counts, three buttons | |
+| 78 ★ | Withdraw an item, then deposit one | Both work against the real network; check the terminal agrees | |
+| 79 ★ | Press quick deposit in the strip | Everything goes **except** what the backpack's own memory slots claim | |
+| 80 ★ | Shift + that button | Empties your **player** inventory instead, keep list respected | |
+| 81 ★ | Withdraw past an item reserve | Refused with an actionbar sentence. Clicking the same row again carries the confirmation | |
+| 82 ★ | Walk out of wireless range with the strip open | It says why, rather than going blank | |
+
+---
+
+# Lane 3 — Regression
+
+Everything here passed at least once. Run it if lane 1 was odd, or before a release.
+
+## 3A. Terminal (§7)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 83 | Search `iron`, `@minecraft`, `#logs`, `!cobble`, `>32`, and two terms at once | Each filters correctly; terms AND together | |
+| 84 | Put ten damaged tools of mixed wear in the network | They collapse into **one row** with a corner marker. Click it and the pile opens in place | |
+| 85 | Cycle the sort: Name / Count / Mod / Recently added / Durability, and the direction toggle | All five sort, direction flips, and the choice survives closing the screen | |
+| 86 | Click a cell, right-click, middle-click, shift-click | Stack / half / max stack / straight to inventory | |
+| 87 | Drag the grip under the scrollbar to resize | Grid resizes, the menu reopens, your **search text and sort survive** the reopen | |
+| 88 | Reopen at a different terminal, then as a second player | Your size follows you; the other player has their own | |
+| 89 | Right-click one of your own inventory slots | Pins that item. Amber corner appears. Quick deposit skips it | |
+| 90 | Set a reserve in the Hub, then withdraw past it | Confirmation dialog with the real numbers. Confirm and it goes through | |
+| 91 | Open a terminal on a hubless network, and on one with two hubs | Both **open** and explain themselves on screen | |
+| 92 | Crafting Terminal: use the 3×3, then press Clear | Crafts normally; Clear empties the grid back into the network | |
+| 93 | JEI installed: type in JEI's search, then in the terminal's | The two stay in sync both ways | |
+
+## 3B. Hub screen (§6)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 94 | Tab 1 Map | Drawn from real world coordinates. Click a node to inspect it | |
+| 95 | Tab 2 Priority: drag a row up the ladder | Numbers rewrite themselves in steps of five. Unedited rows draw dimmer than edited ones | |
+| 96 | Shift-select several rows, set mode for all of them | All change together | |
+| 97 | Tab 3 Flow: drop an item in | Names the winning cluster and **why** ("top-up pass, priority 20"). Reverse mode answers extraction | |
+| 98 | Tab 4 Reserves: add one by search | Shows the floor beside what is actually held | |
+| 99 | Tab 5 Groups: make one, assign clusters, then delete it | Delete **releases** its members rather than leaving them pointing at nothing | |
+| 100 | Tab 6 Cluster: toggle sticky, capacity guard, extract strategy, void overflow | All four apply. Void overflow **arms and asks for a second click**, and disarms itself after ~2s | |
+| 101 | Press `?` on every screen | Opens the manual at the relevant page | |
+
+## 3C. Routing (§5)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 102 | Two clusters, one already holding iron. Deposit iron | Goes to the one that already has it — the top-up pass, with no configuration | |
+| 103 | Set one cluster to insert priority 40, deposit again | Priority wins over the top-up pass | |
+| 104 | Set a cluster to **sticky**, deposit something it does not hold | Refused by that cluster; another takes it | |
+| 105 | Set a **capacity guard** of 3, fill the cluster | Three slots stay empty | |
+| 106 | Set a cluster to Extract-only, then Read-only | Extract-only refuses deposits; read-only is listed but never touched | |
+| 107 | Put a **furnace** in a cluster with fuel and ore in it | Contents are listed; routing **never** takes them | |
+| 108 | Mark a cluster Void Overflow, fill the network, deposit | Overflow is destroyed — the only such path in the mod, and only because you ticked it twice | |
+
+## 3D. Automation, monitors, racks (§4.7, §4.8, §4.13)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| 109 | Import Node against a chest of cobble, on the network | Cobble flows into the network at a fixed rate | |
+| 110 | Export Node into an empty chest, filtered to iron | Iron flows out. Empty the network and it stops without breaking | |
+| 111 | Stock Node targeting 64 coal in a furnace | Tops up to 64 and **stops**. Take some out and it refills. Put 100 in and it does not drain the excess | |
+| 112 | Set a node's redstone mode to *while powered* then *one per pulse* | Both obey. A pulse moves exactly one operation | |
+| 113 | Config Card: write at one node, read at another | Settings copy across | |
+| 114 | Storage Monitor: sneak-right-click with an item, then left- and right-click it | Assigns; left withdraws a stack, right deposits. Count drawn on the block face | |
+| 115 | Armory Rack: try a stack of cobble, then a sword, then a shulker box | Only max-stack-1 non-containers go in. 54 slots | |
+| 116 | Break a full Armory Rack | Contents spill; the rack does not pocket them | |
+
+## 3E. Config sweep — **one restart at the end**
+
+Set all of these in `config/vstorage-server.toml`, restart once, then walk the rows.
+
+| # | Set | Expect | Result |
+| --- | --- | --- | --- |
+| 117 | `strict.noTopUpPass = true`, `strict.noContainerDefaults = true`, `colorSegregation = true` | Top-up pass gone (deposits ignore what a cluster already holds); tag defaults gone (everything at 0/0); differently-dyed trims refuse to connect | |
+| 118 | `routingParticles = false`, `salvageBench.enabled = false`, `wireless.local = false`, `forceLoadChunks = false` | No deposit trails; salvage recipe **gone from JEI** and the block refuses to open; Resonators grant nothing; offline clusters come back when you walk away | |
+
+---
+
+## What is deliberately not in here
+
+- **Datagen consistency, unit tests and gametests.** `./gradlew build` and `./gradlew runGameTestServer` cover
+  those and neither needs a person.
+- **The Workstation Upgrade.** It is craftable and does nothing — a known gap, not a bug to report
+  (`TASKLIST` B10). Do not test it; there is nothing to see.
+- **Narration and full keyboard navigation.** Not built (`TASKLIST` B11).
+- **Jade/WTHIT and Curios.** Not built (`TASKLIST` 4.11).
+
+## If something fails
+
+1. Say **what the screen actually did**, not what you concluded. *"The panel is stuck on Working it out… and
+   only the stepper responds"* is a diagnosis; *"crafting is broken"* fits ten causes.
+2. If several rows in one section fail together, say so — a whole section failing at once usually means one
+   thing they all pass through, not five bugs.
+3. **Did datagen run while the client was open?** If blocks will not break or drop, that is the first question.
+   It has cost three results before.
+
+## Where the old plans went
+
+The eight plans this replaces are in git history at commit `2afac29` — `PHASE1`/`PHASE2`/`PHASE3` and their
+303 recorded results included. Nothing is lost; it is one `git show` away if a result needs looking up.
