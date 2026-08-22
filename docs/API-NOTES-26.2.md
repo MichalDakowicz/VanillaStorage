@@ -25,32 +25,32 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 ## 1. Renames that break 1.21-era code
 
-| 1.21.x | 26.2 |
-| --- | --- |
-| `net.minecraft.resources.ResourceLocation` | **`net.minecraft.resources.Identifier`** |
-| `ResourceLocation.fromNamespaceAndPath` | `Identifier.fromNamespaceAndPath` |
-| `ResourceLocation.withDefaultNamespace` | `Identifier.withDefaultNamespace` |
-| `GuiGraphics` | **`net.minecraft.client.gui.GuiGraphicsExtractor`** |
-| `Screen#render(GuiGraphics, …)` | `Screen#extractRenderState(GuiGraphicsExtractor, int, int, float)` |
-| `AbstractContainerScreen#renderBg` | `#extractBackground(GuiGraphicsExtractor, int, int, float)` |
-| `AbstractContainerScreen#renderLabels` | `#extractLabels(GuiGraphicsExtractor, int, int)` |
-| `GuiGraphics#drawString` | `GuiGraphicsExtractor#text(Font, …)` |
-| `GuiGraphics#renderItem` | `GuiGraphicsExtractor#item(ItemStack, int, int)` |
-| `GuiGraphics#renderTooltip` | `GuiGraphicsExtractor#setTooltipForNextFrame(…)` |
-| `mouseClicked(double, double, int)` | `mouseClicked(MouseButtonEvent, boolean doubleClick)` |
-| `keyPressed(int, int, int)` | `keyPressed(KeyEvent)` |
-| `BlockEntity#saveAdditional(CompoundTag, Provider)` | `#saveAdditional(ValueOutput)` |
-| `BlockEntity#loadAdditional(CompoundTag, Provider)` | `#loadAdditional(ValueInput)` |
-| `SavedData#save(CompoundTag, …)` | codec-based `SavedDataType<T>` (§4) |
-| `IItemHandler` capability | **`ResourceHandler<ItemResource>`** (§2) — `IItemHandler` still exists as legacy |
-| `DirectionProperty` | **gone** — use `EnumProperty<Direction>` (`BlockStateProperties.HORIZONTAL_FACING` is one) |
-| `Player#displayClientMessage(Component, boolean)` | **gone** — `ServerPlayer#sendSystemMessage(Component, boolean overlay)`; `overlay = true` is the action bar |
-| `BlockBehaviour#onRemove(...)` | `#affectNeighborsAfterRemoval(BlockState, ServerLevel, BlockPos, boolean)` (§11) |
-| `BlockEntityType.Builder` | **gone** — construct `new BlockEntityType<>(factory, Block...)` directly (§6) |
-| `source -> source.hasPermission(int)` | `.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))` — levels are now `PermissionCheck` |
-| `PacketDistributor.sendToServer` | **`ClientPacketDistributor.sendToServer`** (`net.neoforged.neoforge.client.network`) |
-| `Minecraft#screen` | moved onto `net.minecraft.client.gui.Gui` |
-| `Items.COPPER_BLOCK` (an `Item`) | a **`WeatheringCopperCollection<Item>`** — `.weathering().unaffected()` for the plain block |
+| 1.21.x                                              | 26.2                                                                                                        |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `net.minecraft.resources.ResourceLocation`          | **`net.minecraft.resources.Identifier`**                                                                    |
+| `ResourceLocation.fromNamespaceAndPath`             | `Identifier.fromNamespaceAndPath`                                                                           |
+| `ResourceLocation.withDefaultNamespace`             | `Identifier.withDefaultNamespace`                                                                           |
+| `GuiGraphics`                                       | **`net.minecraft.client.gui.GuiGraphicsExtractor`**                                                         |
+| `Screen#render(GuiGraphics, …)`                     | `Screen#extractRenderState(GuiGraphicsExtractor, int, int, float)`                                          |
+| `AbstractContainerScreen#renderBg`                  | `#extractBackground(GuiGraphicsExtractor, int, int, float)`                                                 |
+| `AbstractContainerScreen#renderLabels`              | `#extractLabels(GuiGraphicsExtractor, int, int)`                                                            |
+| `GuiGraphics#drawString`                            | `GuiGraphicsExtractor#text(Font, …)`                                                                        |
+| `GuiGraphics#renderItem`                            | `GuiGraphicsExtractor#item(ItemStack, int, int)`                                                            |
+| `GuiGraphics#renderTooltip`                         | `GuiGraphicsExtractor#setTooltipForNextFrame(…)`                                                            |
+| `mouseClicked(double, double, int)`                 | `mouseClicked(MouseButtonEvent, boolean doubleClick)`                                                       |
+| `keyPressed(int, int, int)`                         | `keyPressed(KeyEvent)`                                                                                      |
+| `BlockEntity#saveAdditional(CompoundTag, Provider)` | `#saveAdditional(ValueOutput)`                                                                              |
+| `BlockEntity#loadAdditional(CompoundTag, Provider)` | `#loadAdditional(ValueInput)`                                                                               |
+| `SavedData#save(CompoundTag, …)`                    | codec-based `SavedDataType<T>` (§4)                                                                         |
+| `IItemHandler` capability                           | **`ResourceHandler<ItemResource>`** (§2) — `IItemHandler` still exists as legacy                            |
+| `DirectionProperty`                                 | **gone** — use `EnumProperty<Direction>` (`BlockStateProperties.HORIZONTAL_FACING` is one)                  |
+| `Player#displayClientMessage(Component, boolean)`   | **gone** — `ServerPlayer#sendSystemMessage(Component, boolean overlay)`; `overlay = true` is the action bar |
+| `BlockBehaviour#onRemove(...)`                      | `#affectNeighborsAfterRemoval(BlockState, ServerLevel, BlockPos, boolean)` (§11)                            |
+| `BlockEntityType.Builder`                           | **gone** — construct `new BlockEntityType<>(factory, Block...)` directly (§6)                               |
+| `source -> source.hasPermission(int)`               | `.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))` — levels are now `PermissionCheck`          |
+| `PacketDistributor.sendToServer`                    | **`ClientPacketDistributor.sendToServer`** (`net.neoforged.neoforge.client.network`)                        |
+| `Minecraft#screen`                                  | moved onto `net.minecraft.client.gui.Gui`                                                                   |
+| `Items.COPPER_BLOCK` (an `Item`)                    | a **`WeatheringCopperCollection<Item>`** — `.weathering().unaffected()` for the plain block                 |
 
 ## 2. Item transfer — the single biggest change
 
@@ -100,7 +100,7 @@ interface permitting only `Transaction`.
 - `Transaction.openRoot()` — no parent.
 - `Transaction.open(@Nullable TransactionContext parent)` — nested.
 - `commit()` keeps the changes; **`close()` without `commit()` rolls back.**
-- So *simulation is just an uncommitted transaction* — this is how routing previews are computed.
+- So _simulation is just an uncommitted transaction_ — this is how routing previews are computed.
 
 ```java
 // simulate: how much would actually fit?
@@ -134,8 +134,8 @@ int getRedstoneSignalFromResourceHandler(handler)
 ```
 
 A `null` transaction argument on these helpers means "open a root transaction and commit it".
-`insertStacking` already implements top-up-then-empty *within one handler* — the network's two-pass
-insert (OVERVIEW §5.1) is the same idea one level up, *across* clusters.
+`insertStacking` already implements top-up-then-empty _within one handler_ — the network's two-pass
+insert (OVERVIEW §5.1) is the same idea one level up, _across_ clusters.
 
 `ItemUtil` (`…transfer.item`): `getStack(handler, index)`,
 `insertItemReturnRemaining(handler, stack, …)`.
@@ -262,7 +262,7 @@ Mod bus `RegisterPayloadHandlersEvent` → `event.registrar("1")` → `PayloadRe
 
 ## 8. GUI rendering — retained mode
 
-Screens no longer draw immediately; they *extract render state*. Override the `extract*` methods and
+Screens no longer draw immediately; they _extract render state_. Override the `extract*` methods and
 submit through `GuiGraphicsExtractor`:
 
 ```java
@@ -323,11 +323,11 @@ protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, 
 `affectNeighborsAfterRemoval` is called from `ServerLevel#updateNeighboursOnBlockSet`, and **only when the block
 actually changed** (`!oldState.is(newBlock)`), so a pure blockstate edit does not reach it.
 
-**The trap:** replacing one of your blocks with *another* of your blocks at the same position fires
+**The trap:** replacing one of your blocks with _another_ of your blocks at the same position fires
 **both** hooks for that position. If the placement hook refuses to re-add an occupied position and the removal
 hook then deletes it, the position vanishes from your own bookkeeping while the block is plainly still there —
 silently, and only for block-to-block swaps, so air-to-block tests all pass. Vanilla Storage handles it by
-making placement treat an occupied position as a *role change* rather than a new node, and by having the removal
+making placement treat an occupied position as a _role change_ rather than a new node, and by having the removal
 hook re-read the world (`level.getBlockState(pos).getBlock() instanceof …`) instead of trusting the hook. Both
 halves together are order-independent.
 
@@ -371,7 +371,7 @@ the MDK ships only `clientData()`, so a `serverData()` run has to be added or ha
   `curl -sI https://maven.neoforged.net/releases/net/neoforged/neoforge/<v>/neoforge-<v>.pom`.
 - **The checkout path must be ASCII.** With a non-ASCII character in the project path (the repo
   originally sat under `…\Modéa\Vanilla Storage`), Gradle hands the test worker a classpath that the
-  worker cannot resolve, and every test fails with `ClassNotFoundException` on the project's *own*
+  worker cannot resolve, and every test fails with `ClassNotFoundException` on the project's _own_
   classes while dependencies out of the Gradle cache load fine. Compilation and `:build` are
   unaffected, which makes it look like a test-framework problem rather than a path problem. The repo
   therefore lives at an accent-free path.
@@ -396,17 +396,17 @@ sync payloads. §1's rename table stands; these are the details that only bite o
   (`Minecraft.getInstance().hasShiftDown()`, or `this.minecraft.hasShiftDown()` inside a screen). Input events
   carry it too: `MouseButtonEvent` and `KeyEvent` both implement `InputWithModifiers`, which has
   `hasShiftDown()` / `hasControlDown()` / `hasAltDown()` — prefer the event's answer inside a handler, since it
-  is the modifier state of *that* click rather than of the current frame.
+  is the modifier state of _that_ click rather than of the current frame.
 - **`AbstractContainerScreen#getSlotUnderMouse()` is deprecated for removal** (since 26.1.2). Use
   `getHoveredSlot()`.
 - **The draw order is `extractBackground` → `extractRenderState`.** `extractBackground(GuiGraphicsExtractor,
-  int, int, float)` lives on `Screen` and is called *before* `extractRenderState`; `AbstractContainerScreen`
+int, int, float)` lives on `Screen` and is called _before_ `extractRenderState`; `AbstractContainerScreen`
   does not override it, and vanilla container screens (see `ContainerScreen`) blit their panel there. There is
   no `renderBg`.
 - **`extractLabels` runs inside a translated pose.** `extractContents` does
   `pose().translate(leftPos, topPos)` around `extractLabels` and `extractSlots`, so anything drawn from
   `extractLabels` is in GUI-relative coordinates while the `mouseX`/`mouseY` it is handed are absolute.
-  `extractTooltip` runs *outside* that translation, which is where tooltips for hand-drawn regions belong.
+  `extractTooltip` runs _outside_ that translation, which is where tooltips for hand-drawn regions belong.
   `enableScissor` takes screen coordinates whichever pass it is called from.
 - No custom background texture is needed: `container/slot` is a vanilla GUI sprite
   (`Identifier.withDefaultNamespace("container/slot")`, 18×18 via `blitSprite`), and the classic panel is three
@@ -517,7 +517,7 @@ the validator anyway, so nothing is lost.
   re-derived. The walk is `updateBase(level, x, y, z)`: for `step` in 1..4, every position in the
   `(2*step+1)²` square at `y - step` must be in `BlockTags.BEACON_BASE_BLOCKS`, stopping at the first layer that
   is not. 164 block reads for a full pyramid. The alternative was an access transformer for one private int.
-- `getBeamSections()` **is** public and returns an empty list when `levels == 0` *or* when the beam is
+- `getBeamSections()` **is** public and returns an empty list when `levels == 0` _or_ when the beam is
   obstructed (`tick` clears `checkingBeamSections` at the first block with `getLightDampening() >= 15`). So
   "beacon lit and unobstructed" is exactly `!getBeamSections().isEmpty()`, on the server as well as the client.
 - Vanilla itself only recomputes the pyramid every 80 ticks (`level.getGameTime() % 80L == 0L`), which is a
@@ -556,8 +556,8 @@ where a predicate will do, and it does not apply to "list the candidates for thi
 non-deprecated accessor for that. `vstorage.crafting.Ingredients#itemsOf` is the one wrapper, with the
 suppression and the reasoning in one place.
 
-Related: `isSimple()` is false for a custom ingredient that filters on components, so *membership of that list is
-not the same question as acceptance*. Use `test` when the question is "will this exact stack do".
+Related: `isSimple()` is false for a custom ingredient that filters on components, so _membership of that list is
+not the same question as acceptance_. Use `test` when the question is "will this exact stack do".
 
 ## 19. Chunk tickets, and two 26.2 renames found while wiring them up
 
@@ -634,7 +634,7 @@ compile, with a warning, so this one is easy to leave behind by accident.
 ## 21. Sophisticated Core's upgrade API — spike S1, and the answer to §9.1
 
 **The spike's question was "can a third-party upgrade add a GUI region, or do we need a shim per major
-version?". The answer is yes, cleanly, with no shim** — and the mechanism is public, keyed by *our* item's
+version?". The answer is yes, cleanly, with no shim** — and the mechanism is public, keyed by _our_ item's
 registry id, and needs no cooperation from Sophisticated at all. Read against
 `sophisticatedcore-26.2-1.4.101.2276.jar`, which is the module both Backpacks and Storage depend on, so one
 integration covers both, and re-checked unchanged against `1.4.102.2285` — every signature below is
@@ -642,7 +642,7 @@ byte-identical across that bump, which is one data point for how stable this sur
 
 **Read the source, not the jar.** `https://github.com/P3pp3rF1y/SophisticatedCore`, branch `26.2`, raw files
 over `curl`. Everything below was first worked out with `javap` against the shipped jar and that was a mistake
-worth recording: the signatures were right and the *behaviour* was not visible, because what decides whether an
+worth recording: the signatures were right and the _behaviour_ was not visible, because what decides whether an
 upgrade can be installed is a chain of silent early-returns across `StorageContainerMenuBase#clicked`,
 `StorageUpgradeSlot#mayPlace`, `needsSlotsThatAreOccupied` and `StorageScreenBase#getHoveredSlot` — methods
 there is no reason to disassemble until you have already read the ones around them. Use `javap` to confirm the
@@ -655,12 +655,12 @@ compile classpath entry as it ships because a NeoForge mod jar is already compil
 
 ### The four pieces of an upgrade
 
-| Piece | Type | What it must do |
-| --- | --- | --- |
-| the item | `UpgradeItemBase<W>` (which is an `Item`) | return a shared `UpgradeType<W>` from `getType()`, plus `getUpgradeConflicts()` |
-| its state | `UpgradeWrapperBase<W, I>` | ctor `(IStorageWrapper, ItemStack, Consumer<ItemStack>)`; `protected upgrade` is the stack, `save()` writes it back |
-| the menu part | `UpgradeContainerBase<W, C>` | ctor `(Player, int, W, UpgradeContainerType<W, C>)`, plus `handlePacket(CompoundTag)` |
-| the screen part | `UpgradeSettingsTab<C>` | ctor `(C, Position, StorageScreenBase<?>, Component title, Component closedTooltip)`, plus `moveSlotsToTab()` |
+| Piece           | Type                                      | What it must do                                                                                                     |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| the item        | `UpgradeItemBase<W>` (which is an `Item`) | return a shared `UpgradeType<W>` from `getType()`, plus `getUpgradeConflicts()`                                     |
+| its state       | `UpgradeWrapperBase<W, I>`                | ctor `(IStorageWrapper, ItemStack, Consumer<ItemStack>)`; `protected upgrade` is the stack, `save()` writes it back |
+| the menu part   | `UpgradeContainerBase<W, C>`              | ctor `(Player, int, W, UpgradeContainerType<W, C>)`, plus `handlePacket(CompoundTag)`                               |
+| the screen part | `UpgradeSettingsTab<C>`                   | ctor `(C, Position, StorageScreenBase<?>, Component title, Component closedTooltip)`, plus `moveSlotsToTab()`       |
 
 Registration is two calls, and **both registries are plain `HashMap`s with no synchronisation**, so both belong
 in `event.enqueueWork` from a setup listener:
@@ -690,7 +690,7 @@ inventory area; a tab was the right shape for §9.1's strip.
   `openTabDimension` (a protected field). So anything you draw has to be a child widget added with
   `addHideableChild`, or the panel is the wrong size and clicks fall through to the slots behind it.
 - **`UpgradeSettingsTabControl` is anchored at `new Position(leftPos + imageWidth, topPos + 4)`** — the upgrade
-  tabs are on the **right** of the storage screen and fly out rightwards. (The *settings* tabs are the ones on the
+  tabs are on the **right** of the storage screen and fly out rightwards. (The _settings_ tabs are the ones on the
   left.) Sophisticated's own tabs place their controls at `(x + 3, y + 24)`.
 - **Widget coordinates are absolute screen coordinates** and `WidgetBase#actuallyExtractRenderState` computes
   `isHovered` from raw `mouseX/mouseY` against them, so there is no pose translation to trip over — which also
@@ -703,7 +703,7 @@ inventory area; a tab was the right shape for §9.1's strip.
   `wrapper.getSettingsHandler().getTypeCategory(MemorySettingsCategory.class).getSlotIndexes()` is the set of slot
   indexes a pack has claimed, which is what §7's "deposits everything except what the backpack's own memory slots
   claim" actually means. `InventoryHandler` gives `size()`, `getInternalStack(int)`, `setStackInSlot(int,
-  ItemStack)` and `isSlotAccessible(int)`.
+ItemStack)` and `isSlotAccessible(int)`.
 - **`StorageContainerMenuBase#getUpgradeContainers()`** returns `Map<Integer, UpgradeContainerBase<?,?>>`, which
   is how the server finds our upgrade in whatever pack the player has open — the security seam for a payload with
   no container id of its own.
@@ -712,7 +712,7 @@ inventory area; a tab was the right shape for §9.1's strip.
 
 A soft dependency is not "guard the call site". **The JVM verifies a whole class when it loads it**, and
 verification resolves the types a method's bytecode assigns between — so a single method mentioning
-`UpgradeItemBase` makes its *whole class* unloadable without Sophisticated, however carefully the call is
+`UpgradeItemBase` makes its _whole class_ unloadable without Sophisticated, however carefully the call is
 guarded. The guard therefore has to live in a class whose every method verifies against vanilla types only, with
 each Sophisticated-typed member behind a static call whose descriptor is vanilla (`vstorage.compat.sophisticated`
 splits exactly this way, and again on the dist line for `UpgradeGuiManager`, which reaches
@@ -735,13 +735,13 @@ There is no `@GameTest` annotation any more. A test is two halves that have to a
 
 ```json
 {
-  "type": "minecraft:function",
-  "environment": "minecraft:default",
-  "function": "vstorage:insert_rejects_when_full",
-  "max_ticks": 40,
-  "setup_ticks": 2,
-  "structure": "minecraft:empty",
-  "required": true
+    "type": "minecraft:function",
+    "environment": "minecraft:default",
+    "function": "vstorage:insert_rejects_when_full",
+    "max_ticks": 40,
+    "setup_ticks": 2,
+    "structure": "minecraft:empty",
+    "required": true
 }
 ```
 
@@ -751,10 +751,10 @@ There is no `@GameTest` annotation any more. A test is two halves that have to a
 `rotation`, `manual_only`, `max_attempts`, `required_successes`, `sky_access` and `padding` are optional.
 
 **`TestFunctionLoader.registerLoader` looks like the entry point and cannot work from a mod.**
-`Registries.TEST_FUNCTION` is a *simple* registry, and `BuiltInRegistries` bootstraps it from its own static
+`Registries.TEST_FUNCTION` is a _simple_ registry, and `BuiltInRegistries` bootstraps it from its own static
 initialiser (`registerSimple(Registries.TEST_FUNCTION, BuiltinTestFunctions::bootstrap)`), which calls
 `runLoaders` there and then — long before any mod constructor runs. A loader registered from a mod therefore
-arrives after the only call that would have read it, and the symptom is the tests being *found* and then failing
+arrives after the only call that would have read it, and the symptom is the tests being _found_ and then failing
 with `Trying to access missing test function`. Use a `DeferredRegister` against the same registry key instead;
 NeoForge's register event fires after that bootstrap.
 
@@ -766,3 +766,27 @@ subclass, not a lambda — which is only worth knowing if you try the broken rou
 There is no `net.minecraft.Util` to get `getMillis()` from. For a timed UI effect inside a screen, count ticks
 down in `containerTick()` instead — the screen is already being ticked, and a tick count is the unit the rest of
 a screen's state is in anyway.
+
+## 25. `container` component counts are validated against each item's own max stack size
+
+`ItemContainerContents` holds `ItemStackTemplate`, not `ItemStack`, and that record's codec only bounds `count`
+to `ExtraCodecs.intRange(1, 99)` (`ItemStackTemplate.java:24`) — so reading the codec alone suggests any count
+up to 99 is legal. It is not. `ItemStack.validateComponents` inspects `DataComponents.CONTAINER`,
+`BUNDLE_CONTENTS` and `CHARGED_PROJECTILES` and runs `validateContainedItemSizes` over the contents, which
+errors with
+
+```
+Item stack with count of 2 was larger than maximum: 1
+```
+
+for any entry whose count exceeds *that item's* `getMaxStackSize()` (`ItemStack.java:314`). One bad entry fails
+the whole `/give`, not just the slot.
+
+Two consequences worth remembering, both of which cost a test round:
+
+- **A command that fails inside an `.mcfunction` prints nothing.** No chat error, no log line, and the
+  surrounding commands keep running — `docs/dev/vstest/.../setup.mcfunction` printed both of its `say` lines
+  and handed over seven of its eight chests with no indication that the eighth had failed. Pasting the same
+  line into chat is what produced the message above.
+- The check is on the *contained* item's own limit, so a `container` on a chest full of single-stack items
+  (a Wireless Terminal, a Tuner, a Storage Manual, a shulker box) needs `count:1` on every one of them.
