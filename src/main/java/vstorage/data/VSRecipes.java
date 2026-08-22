@@ -407,6 +407,9 @@ public class VSRecipes extends RecipeProvider {
      *
      * <p>Filed under {@code uncraft/} so the chains are obviously a set a pack author can delete wholesale, and
      * conditional on the same config switch as the bench: chains for a feature that is off would be dead data.
+     *
+     * <p>Every chain carries {@link #BLOCKING_COMPONENTS}, which is §4.15's "contents and upgrades are never
+     * destroyed" written as data rather than as code. See {@link UncraftRecipe} for why it has to be data.
      */
     private void netheriteChain(ItemLike from, ItemLike to) {
         String name = "uncraft/" + net.minecraft.core.registries.BuiltInRegistries.ITEM
@@ -421,9 +424,28 @@ public class VSRecipes extends RecipeProvider {
                                 java.util.Optional.of(new ItemStackTemplate(to.asItem())),
                                 java.util.List.of(new ItemStackTemplate(Items.NETHERITE_INGOT)),
                                 java.util.List.of(),
+                                BLOCKING_COMPONENTS,
                                 java.util.Optional.empty()),
                         null);
     }
+
+    /**
+     * The components §4.15 refuses to step an item down past, for every chain this mod ships.
+     *
+     * <p>The two vanilla ways an item holds items. They are already caught generically by
+     * {@code SalvageResolver}'s shared refusals, so listing them here is belt and braces rather than the point —
+     * the point is that the field exists and every shipped chain uses it, so a pack author adding a chain for
+     * modded gear has a worked example of where its upgrade component goes.
+     *
+     * <p><b>Sophisticated's own upgrade component is deliberately not here.</b> It is not registered in either
+     * of their component classes — installed upgrades are reached through their storage wrapper — so its id
+     * could only be guessed, and a guessed id would silently block nothing while looking like it worked. It
+     * belongs in the Sophisticated chain data file once somebody has read the real id off a live game.
+     */
+    private static final java.util.List<net.minecraft.resources.Identifier> BLOCKING_COMPONENTS =
+            java.util.List.of(
+                    net.minecraft.resources.Identifier.withDefaultNamespace("container"),
+                    net.minecraft.resources.Identifier.withDefaultNamespace("bundle_contents"));
 
     /** ModDevGradle drives providers through a runner; this is the only reason the class is not the provider. */
     public static class Runner extends RecipeProvider.Runner {

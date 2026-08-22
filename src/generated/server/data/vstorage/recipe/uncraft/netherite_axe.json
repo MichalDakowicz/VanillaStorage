@@ -5,6 +5,10 @@
     }
   ],
   "type": "vstorage:uncraft",
+  "blocked_by": [
+    "minecraft:container",
+    "minecraft:bundle_contents"
+  ],
   "input": "minecraft:netherite_axe",
   "output": {
     "id": "minecraft:diamond_axe"

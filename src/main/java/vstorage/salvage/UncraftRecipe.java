@@ -5,9 +5,12 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -40,10 +43,20 @@ import vstorage.registry.VSRecipeTypes;
  * screen is the only place it is reachable from, and a recipe book entry for it would be an entry the player
  * could not act on.
  *
+ * <p><b>{@code blocked_by} is §4.15's hard rule, expressed as data.</b> §4.15 says contents and installed
+ * upgrades are never destroyed, and refuses an item carrying either. Contents are answerable generically —
+ * vanilla has {@code minecraft:container} and {@code minecraft:bundle_contents} and every container item uses
+ * one of them — but <em>upgrades</em> are not: a Sophisticated backpack keeps its installed upgrades in a
+ * component of Sophisticated's own, reachable only through Sophisticated's wrapper API, and naming that type in
+ * our code would put a Sophisticated class on the classpath of a mod that must work without it. So the chain
+ * says which components must be absent, the same way it already says what the chain returns. A pack author
+ * adding a chain for modded gear names that gear's own components, and nothing here has to know about them.
+ *
  * @param input         what may be stepped down. An {@link Ingredient}, so a chain may name a tag
  * @param result        what it becomes, or empty for a base-tier teardown where the item is simply consumed
  * @param tierMaterials returned in full, whatever the durability
  * @param returns       returned scaled by durability and efficiency, like an ordinary salvage
+ * @param blockedBy     data components that must be absent, or the step is refused (§4.15)
  * @param efficiency    a per-chain override of {@code salvageBench.efficiency}, still clamped below 1.0
  */
 public record UncraftRecipe(
@@ -51,6 +64,7 @@ public record UncraftRecipe(
         Optional<ItemStackTemplate> result,
         List<ItemStackTemplate> tierMaterials,
         List<ItemStackTemplate> returns,
+        List<Identifier> blockedBy,
         Optional<Double> efficiency)
         implements Recipe<SingleRecipeInput> {
 
@@ -65,6 +79,10 @@ public record UncraftRecipe(
                             .listOf()
                             .optionalFieldOf("returns", List.of())
                             .forGetter(UncraftRecipe::returns),
+                    Identifier.CODEC
+                            .listOf()
+                            .optionalFieldOf("blocked_by", List.of())
+                            .forGetter(UncraftRecipe::blockedBy),
                     Codec.DOUBLE.optionalFieldOf("efficiency").forGetter(UncraftRecipe::efficiency))
             .apply(instance, UncraftRecipe::new));
 
@@ -77,6 +95,8 @@ public record UncraftRecipe(
             UncraftRecipe::tierMaterials,
             ItemStackTemplate.STREAM_CODEC.apply(ByteBufCodecs.list()),
             UncraftRecipe::returns,
+            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            UncraftRecipe::blockedBy,
             ByteBufCodecs.optional(ByteBufCodecs.DOUBLE),
             UncraftRecipe::efficiency,
             UncraftRecipe::new);
@@ -84,6 +104,25 @@ public record UncraftRecipe(
     public UncraftRecipe {
         tierMaterials = List.copyOf(tierMaterials);
         returns = List.copyOf(returns);
+        blockedBy = List.copyOf(blockedBy);
+    }
+
+    /**
+     * Whether {@code stack} carries any component this chain refuses to step down past (§4.15).
+     *
+     * <p>Resolved against the component registry on every call rather than cached as
+     * {@link net.minecraft.core.component.DataComponentType}s: a chain may name a component belonging to a mod
+     * that is not installed, which is not an error — the id simply resolves to nothing and blocks nothing. The
+     * list is a handful of entries at most and this is asked once per queued row, not per tick.
+     */
+    public boolean blocked(ItemStack stack) {
+        for (Identifier id : this.blockedBy) {
+            DataComponentType<?> type = BuiltInRegistries.DATA_COMPONENT_TYPE.getValue(id);
+            if (type != null && stack.has(type)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

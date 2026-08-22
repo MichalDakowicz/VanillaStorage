@@ -299,6 +299,18 @@ public final class SalvageResolver {
         if (chain == null) {
             return SalvageOutcome.refused(SalvageRefusal.NO_CHAIN, percent);
         }
+        // §4.15's one hard rule, second half. The contents half is answered generically in sharedRefusal, but
+        // "installed upgrades must be removed first" is not answerable generically: a Sophisticated backpack
+        // keeps its upgrades in a component of Sophisticated's own, and naming that type here would put a
+        // Sophisticated class on the classpath of a feature §4.15 promises works without it. So the chain names
+        // the components it refuses to step past, and this asks it.
+        //
+        // Missing until the August audit found it: HAS_UPGRADES existed as a refusal and as a language string
+        // and was returned by nothing, so an uncraft of a backpack with upgrades in it destroyed them — the one
+        // thing §4.15 calls its hard rule.
+        if (chain.blocked(stack)) {
+            return SalvageOutcome.refused(SalvageRefusal.HAS_UPGRADES, percent);
+        }
 
         float fraction = SalvageMath.durabilityFraction(stack.getDamageValue(), stack.getMaxDamage());
         double efficiency = chain.efficiency().orElseGet(() -> VSConfig.SERVER.salvageEfficiency.get());
