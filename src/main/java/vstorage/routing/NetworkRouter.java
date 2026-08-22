@@ -110,18 +110,24 @@ public final class NetworkRouter {
             if (!settings.mode().allowsInsert() || !settings.filter().accepts(resource)) {
                 continue;
             }
-            // Checked *after* mode and filter, deliberately: a void sink with a cobblestone filter must void
-            // cobblestone and nothing else. Testing it first would make the one item-destroying path in the
-            // mod ignore the very setting that was supposed to bound it.
-            if (settings.voidOverflow()) {
-                voidSinks.add(linkPos);
-            }
-
             ClusterSnapshot snapshot = data.index().snapshotOf(linkPos);
             boolean holdsItem = snapshot.countOf(resource) > 0;
             if (settings.sticky() && !holdsItem) {
                 // "Accept only items already present" — the arrows chest stays the arrows chest (§5.4).
                 continue;
+            }
+
+            // Checked *after* every refusal, deliberately: a void sink with a cobblestone filter must void
+            // cobblestone and nothing else. Testing it first would make the one item-destroying path in the
+            // mod ignore the very settings that were supposed to bound it.
+            //
+            // Sticky is part of that list, and it was on the wrong side of this until the August audit found it:
+            // a cluster that is both sticky and a void sink, and does not already hold the item, was recorded as
+            // a sink and *then* dropped from the candidate list — so it refused the item and destroyed the
+            // leftover anyway. A refusal that voids is the exact opposite of §5.6, and "the setting that bounds
+            // the void must be read before the void" is the rule that keeps it from happening again.
+            if (settings.voidOverflow()) {
+                voidSinks.add(linkPos);
             }
 
             int freeSlots = Math.max(0, snapshot.freeSlots() - settings.capacityGuard());
@@ -213,6 +219,10 @@ public final class NetworkRouter {
 
         List<ExtractCandidate> candidates = new ArrayList<>(links.size());
         ExtractStrategy strategy = ExtractStrategy.CONSOLIDATE;
+        // The best extract priority seen so far, carried rather than recomputed. It used to be a walk of the
+        // candidate list per candidate, which is O(n²) in cluster count — 131k comparisons per withdrawal at
+        // §10's stated target of 512 clusters, inside the 0.5 ms/tick budget that target is about.
+        int topPriority = Integer.MIN_VALUE;
 
         for (int i = 0; i < links.size(); i++) {
             long linkPos = links.getLong(i);
@@ -235,7 +245,8 @@ public final class NetworkRouter {
             // The strategy is a per-cluster setting, but a single withdrawal has to sort one list. The highest
             // extract priority in the running wins the tiebreak rule, which keeps "the drawers decide" true for
             // the common setup instead of the answer depending on iteration order.
-            if (candidates.isEmpty() || settings.extractPriority() > topPriority(candidates)) {
+            if (settings.extractPriority() > topPriority) {
+                topPriority = settings.extractPriority();
                 strategy = settings.extractStrategy();
             }
 
@@ -248,16 +259,8 @@ public final class NetworkRouter {
         }
 
         List<RoutingStep> plan = ExtractPlanner.plan(candidates, requested, strategy);
-        int moved = execute(level, data, plan, resource, requested, simulate, false);
+        int moved = executeExtract(level, data, plan, resource, requested, simulate);
         return new Result(moved, plan, 0);
-    }
-
-    private static int topPriority(List<ExtractCandidate> candidates) {
-        int top = Integer.MIN_VALUE;
-        for (ExtractCandidate candidate : candidates) {
-            top = Math.max(top, candidate.priority());
-        }
-        return top;
     }
 
     // --------------------------------------------------------------- reserves
@@ -284,13 +287,10 @@ public final class NetworkRouter {
     }
 
     // -------------------------------------------------------------- execution
+    // Both executors run a plan in order, carrying each step's shortfall into the next, inside one transaction
+    // for the whole operation: a withdrawal that spans three chests either happens or does not, rather than
+    // leaving two of them changed because the third refused.
 
-    /**
-     * Runs a plan, in order, carrying each step's shortfall into the next.
-     *
-     * <p>One transaction for the whole operation: a withdrawal that spans three chests either happens or does
-     * not, rather than leaving two of them changed because the third refused.
-     */
     /**
      * The top-up pass, one level down: inside a cluster, containers that already hold the item go first.
      *
@@ -402,14 +402,21 @@ public final class NetworkRouter {
         return new Attempt(moved, refused);
     }
 
-    private static int execute(
+    /**
+     * Runs an extract plan, in order, carrying each step's shortfall into the next.
+     *
+     * <p>Named for the one direction it serves. It used to take an {@code inserting} flag and switch between
+     * {@link #insertIntoCluster} and {@link #extractFromCluster}, but every caller passed {@code false} — the
+     * insert side has needed its own {@link #executeInsert} since it grew the refusal set the re-planning loop
+     * reads. A branch that only one value ever reaches is a second implementation nobody is testing.
+     */
+    private static int executeExtract(
             ServerLevel level,
             NetworkGraphData data,
             List<RoutingStep> plan,
             ItemResource resource,
             int amount,
-            boolean simulate,
-            boolean inserting) {
+            boolean simulate) {
         if (plan.isEmpty()) {
             return 0;
         }
@@ -426,9 +433,7 @@ public final class NetworkRouter {
                 LongSet members = data.clusters().membersOf(step.clusterKey());
                 List<ResourceHandler<ItemResource>> handlers = ClusterAccess.handlers(level, members, true);
 
-                int stepMoved = inserting
-                        ? insertIntoCluster(handlers, resource, wanted, transaction)
-                        : extractFromCluster(handlers, resource, wanted, transaction);
+                int stepMoved = extractFromCluster(handlers, resource, wanted, transaction);
 
                 if (stepMoved > 0) {
                     moved += stepMoved;
