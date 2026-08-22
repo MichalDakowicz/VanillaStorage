@@ -38,6 +38,7 @@ import vstorage.network.sync.GroupInfo;
 import vstorage.network.sync.NetworkDiagnostics;
 import vstorage.network.sync.NetworkItemEntry;
 import vstorage.routing.ClusterMode;
+import vstorage.routing.ExtractStrategy;
 import vstorage.settings.ClusterSettings;
 import vstorage.settings.ItemFilter;
 
@@ -68,7 +69,26 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     private static final int BUTTON_ROW_Y = CONTENT_Y + CONTENT_HEIGHT + 3;
 
     /** Height of the Filter tab's header: the cluster's name, its mode, and the entry box. */
-    private static final int FILTER_HEADER = 46;
+    /**
+     * How far down the per-cluster tab the filter's own entry list starts.
+     *
+     * <p>Deeper than it was: the tab grew the four settings §5.4 promises and nothing could reach until the
+     * August audit — sticky, the capacity guard, void overflow and the extract strategy — and they need a line
+     * of their own above the list.
+     */
+    private static final int FILTER_HEADER = 60;
+
+    /** The y of the settings strip within the per-cluster tab, relative to {@link #CONTENT_Y}. */
+    private static final int SETTINGS_Y = 32;
+
+    /** How long a void-overflow chip stays armed. Two seconds: long enough to mean it, short enough to lapse. */
+    private static final int VOID_ARM_TICKS = 40;
+
+    /** Where each of the four settings chips starts, in x, relative to {@link #CONTENT_X}. */
+    private static final int STICKY_X = 6;
+    private static final int GUARD_X = 60;
+    private static final int VOID_X = 132;
+    private static final int STRATEGY_X = 180;
 
     /** Height of the Flow tab's restated question, above its list of clusters. */
     private static final int FLOW_HEADER = 22;
@@ -143,6 +163,16 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     private List<ClusterInfo> ladder = List.of();
 
     private long viewRevision = Long.MIN_VALUE;
+    /**
+     * The cluster whose void-overflow chip is armed, and for how much longer.
+     *
+     * <p>Client-only, and forgotten on a tab change or a different cluster being inspected: an armed
+     * confirmation is about the chip in front of you, not a decision that follows you around the screen.
+     */
+    private long voidArmed;
+
+    private int voidArmedTicks;
+
     private int scrollRow;
 
     /** Multi-select for bulk edits (§6, tab 2), by link position so it survives a resend. */
@@ -192,6 +222,10 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     @Override
     protected void init() {
         super.init();
+        // §11 — "every screen has a '?' that opens the relevant page". Top-right, clear of the title, and it
+        // comes back here when closed.
+        this.addRenderableWidget(VSPanel.helpButton(
+                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "diagnostics"));
 
         // Tabs are sized to their own labels and then share out what is left over, rather than each owning a
         // fixed width. Tabs 3 and 5 are still to come and a hardcoded width is what breaks the day one of them
@@ -277,6 +311,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      * <p>There is exactly one box, built in {@link #init()}, and switching tab shows or hides it.
      */
     private void select(Tab target) {
+        // An armed void-overflow confirmation does not survive leaving the tab: it is about the chip in front of
+        // you, and a click waiting on another tab would be a promise the player cannot see they made.
+        this.disarmVoid();
         this.tab = target;
         this.scrollRow = 0;
         if (this.filterEntry != null) {
@@ -310,6 +347,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (this.voidArmedTicks > 0) {
+            this.voidArmedTicks--;
+        }
         this.animation++;
         if (this.viewRevision != this.menu.clientRevision()) {
             boolean first = this.viewRevision == Long.MIN_VALUE;
@@ -1027,6 +1067,8 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 VSPanel.TEXT_DIM,
                 false);
 
+        this.drawClusterSettings(graphics, target);
+
         List<Component> rows = filterRows(filter);
         if (rows.isEmpty()) {
             graphics.text(
@@ -1051,6 +1093,135 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             }
             graphics.text(this.font, rows.get(index), CONTENT_X + 6, y + 3, VSPanel.TEXT, false);
         }
+    }
+
+    /**
+     * The four per-cluster settings of §5.4 that are not a priority, a mode or a filter.
+     *
+     * <p><b>These were implemented and unreachable.</b> Routing honoured sticky, the capacity guard, void
+     * overflow and the extract strategy from Phase 1; {@link ClusterSettings} stored and synced them; and no
+     * screen ever wrote one, so {@code withSticky}, {@code withCapacityGuard}, {@code withVoidOverflow} and
+     * {@code withExtractStrategy} were called from nowhere at all. Four documented features that could not be
+     * turned on, found by noticing the uncalled methods rather than by playing.
+     *
+     * <p>They live here rather than on the Priority ladder because the ladder is a list you drag and these are
+     * facts about <em>one</em> cluster, which is exactly what this tab already is. One line, four chips, no
+     * sub-screen: §6's promise is that everything is clickable and visible, not that everything has a dialog.
+     *
+     * <p><b>Void overflow arms before it fires</b> — see {@link #toggleVoidOverflow}. §5.4 asks for a double
+     * confirmation and this is it, because it is the only control in the mod that switches on a path that
+     * destroys items.
+     */
+    private void drawClusterSettings(GuiGraphicsExtractor graphics, ClusterInfo target) {
+        ClusterSettings settings = target.settings();
+        int y = CONTENT_Y + SETTINGS_Y;
+
+        graphics.text(
+                this.font,
+                Component.translatable(settings.sticky()
+                        ? "gui.vstorage.hub.cluster.sticky_on"
+                        : "gui.vstorage.hub.cluster.sticky_off"),
+                CONTENT_X + STICKY_X,
+                y,
+                settings.sticky() ? OK_COLOUR : VSPanel.TEXT_DIM,
+                false);
+
+        // The guard reads as a number because that is what it is; left-click steps up, right-click down, the
+        // same pairing the reserve table and the group rows already use.
+        graphics.text(
+                this.font,
+                Component.translatable("gui.vstorage.hub.cluster.guard", settings.capacityGuard()),
+                CONTENT_X + GUARD_X,
+                y,
+                settings.capacityGuard() > 0 ? VSPanel.TEXT : VSPanel.TEXT_DIM,
+                false);
+
+        boolean armed = this.voidArmed == target.linkPos() && this.voidArmedTicks > 0;
+        graphics.text(
+                this.font,
+                Component.translatable(armed
+                        ? "gui.vstorage.hub.cluster.void_confirm"
+                        : settings.voidOverflow()
+                                ? "gui.vstorage.hub.cluster.void_on"
+                                : "gui.vstorage.hub.cluster.void_off"),
+                CONTENT_X + VOID_X,
+                y,
+                armed || settings.voidOverflow() ? WARN_COLOUR : VSPanel.TEXT_DIM,
+                false);
+
+        graphics.text(
+                this.font,
+                Component.translatable(strategyKey(settings.extractStrategy())),
+                CONTENT_X + STRATEGY_X,
+                y,
+                VSPanel.TEXT_DIM,
+                false);
+    }
+
+    private static String strategyKey(ExtractStrategy strategy) {
+        return "gui.vstorage.strategy." + strategy.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * A click on the settings strip.
+     *
+     * <p>The guard is the only one of the four that is a number, so it is the only one that cares which button
+     * was used. The rest are two toggles and a cycle.
+     */
+    private void clickClusterSettings(ClusterInfo target, int localX, boolean rightClick, boolean shift) {
+        ClusterSettings settings = target.settings();
+
+        if (localX >= STICKY_X && localX < GUARD_X - 4) {
+            this.send(target, settings.withSticky(!settings.sticky()));
+        } else if (localX >= GUARD_X && localX < VOID_X - 4) {
+            // Capped at a double chest's worth. The record clamps at zero but cannot know how big the cluster
+            // is, and a guard larger than the cluster would take it out of routing with nothing on screen
+            // saying why.
+            int step = shift ? 1 : 9;
+            int guard = settings.capacityGuard() + (rightClick ? -step : step);
+            this.send(target, settings.withCapacityGuard(Math.clamp(guard, 0, 54)));
+        } else if (localX >= VOID_X && localX < STRATEGY_X - 4) {
+            this.toggleVoidOverflow(target, settings);
+        } else if (localX >= STRATEGY_X) {
+            ExtractStrategy[] values = ExtractStrategy.values();
+            this.send(
+                    target,
+                    settings.withExtractStrategy(
+                            values[(settings.extractStrategy().ordinal() + 1) % values.length]));
+        }
+    }
+
+    /**
+     * §5.4's double confirmation, as two clicks rather than a dialog.
+     *
+     * <p>Void overflow is the only setting in the mod that switches on a code path which destroys a player's
+     * items, so §5.4 asks for it to be confirmed twice. A modal would be the obvious reading and the wrong one:
+     * this screen has no dialog layer, and adding one for a single boolean would be machinery whose only job is
+     * to be in the way. Arming is the same two deliberate acts — the chip turns amber and says "click again" —
+     * and it disarms itself after {@link #VOID_ARM_TICKS}, so a click left behind by a distracted player is not
+     * a promise.
+     *
+     * <p><b>Switching it off is one click.</b> The confirmation guards turning on a thing that deletes items;
+     * making it hard to stop deleting items would be the confirmation working backwards.
+     */
+    private void toggleVoidOverflow(ClusterInfo target, ClusterSettings settings) {
+        if (settings.voidOverflow()) {
+            this.disarmVoid();
+            this.send(target, settings.withVoidOverflow(false));
+            return;
+        }
+        if (this.voidArmed == target.linkPos() && this.voidArmedTicks > 0) {
+            this.disarmVoid();
+            this.send(target, settings.withVoidOverflow(true));
+            return;
+        }
+        this.voidArmed = target.linkPos();
+        this.voidArmedTicks = VOID_ARM_TICKS;
+    }
+
+    private void disarmVoid() {
+        this.voidArmed = 0L;
+        this.voidArmedTicks = 0;
     }
 
     /** Every entry of a filter as one flat list: items, then tags, then mods — the order they are matched in. */
@@ -1091,6 +1262,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
         ItemFilter filter = target.settings().filter();
         int localY = (int) event.y() - this.topPos - CONTENT_Y;
+        if (localY >= SETTINGS_Y - 3 && localY < SETTINGS_Y + 10) {
+            this.clickClusterSettings(
+                    target,
+                    (int) event.x() - this.leftPos - CONTENT_X,
+                    event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT,
+                    event.hasShiftDown());
+            return true;
+        }
         if (localY < FILTER_HEADER) {
             int localX = (int) event.x() - this.leftPos - CONTENT_X;
             ItemFilter edited = localX < 114
