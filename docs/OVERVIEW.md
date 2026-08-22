@@ -603,8 +603,13 @@ correct behaviour by joining a tag — no code change.
 - Every sort ends on a stable id → no oscillation or flapping targets.
 - Items no candidate accepts are **rejected, never voided** (unless an explicit Void Overflow
   cluster exists). Failed terminal deposits stay on your cursor.
-- Routing is inspectable: hover an item → per-cluster breakdown; ctrl-hover → where the next insert
-  would go and why ("Drawer bank — top-up pass, priority 20").
+- Routing is inspectable: drop an item into the Hub's **Flow** tab (§6, tab 3) and it answers where the
+  next insert would go and why ("Drawer bank — top-up pass, priority 20"), and the same panel in reverse
+  answers where a withdrawal would come from.
+  - *This used to promise a per-cluster breakdown on hover in the terminal, and that was never possible:*
+    the terminal syncs a network-wide aggregate with no per-cluster breakdown, on §10's budget at 50k items
+    and eight open terminals — the same reason Cluster order is not a sort (§7). A tooltip cannot show a
+    number that was deliberately not sent. Flow answers it properly, per item, on demand.
 
 ---
 
@@ -638,6 +643,8 @@ mode once; assign by drag, or by "assign every cluster matching this container t
 
 **Tab 6 — Diagnostics.** Slots used/total, scan cost per tick in ms, structural rebuilds per
 minute, conflicts, offline clusters, uplink/beacon status, Tool Link status, crafting job queue.
+A row for a feature this network is not using is **absent rather than zero** — an empty row reads as a
+broken feature — so a base with no Tool Link, no jobs and no wireless sees the first five and no more.
 
 Every tab is keyboard-navigable, every value has a tooltip explaining it, and every destructive
 action (void overflow, exclusion, clearing a group) confirms first.
@@ -675,11 +682,15 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
   - Preview on hover: a ghost count of what would move, before you press it.
 - Withdraw: click = stack, right = half, middle = max stack, shift = to inventory, drag-split.
   Reserve breaks confirm (§5.3).
-- Tooltips show per-cluster breakdown plus totals; click through to highlight in world.
+- Tooltips show the total held, and how much of it is currently offline. **Not a per-cluster breakdown** —
+  see the note in §5.6: the terminal is sent an aggregate and has no per-cluster numbers to show. The Hub's
+  Flow tab (§6, tab 3) is where "which cluster" is answered.
 - Empty states that say what to do ("No hub found — place a Network Hub and connect it with trims").
 - Chest-open sound on deposit; subtle item-fly particles from terminal toward the receiving cluster
-  (config, on) so routing reads at a glance.
-- Full keyboard navigation, narration strings, rebindable keys.
+  (`routingParticles`, on) so routing reads at a glance.
+- Rebindable keys: quick deposit is a mapping in Controls under **Vanilla Storage**, defaulting to Space.
+- Full keyboard navigation and narration strings. **Not built.** The item grid is not made of vanilla slots
+  (§10), so vanilla's own slot narration cannot cover it and this has to be written rather than inherited.
 
 ---
 
@@ -952,6 +963,17 @@ synced and honoured and still be unreachable, and the spec had no way to notice.
     data-component ids that must be absent. The only shape available: installed upgrades live in a component
     belonging to the storage mod, and this mod may not name that type in code it runs without that mod
     installed (§4.15).
+24. **Where "which cluster does this live in" is answered** → the Hub's **Flow** tab, and nowhere else. §5.6
+    and §7 both used to promise a per-cluster breakdown in a terminal tooltip, which was never possible: the
+    terminal is sent a network-wide aggregate on §10's budget, so the numbers a breakdown would need are not
+    on the client at all. Both lines now say what the terminal really shows — total held, and how much of it
+    is offline — and point at Flow. Same root cause as decision 21.
+25. **Cancelling a crafting job** → one click on the planner's Cancel, no confirmation, cancelling only your
+    own jobs on that network. A confirmation exists to stand in the way of losing something and a job holds
+    no items; the press is nearly always undoing a mistyped amount, so making it hard would be the
+    confirmation working backwards — the reasoning of decision 20 read the other way round (§4.6).
+26. **Where the deposit trail is bounded** → per gesture, not per insert. Quick deposit inserts once per
+    inventory slot, so a per-insert cap would draw a hundred trails for one keypress (§7).
 
 **Still open**
 
@@ -1001,3 +1023,14 @@ above, gathered so they are findable in one place:
 5. Harnesses for the three §10 targets that have none: 0.5 ms/tick at 512 clusters and 50k items with eight
    terminals open, terminal open-to-interactive under 100 ms, and zero allocation churn in the scan loop. The
    50 µs graph-update target is the one that has a benchmark.
+
+**Carried forward from the second August 2026 audit** (`docs/AUDIT-2026-08-ROUND2-BUGS.md`):
+
+6. **The Workstation Upgrade still does nothing.** It has a recipe, a model and an advancement, and
+   `UpgradeSet#workstationSteps` has no callers — the config switch §4.6 names, `allowWorkstationSteps`, is
+   never read. Its blocker was Tool Links, which shipped in Phase 4, so this is now ordinary work rather than
+   a gate: `VanillaRecipeIndex` indexes only `CraftingRecipe`, so smelting, blasting, smithing and
+   stonecutting are not in the planner's tree, and `CraftingJobs` has no notion of a step that runs somewhere
+   other than the bench (§4.6, §4.10).
+7. **Narration and full keyboard navigation** (§7). Rebindable keys are done; these two are not, and the grid
+   not being made of slots means neither can be inherited from vanilla.

@@ -790,3 +790,37 @@ overview. These are the boxes it left open.
       terminals open, terminal open-to-interactive under 100 ms, zero allocation churn in the scan loop
 - [ ] A6.10 Fill in Sophisticated's own upgrade component id in the backpack uncraft chain's `blocked_by`, once
       it has been read off a running game. Until then that chain blocks on contents only
+
+## Carried forward from the second August 2026 audit (§13.24–26)
+
+The round is `docs/AUDIT-2026-08-ROUND2-BUGS.md`. Unlike the first audit, this one came from re-running that
+audit's own mechanical sweeps plus two new ones — dead config keys, and comments that defer work to a phase
+that has since shipped. The second of those is where both of the biggest findings came from, and it is worth
+saying why it is a cheap check nobody had run: a comment saying "not yet, this is blocked on X" is invisible to
+every other sweep, and stops being true silently the day X lands.
+
+- [x] B1 Mark the slots the keep list protects by *place* as well as by item — the amber corner asked only
+      `keeps(stack)` while the server also asks `keepsSlot`, so "keep hotbar" protected slots it did not mark (§7)
+- [x] B2 A Cancel for crafting jobs. `CraftingJobs#cancelFor` was written and documented as "what the screen's
+      Cancel does" and had no callers; breaking the Artisan Bench was the only way to stop a job (§4.6)
+- [x] B3 §6 tab 6's last two rows — crafting job queue and uplink/beacon status. Both features had shipped
+      phases earlier; the comment explaining their absence was still claiming Tool Links did not exist either,
+      forty lines above the Tool Links row (§6)
+- [x] B4 The Workstations button tests adoption rather than existence, so a Tool Link that adopted nothing no
+      longer puts a button on the terminal that opens an empty list (§4.10)
+- [x] B5 Quick deposit is a rebindable `KeyMapping` in its own Controls category rather than a hardcoded
+      `GLFW_KEY_SPACE` — the mod had no key mappings at all (§7)
+- [x] B6 §7's deposit trail: item particles from the terminal to the receiving cluster, with the
+      `routingParticles` switch §7 names. Bounded per gesture rather than per insert (§7)
+- [x] B7 The reserve gametest commits its extract and reads the chest back, instead of asserting a simulation
+- [x] B8 `RateWindow` clears on a backwards jump in game time instead of freezing with a high-water mark it
+      cannot reach, plus the eleven tests the class never had
+- [x] B9 A bare search prefix (`@`, `#`, `$`, `*`, `>`, `<`) is a term still being typed and matches everything,
+      rather than four prefixes disagreeing about what it means (§7)
+- [ ] B10 **Make the Workstation Upgrade do something.** It is craftable, modelled, advancement-ed and inert;
+      `allowWorkstationSteps` is a documented config key nothing reads. Needs `VanillaRecipeIndex` widened past
+      `CraftingRecipe` and a `CraftingJobs` step that runs at a Tool Link rather than at the bench (§4.6, §4.10)
+- [ ] B11 Narration strings and full keyboard navigation for the terminal (§7). Cannot be inherited: the grid
+      is deliberately not made of vanilla slots, so vanilla's slot narration does not cover it
+- [ ] B12 Re-run the unreachable-public-method sweep in CI. It found the first audit's headline bug and two of
+      this round's, and 25 further dead accessors nobody has to read past yet
