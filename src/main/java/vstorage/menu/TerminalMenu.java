@@ -1,7 +1,5 @@
 package vstorage.menu;
 
-import it.unimi.dsi.fastutil.longs.LongList;
-import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
@@ -13,7 +11,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -23,7 +20,6 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jspecify.annotations.Nullable;
-import vstorage.index.ClusterAccess;
 import vstorage.block.entity.CraftingTerminalBlockEntity;
 import vstorage.network.NetworkGraphData;
 import vstorage.network.graph.NetworkStatus;
@@ -348,17 +344,49 @@ public class TerminalMenu extends AbstractNetworkMenu {
         return this.clientRevision;
     }
 
+    /**
+     * When each row last grew, as an arrival ordinal, for §7's "recently added" sort.
+     *
+     * <p><b>Client-side, and that is the whole design.</b> The obvious reading is a timestamp on the server's
+     * index, which would mean a field on every {@link NetworkItemEntry} on the wire and a first-seen map in the
+     * index — §10's budget spent on a sort order. The terminal already receives a delta every time anything
+     * changes, so the arrival order is information it is being handed for free; all it has to do is write down
+     * the order it saw them in.
+     *
+     * <p>What it therefore means is "recently added <em>as far as this screen has seen</em>", which is also the
+     * more useful reading: a row that has not moved since you opened the terminal is not recent to you, whatever
+     * the server remembers about last Tuesday. Everything in the opening snapshot shares one ordinal and falls
+     * back to the sort's name tiebreak.
+     */
+    private final java.util.Map<net.neoforged.neoforge.transfer.item.ItemResource, Long> clientArrival =
+            new java.util.HashMap<>();
+
+    private long clientArrivalClock;
+
+    /** The arrival ordinals behind §7's "recently added". Never null for a row the screen can see. */
+    public java.util.Map<net.neoforged.neoforge.transfer.item.ItemResource, Long> arrivals() {
+        return this.clientArrival;
+    }
+
     /** Applies a snapshot or a delta from the server. */
     public void applySync(TerminalSyncPayload payload) {
         if (payload.full()) {
             this.clientEntries.clear();
+            this.clientArrival.clear();
             this.clientHasSnapshot = true;
         }
+        long arrival = ++this.clientArrivalClock;
         for (NetworkItemEntry entry : payload.entries()) {
             if (entry.isRemoval()) {
                 this.clientEntries.remove(entry.resource());
+                this.clientArrival.remove(entry.resource());
             } else {
-                this.clientEntries.put(entry.resource(), entry);
+                // Only a row that grew counts as arriving. A withdrawal is a change too, and treating it as an
+                // arrival would send the thing you just took out to the top of "recently added".
+                NetworkItemEntry previous = this.clientEntries.put(entry.resource(), entry);
+                if (previous == null || entry.count() > previous.count()) {
+                    this.clientArrival.put(entry.resource(), arrival);
+                }
             }
         }
         this.clientStatus = payload.status();

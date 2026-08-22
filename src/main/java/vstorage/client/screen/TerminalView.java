@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
@@ -45,7 +44,16 @@ public final class TerminalView {
         COUNT("gui.vstorage.sort.count"),
         MOD("gui.vstorage.sort.mod"),
         /** §4.13 — the sort a rack full of looted gear is actually for. Stackables sort last under it. */
-        DURABILITY("gui.vstorage.sort.durability");
+        DURABILITY("gui.vstorage.sort.durability"),
+
+        /**
+         * §7 — "recently added". Newest first, from the arrival ordinals the open screen has been keeping.
+         *
+         * <p>It was missing until the August audit: §7 lists six sorts and only four existed. See
+         * {@code TerminalMenu#arrivals} for why the ordering is the client's own observation rather than a
+         * timestamp on the wire.
+         */
+        RECENT("gui.vstorage.sort.recent");
 
         private static final Sort[] VALUES = values();
 
@@ -94,7 +102,8 @@ public final class TerminalView {
             String query,
             Sort sort,
             boolean descending,
-            Set<Item> expanded) {
+            Set<Item> expanded,
+            Map<ItemResource, Long> arrivals) {
         List<NetworkItemEntry> visible = new ArrayList<>(entries.size());
         String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
         for (NetworkItemEntry entry : entries) {
@@ -111,6 +120,12 @@ public final class TerminalView {
             // Most worn first: the sort exists to answer "what is about to break" and "what can I salvage",
             // and an item with no durability at all has no place in that ordering, so it sorts to the end.
             case DURABILITY -> Comparator.comparingInt(TerminalView::durabilityPercent)
+                    .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
+            // Newest first, so the default direction of the sort is the one its name implies. A row with no
+            // ordinal is one that arrived in the opening snapshot, which is as old as this screen can see.
+            case RECENT -> Comparator.comparingLong(
+                            (NetworkItemEntry entry) -> arrivals.getOrDefault(entry.resource(), 0L))
+                    .reversed()
                     .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
         };
         // Name is the final tiebreak under every sort, so two items with the same count do not swap places

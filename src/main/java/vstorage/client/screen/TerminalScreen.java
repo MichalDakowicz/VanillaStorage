@@ -145,6 +145,10 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     protected void init() {
         super.init();
         this.planner = new PlannerOverlay(this.menu, this.font);
+        // §11 — "every screen has a '?' that opens the relevant page". Top-right, clear of the title, and it
+        // comes back here when closed.
+        this.addRenderableWidget(VSPanel.helpButton(
+                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "quick_start"));
         this.stations = new StationOverlay(this.menu, this.font);
 
         this.search = new EditBox(
@@ -435,7 +439,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         this.viewRevision = this.menu.clientRevision();
         this.appliedQuery = query;
         this.visible = TerminalView.build(
-                this.menu.entries(), query, this.sort, this.descending, this.expandedGroups);
+                this.menu.entries(),
+                query,
+                this.sort,
+                this.descending,
+                this.expandedGroups,
+                this.menu.arrivals());
         this.scrollRow = Math.min(this.scrollRow, this.maxScrollRow());
     }
 
