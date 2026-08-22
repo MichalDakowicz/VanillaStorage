@@ -146,6 +146,46 @@ public final class WirelessReach {
     }
 
     /** The three §4.11 switches as the tier arithmetic wants them. One read each, no caching: config caches. */
+    /**
+     * The tier a network <em>offers</em>, with nobody's position in it (OVERVIEW §4.11, §6 tab 6).
+     *
+     * <p>What the Diagnostics tab reports, and it is deliberately {@link WirelessTier#granted} rather than
+     * {@link WirelessTier#reaching}: the hub screen is answering "what does this network have", not "does it
+     * reach me at this desk". A player reading the tab is usually stood at the hub anyway, where the answer to
+     * the second question is always yes and therefore says nothing.
+     *
+     * <p>Costs no look at the world. Resonators and anchors are node kinds the graph already indexes, and
+     * whether the uplink's beacon is standing is the boolean {@code UplinkTracker} keeps precisely so that
+     * nobody has to count 164 blocks to ask.
+     */
+    public static WirelessTier grantedOn(NetworkGraphData data, int network) {
+        if (network == WiringGraph.NO_NETWORK) {
+            return WirelessTier.NONE;
+        }
+        WirelessTier.Emitters emitters = new WirelessTier.Emitters(
+                !data.wiring().resonatorsIn(network).isEmpty(),
+                // Position-dependent, and nothing here has a position. `granted` never reads it.
+                false,
+                data.uplinks().anyActive(data.wiring().uplinksIn(network)),
+                data.wiring().hasAnchor(network));
+        return WirelessTier.granted(emitters, switches());
+    }
+
+    /**
+     * Whether the network has a Beacon Uplink that is not currently working (§4.11).
+     *
+     * <p>Separate from the tier because it is the one wireless failure a player can fix without building
+     * anything new — the beacon lost its pyramid, or something was built over its sky. Reported only when the
+     * uplink would have mattered: with the tier switched off in config, the beacon is not the reason.
+     */
+    public static boolean uplinkObstructedOn(NetworkGraphData data, int network) {
+        if (network == WiringGraph.NO_NETWORK) {
+            return false;
+        }
+        LongList uplinks = data.wiring().uplinksIn(network);
+        return switches().unlimited() && !uplinks.isEmpty() && !data.uplinks().anyActive(uplinks);
+    }
+
     private static WirelessTier.Switches switches() {
         return new WirelessTier.Switches(
                 VSConfig.SERVER.wirelessLocal.get(),

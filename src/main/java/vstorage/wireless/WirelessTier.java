@@ -41,6 +41,18 @@ public enum WirelessTier {
         return "gui.vstorage.wireless.tier." + this.serializedName;
     }
 
+    /**
+     * The tier at an index, or {@link #NONE} for one that is not a tier.
+     *
+     * <p>The wire form for anything that sends a tier as a number rather than as a name — the Diagnostics
+     * payload does. Out-of-range comes back {@link #NONE} for the same reason {@link #byName} does: a client
+     * and a server on different builds should disagree about a label, not throw.
+     */
+    public static WirelessTier byIndex(int index) {
+        WirelessTier[] values = values();
+        return index < 0 || index >= values.length ? NONE : values[index];
+    }
+
     public static WirelessTier byName(String name) {
         for (WirelessTier tier : VALUES) {
             if (tier.serializedName.equals(name)) {

@@ -1380,8 +1380,11 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      * the promise it is being held against — and a player deciding whether this mod is what is costing them
      * tick time should be able to read that off the screen instead of guessing.
      *
-     * <p>Rows for things that do not exist yet — crafting jobs, uplink status, Tool Links — are absent rather
-     * than shown as zero, on the same rule as the missing tabs: an empty row reads as a broken feature.
+     * <p>Rows for a feature this network is not using are absent rather than shown as zero, on the same rule as
+     * the missing tabs: an empty row reads as a broken feature. That is a per-network rule, not a per-phase one
+     * — the comment here used to say crafting jobs, uplink status and Tool Links "do not exist yet", and went
+     * on saying it for three phases after all three shipped, with the Tool Links row rendering forty lines
+     * below it. §6 names six things this tab reports; all six are now here.
      */
     private void drawDiagnostics(GuiGraphicsExtractor graphics) {
         NetworkDiagnostics diagnostics = this.menu.diagnostics();
@@ -1468,6 +1471,39 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                             diagnostics.linkedStations(),
                             diagnostics.toolLinks()),
                     diagnostics.linkedStations() == diagnostics.toolLinks() ? OK_COLOUR : WARN_COLOUR);
+        }
+
+        if (diagnostics.craftingJobs() > 0) {
+            // §4.6 — a stalled job is one that cannot get its ingredients, and it is the only state here a
+            // player has to act on, so the row is coloured as a verdict and says the stalled count out loud
+            // rather than leaving "8 jobs" to mean either everything or nothing.
+            y = this.diagnosticRow(
+                    graphics,
+                    y,
+                    "gui.vstorage.hub.diag.jobs",
+                    diagnostics.stalledJobs() > 0
+                            ? Component.translatable(
+                                    "gui.vstorage.hub.diag.jobs.stalled",
+                                    diagnostics.craftingJobs(),
+                                    diagnostics.stalledJobs())
+                            : Component.translatable(
+                                    "gui.vstorage.hub.diag.jobs.value", diagnostics.craftingJobs()),
+                    diagnostics.stalledJobs() > 0 ? WARN_COLOUR : VSPanel.TEXT);
+        }
+
+        if (diagnostics.tier().connects() || diagnostics.uplinkObstructed()) {
+            // §4.11 — absent on a network with no wireless at all, present the moment there is any, because
+            // "you built a Resonator and the network is still local-only" is a thing worth being able to read.
+            // An obstructed uplink shows even when the tier it would have granted is not the network's best,
+            // since a beacon that has lost its pyramid is a repair job either way.
+            y = this.diagnosticRow(
+                    graphics,
+                    y,
+                    "gui.vstorage.hub.diag.wireless",
+                    diagnostics.uplinkObstructed()
+                            ? Component.translatable("gui.vstorage.hub.diag.wireless.obstructed")
+                            : Component.translatable(diagnostics.tier().translationKey()),
+                    diagnostics.uplinkObstructed() ? WARN_COLOUR : OK_COLOUR);
         }
 
         y += 4;

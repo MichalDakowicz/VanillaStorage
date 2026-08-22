@@ -258,7 +258,30 @@ public class HubMenu extends AbstractNetworkMenu {
                 data.wiring().stationsIn(network).size(),
                 // §4.10 — counted by reading the world, which is affordable here for the same reason the
                 // Workstations list is: a hub screen is a form you open, not a thing that ticks.
-                linkedStations(level, data, network));
+                linkedStations(level, data, network),
+                jobCount(data, network, false),
+                jobCount(data, network, true),
+                // §4.11 — what the network offers, not what reaches the reader. Costs no look at the world:
+                // both answers come out of the graph and the uplink cache.
+                vstorage.wireless.WirelessReach.grantedOn(data, network).ordinal(),
+                vstorage.wireless.WirelessReach.uplinkObstructedOn(data, network));
+    }
+
+    /**
+     * Crafting jobs on this network, all of them or only the stalled ones (§4.6, §6 tab 6).
+     *
+     * <p>Every player's, not the reader's: the tab is about the network, and a job somebody else queued is
+     * every bit as much a reason the iron is disappearing. Cancelling is the terminal's job and stays personal
+     * (§4.6) — this row only says what is happening.
+     */
+    private static int jobCount(NetworkGraphData data, int network, boolean stalledOnly) {
+        int count = 0;
+        for (vstorage.crafting.CraftingJobs.Job job : data.jobs().jobsOn(data, network)) {
+            if (!stalledOnly || job.isStalled()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**

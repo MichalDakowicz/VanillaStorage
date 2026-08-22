@@ -2,6 +2,7 @@ package vstorage.network.sync;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import vstorage.wireless.WirelessTier;
 
 /**
  * What the Diagnostics tab measures (OVERVIEW §6, tab 6; §10).
@@ -27,6 +28,14 @@ import net.minecraft.network.codec.StreamCodec;
  * @param linkedStations     how many of them have actually adopted a workstation — the difference between the
  *                           two is the only interesting thing about a Tool Link, and it is a mistake that is
  *                           invisible on the block
+ * @param craftingJobs       jobs running on this network (§4.6). §6 names the job queue as one of this tab's
+ *                           rows and it was absent for three phases after the jobs themselves shipped
+ * @param stalledJobs        how many of those cannot get their ingredients — the difference is the whole point
+ *                           of the row, because "eight jobs" and "eight jobs, six stuck" are opposite states
+ * @param wirelessTier       the tier the network offers, as {@link WirelessTier#ordinal()} (§4.11)
+ * @param uplinkObstructed   the network has a Beacon Uplink whose beacon is not standing. Its own field rather
+ *                           than a tier value, because it is the one wireless failure a player fixes by
+ *                           repairing something rather than by building something
  */
 public record NetworkDiagnostics(
         double scanAverageMillis,
@@ -38,10 +47,14 @@ public record NetworkDiagnostics(
         int hubCount,
         int networkCount,
         int toolLinks,
-        int linkedStations) {
+        int linkedStations,
+        int craftingJobs,
+        int stalledJobs,
+        int wirelessTier,
+        boolean uplinkObstructed) {
 
     public static final NetworkDiagnostics EMPTY =
-            new NetworkDiagnostics(0.0, 0.0, 0, 0, 0.0F, 0, 0, 0, 0, 0);
+            new NetworkDiagnostics(0.0, 0.0, 0, 0, 0.0F, 0, 0, 0, 0, 0, 0, 0, 0, false);
 
     public static final StreamCodec<RegistryFriendlyByteBuf, NetworkDiagnostics> STREAM_CODEC =
             StreamCodec.of(NetworkDiagnostics::write, NetworkDiagnostics::read);
@@ -57,6 +70,10 @@ public record NetworkDiagnostics(
         buffer.writeVarInt(diagnostics.networkCount);
         buffer.writeVarInt(diagnostics.toolLinks);
         buffer.writeVarInt(diagnostics.linkedStations);
+        buffer.writeVarInt(diagnostics.craftingJobs);
+        buffer.writeVarInt(diagnostics.stalledJobs);
+        buffer.writeVarInt(diagnostics.wirelessTier);
+        buffer.writeBoolean(diagnostics.uplinkObstructed);
     }
 
     private static NetworkDiagnostics read(RegistryFriendlyByteBuf buffer) {
@@ -70,7 +87,16 @@ public record NetworkDiagnostics(
                 buffer.readVarInt(),
                 buffer.readVarInt(),
                 buffer.readVarInt(),
-                buffer.readVarInt());
+                buffer.readVarInt(),
+                buffer.readVarInt(),
+                buffer.readVarInt(),
+                buffer.readVarInt(),
+                buffer.readBoolean());
+    }
+
+    /** The wireless tier as the enum, never out of range — see {@link WirelessTier#byIndex}. */
+    public WirelessTier tier() {
+        return WirelessTier.byIndex(this.wirelessTier);
     }
 
     /**
