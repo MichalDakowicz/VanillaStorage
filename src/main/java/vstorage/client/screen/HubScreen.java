@@ -1184,12 +1184,21 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             }
             graphics.text(
                     this.font,
-                    Component.translatable(entry.verdict().translationKey()),
+                    VSPanel.clip(
+                            this.font,
+                            Component.translatable(entry.verdict().translationKey()),
+                            CONTENT_WIDTH - 148 - VSPanel.SCROLLBAR_WIDTH),
                     CONTENT_X + 142,
                     y + 3,
                     chosen ? VSPanel.TEXT : VSPanel.TEXT_DIM,
                     false);
         }
+
+        this.listScrollbar(
+                graphics,
+                CONTENT_Y + FLOW_HEADER,
+                CONTENT_HEIGHT - FLOW_HEADER - 12,
+                result.entries().size());
     }
 
     /** Clicking the Flow list swaps direction: the same question asked the other way round (§6, tab 3). */
