@@ -329,6 +329,10 @@ public final class VSConfig {
             this.artisanBenchEnabled = builder
                     .comment("Whether the Artisan Bench works. Off means no autocrafting at all: the block still",
                             "places, and terminals grow no Craft button.")
+                    // Named explicitly because NeoForge's config screen derives a key from the *leaf* name, so
+                    // two sections both called "enabled" would share one label and one tooltip. See the note on
+                    // Client below on why the screen's labels are worth this at all.
+                    .translation("vstorage.configuration.artisanBench.enabled")
                     .define("enabled", true);
 
             this.maxCraftDepth = builder
@@ -368,6 +372,7 @@ public final class VSConfig {
             this.salvageEnabled = builder
                     .comment("Whether the Salvage Bench works. Off means the block is inert and cannot be",
                             "crafted; nothing else in the mod changes.")
+                    .translation("vstorage.configuration.salvageBench.enabled")
                     .define("enabled", true);
 
             this.salvageEfficiency = builder
@@ -398,6 +403,9 @@ public final class VSConfig {
                     .comment("Whether a Salvage Bench may act as a network node and scrap items with nobody",
                             "watching. Off by default. Even on, it requires a filter, refuses undamaged,",
                             "enchanted, renamed and trimmed items, and never touches a backpack.")
+                    // Explicit for the same reason, and here it collides with a *section* rather than with
+                    // another value: the node settings live under a section also called "automation".
+                    .translation("vstorage.configuration.salvageBench.automation")
                     .define("automation", false);
 
             this.salvageThreshold = builder

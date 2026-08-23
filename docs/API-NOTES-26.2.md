@@ -840,3 +840,37 @@ signature question, it is a two-line override in a file there was no reason to o
 
 **How it was actually found:** by logging `isValid` and the handler's own class name from our side of the slot.
 When a foreign gate refuses in silence, print *which object* refused — the class name was the whole answer.
+
+## 27. NeoForge's config screen derives its labels from the *leaf* key, not the path
+
+Round 4: "config item elements have no normal names just opackage names". They were the raw config keys, because
+nothing supplied a translation for them. `ConfigurationScreen` builds one like this
+(`ConfigurationSectionScreen#getTranslationKey`, NeoForge 26.2.0.66 sources):
+
+```java
+final String result = valueSpec != null ? valueSpec.getTranslationKey()
+        : context.modSpec.getLevelTranslationKey(context.makeKeyList(key));
+return result != null ? result : context.modId + ".configuration." + key;
+```
+
+So the keys a mod has to provide are:
+
+| What | Key |
+| --- | --- |
+| a value's label | `<modid>.configuration.<leafKey>` |
+| its tooltip | `<modid>.configuration.<leafKey>.tooltip` |
+| a section's button | `<modid>.configuration.<leafKey>` and `…​.button` |
+| the file's own button | `<modid>.configuration.section.<filename with every non-alphanumeric run replaced by "."​, lowercased>` |
+| the file's screen title | the same, plus `.title` |
+
+`vstorage-server.toml` therefore normalises to `vstorage.configuration.section.vstorage.server.toml` — the
+`.toml` is part of it, which is easy to miss. Both file-level keys are passed the mod's display name as `%s`.
+
+**The trap: it is the leaf key, so leaf names collide across sections.** `artisanBench.enabled` and
+`salvageBench.enabled` both derive `vstorage.configuration.enabled`, and a value named `automation` collides with
+a *section* of the same name. The fix is `ModConfigSpec.Builder#translation(String)` on the entries that clash,
+which sets `ValueSpec.getTranslationKey()` and wins over the derivation. `VSConfig` does that for exactly those
+three and lets the rest derive.
+
+`TranslationChecker` collects every key it could not resolve and logs them together, so a missing label shows up
+in the log rather than only on screen — worth reading after adding a config entry.

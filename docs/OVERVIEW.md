@@ -197,6 +197,14 @@ Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `max
 - **Stock Node** — "keep 64 iron ingots in this chest"; with an Artisan Bench it crafts to maintain
   stock.
 - Redstone modes on all three: Always / High / Low / Pulse.
+- **Which face of the container a node reaches through** — Facing (the block it points at, the default and the
+  only behaviour before round 4), Top, Side, or Bottom. *(Added in round 4: "works but make it better by
+  allowing to input into the top slot also".)* It matters because vanilla maps a furnace's three slots onto
+  three faces — top is the input, a side is the fuel, the bottom is the result — so a Stock Node beside a
+  furnace could previously only ever reach its **fuel** slot, whichever way it was turned. Faces rather than
+  slot indices deliberately: a slot number would work for a vanilla furnace and break for every modded smelter
+  that numbers its slots differently, while faces are the contract every container already implements for
+  hoppers. A container that treats all its faces alike ignores the setting.
 
 ### 4.8 Storage Monitor
 
@@ -540,8 +548,16 @@ within each pass, sort by:
 
 **Why drawer-first needs no configuration:** limited barrels and drawers already contain their
 item, so Pass 1 finds them before any chest is considered. Chests only receive items with no drawer
-home. Priorities then override the details. `insertPassOrder = priority-first` disables the top-up
-pass for players who want blunt control.
+home. Priorities then order the candidates *within* each pass. `strict.noTopUpPass` (§13.6) disables
+the top-up pass for players who want blunt control, and that is the only thing that switch does.
+
+**The pass order is deliberately not negotiable by priority, and round 4 confirmed it.** The test plan's row 103
+asserted the opposite — "priority wins over the top-up pass" — and the user rejected that expectation rather
+than the behaviour: *"shouldnt top up is topup, topup in combination with priority if 2 different clusters have
+the same item"*. That is exactly this algorithm: the top-up pass decides **whether** a cluster is a candidate at
+all in pass 1, and priority decides **which** of the clusters that already hold the item wins. The plan's row was
+wrong, the code and this section were right, and no code changed. Recorded here because a wrong expectation in a
+test plan produces the same wrong result every round until somebody writes down which side was mistaken.
 
 ### 5.2 Extract algorithm
 
