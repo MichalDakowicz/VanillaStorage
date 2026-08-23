@@ -2,9 +2,11 @@ package vstorage.client.screen;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,35 +30,64 @@ import vstorage.settings.NodeSettings;
 /**
  * One automation node's screen (OVERVIEW §4.7).
  *
- * <p>Four controls and a list, which is the whole of §4.7: what to move, when to move it, whether to spread the
- * work, and — for a Stock Node — how much to keep. It deliberately reuses the Hub screen's filter vocabulary
- * rather than inventing a second one: click an item in your own inventory to list it, or type {@code #tag} or
- * {@code @mod}. A player who has configured a chest wall already knows how to configure a node.
+ * <p>Five controls and a list, which is the whole of §4.7 plus one: what to move, when to move it, whether to
+ * spread the work, which side of the container to reach through, and — for a Stock Node — how much to keep. It
+ * deliberately reuses the Hub screen's filter vocabulary rather than inventing a second one: click an item in
+ * your own inventory to list it, or type {@code #tag} or {@code @mod}. A player who has configured a chest wall
+ * already knows how to configure a node.
  *
  * <p><b>The empty-filter warning is the one piece of text that is not decoration.</b> An Import Node with no
  * filter takes everything and an Export Node with no filter does nothing, and those are opposite answers to the
  * same blank list, so the screen says which one is in front of you instead of leaving it to be discovered.
+ *
+ * <p><b>Rebuilt in round 4</b>, which asked for this screen by name — "the importer exporter stock and backpack
+ * dock should have a better ux and ui especially". What was wrong with it was structural rather than cosmetic:
+ *
+ * <ul>
+ *   <li>At a chest's width every control had to stack in one column, so five controls filled the panel and left
+ *       the list twelve pixels a row with no room for an item icon. A filter entry was a bare line of text, and
+ *       "Iron Ingot" and "#logs" looked like the same kind of thing.</li>
+ *   <li>The mode and component-sensitivity toggles were <em>text</em> that happened to be clickable. Nothing on
+ *       screen said so. They are buttons now.</li>
+ *   <li>The list scrolled with the wheel and drew no scrollbar — the same fault the Salvage Bench had, found in
+ *       the same round, and the reason {@link VSPanel#scrollbar} exists.</li>
+ * </ul>
+ *
+ * <p>The controls sit in two columns under two headers, which is what makes the screen readable at a glance:
+ * the left column is <i>when this runs</i> and the right is <i>where it reaches</i>. That split is also why the
+ * Stock Node's amount can share a row with the face setting rather than needing a row of its own.
  */
 public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
     private static final int CONTENT_X = 8;
     private static final int CONTENT_WIDTH = NodeMenu.IMAGE_WIDTH - 16;
 
-    /** The filter list's own well, below the controls and the entry box. */
-    private static final int LIST_Y = 86;
+    /** The two control columns. Each is a hair under half the content, with a gap between them. */
+    private static final int COLUMN_WIDTH = 98;
 
-    private static final int LIST_HEIGHT = 60;
+    private static final int RIGHT_X = CONTENT_X + CONTENT_WIDTH - COLUMN_WIDTH;
 
-    private static final int ROW_HEIGHT = 12;
+    private static final int HEADER_Y = 18;
 
-    /** Where the mode and component-sensitivity lines are drawn, and hit-tested. */
-    private static final int MODE_Y = 58;
+    private static final int ROW_ONE_Y = 28;
 
-    /** The right-hand column: component sensitivity, and the Stock Node's amount. */
-    private static final int RIGHT_X = 90;
+    private static final int ROW_TWO_Y = 48;
 
-    private static final int OK_COLOUR = 0xFF7BC46C;
+    /** The filter section's header, and the mode button that shares its row. */
+    private static final int FILTER_HEADER_Y = 72;
 
-    private static final int WARN_COLOUR = 0xFFE0A030;
+    private static final int ENTRY_Y = 92;
+
+    private static final int LIST_Y = 108;
+
+    private static final int LIST_HEIGHT = 80;
+
+    /** One row: a 16-pixel item cell and the name beside it. */
+    private static final int ROW_HEIGHT = 16;
+
+    private static final int VISIBLE_ROWS = LIST_HEIGHT / ROW_HEIGHT;
+
+    /** The gutter a list leaves on its right for the scrollbar, whether or not one is showing. */
+    private static final int GUTTER = VSPanel.SCROLLBAR_WIDTH + 3;
 
     /** How long a refused {@code #tag} entry keeps saying so. Long enough to read, short enough to forget. */
     private static final int REFUSAL_TICKS = 60;
@@ -73,20 +104,32 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     private @Nullable Button redstoneButton;
     private @Nullable Button roundRobinButton;
+    private @Nullable Button faceButton;
+    private @Nullable Button modeButton;
+    private @Nullable Button componentsButton;
     private @Nullable Button stockDownButton;
     private @Nullable Button stockUpButton;
     private @Nullable EditBox entry;
 
     private int scrollRow;
 
+    /** The row the mouse is on, decided while drawing so the tooltip pass cannot disagree with the highlight. */
+    private int hoveredRow = -1;
+
     public NodeScreen(NodeMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, NodeMenu.IMAGE_WIDTH, NodeMenu.IMAGE_HEIGHT);
         this.inventoryLabelY = NodeMenu.INVENTORY_TOP - 11;
+        this.inventoryLabelX = (NodeMenu.IMAGE_WIDTH - 162) / 2;
+    }
+
+    private boolean isStock() {
+        return this.menu.role() == NodeRole.STOCK;
     }
 
     @Override
     protected void init() {
         super.init();
+        boolean stock = this.isStock();
 
         // §11 — "every screen has a '?' that opens the relevant page". This screen had none until round 4's
         // audit of that promise; the automation chapter is the one that explains what these three roles do.
@@ -95,38 +138,65 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
         this.redstoneButton = this.addRenderableWidget(Button.builder(
                         this.redstoneLabel(), button -> this.cycleRedstone())
-                .bounds(this.leftPos + CONTENT_X, this.topPos + 18, CONTENT_WIDTH, 16)
+                .bounds(this.leftPos + CONTENT_X, this.topPos + ROW_ONE_Y, COLUMN_WIDTH, 18)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.node.redstone.tooltip")))
                 .build());
 
         this.roundRobinButton = this.addRenderableWidget(Button.builder(
                         this.roundRobinLabel(), button -> this.toggleRoundRobin())
-                .bounds(this.leftPos + CONTENT_X, this.topPos + 36, 78, 16)
+                .bounds(this.leftPos + CONTENT_X, this.topPos + ROW_TWO_Y, COLUMN_WIDTH, 18)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.node.round_robin.tooltip")))
                 .build());
 
-        // The stock stepper exists only on a Stock Node. Hidden rather than greyed: a control that does nothing
-        // on the block in front of you is noise, and the Hub screen already made that choice for its tabs.
-        boolean stock = this.menu.role() == NodeRole.STOCK;
+        // §4.7, round 4's row 111. The tooltip carries the whole reason this control exists, because "top"
+        // means nothing until you know a furnace's slots are its faces.
+        this.faceButton = this.addRenderableWidget(Button.builder(
+                        this.faceLabel(), button -> this.cycleFace())
+                .bounds(this.leftPos + RIGHT_X, this.topPos + ROW_ONE_Y, COLUMN_WIDTH, 18)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.node.face.tooltip")))
+                .build());
+
+        // The second right-hand row is the one place the three roles differ, so it holds either the Stock
+        // Node's amount or the component-sensitivity toggle. Both are built and one is hidden: a widget that
+        // exists only sometimes is a widget whose bounds drift.
         this.stockDownButton = this.addRenderableWidget(Button.builder(
-                        Component.literal("-"), button -> this.stepStock(-1))
-                .bounds(this.leftPos + RIGHT_X, this.topPos + 36, 16, 16)
+                        Component.literal("−"), button -> this.stepStock(-1))
+                .bounds(this.leftPos + RIGHT_X, this.topPos + ROW_TWO_Y, 18, 18)
                 .build());
         this.stockUpButton = this.addRenderableWidget(Button.builder(
                         Component.literal("+"), button -> this.stepStock(1))
-                .bounds(this.leftPos + CONTENT_X + CONTENT_WIDTH - 16, this.topPos + 36, 16, 16)
+                .bounds(this.leftPos + RIGHT_X + COLUMN_WIDTH - 18, this.topPos + ROW_TWO_Y, 18, 18)
                 .build());
         this.stockDownButton.visible = stock;
         this.stockUpButton.visible = stock;
 
+        this.componentsButton = this.addRenderableWidget(Button.builder(
+                        this.componentsLabel(), button -> this.toggleComponents())
+                .bounds(this.leftPos + RIGHT_X, this.topPos + ROW_TWO_Y, COLUMN_WIDTH, 18)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.node.components.tooltip")))
+                .build());
+        this.componentsButton.visible = !stock;
+
+        // Whitelist or blacklist, on the filter header's row. A stock list has no such thing — it is a list of
+        // things to keep, and "keep everything except iron" is not a sentence the Stock Node can act on — so on
+        // a Stock Node the row carries only the header.
+        this.modeButton = this.addRenderableWidget(Button.builder(this.modeLabel(), button -> this.toggleMode())
+                .bounds(this.leftPos + RIGHT_X, this.topPos + FILTER_HEADER_Y - 3, COLUMN_WIDTH, 16)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.node.mode.tooltip")))
+                .build());
+        this.modeButton.visible = !stock;
+
         this.entry = new EditBox(
                 this.font,
                 this.leftPos + CONTENT_X + 6,
-                this.topPos + 72,
+                this.topPos + ENTRY_Y,
                 CONTENT_WIDTH - 12,
                 12,
                 Component.translatable("gui.vstorage.hub.filter.add"));
         this.entry.setBordered(false);
         this.entry.setMaxLength(64);
-        this.entry.setHint(Component.translatable("gui.vstorage.hub.filter.add"));
+        this.entry.setHint(Component.translatable(
+                stock ? "gui.vstorage.node.stock_add" : "gui.vstorage.hub.filter.add"));
         this.addRenderableWidget(this.entry);
     }
 
@@ -138,6 +208,9 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
         if (this.redstoneButton != null) {
             this.redstoneButton.setMessage(this.redstoneLabel());
             this.roundRobinButton.setMessage(this.roundRobinLabel());
+            this.faceButton.setMessage(this.faceLabel());
+            this.modeButton.setMessage(this.modeLabel());
+            this.componentsButton.setMessage(this.componentsLabel());
         }
         if (this.patternRefusedTicks > 0) {
             this.patternRefusedTicks--;
@@ -169,102 +242,182 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
         NodeSettings settings = this.menu.settings();
         ItemFilter filter = settings.filter();
+        boolean stock = this.isStock();
 
-        if (this.menu.role() == NodeRole.STOCK) {
-            // A stock list is a list of things to keep, so whitelist/blacklist has nothing to say about it.
+        VSPanel.header(
+                graphics,
+                this.font,
+                Component.translatable("gui.vstorage.node.section.when"),
+                CONTENT_X,
+                HEADER_Y,
+                COLUMN_WIDTH);
+        VSPanel.header(
+                graphics,
+                this.font,
+                Component.translatable("gui.vstorage.node.section.where"),
+                RIGHT_X,
+                HEADER_Y,
+                COLUMN_WIDTH);
+        VSPanel.header(
+                graphics,
+                this.font,
+                Component.translatable(
+                        stock ? "gui.vstorage.node.section.stock" : "gui.vstorage.node.section.filter"),
+                CONTENT_X,
+                FILTER_HEADER_Y,
+                stock ? CONTENT_WIDTH : COLUMN_WIDTH - 6);
+
+        if (stock) {
+            // Between the two stepper buttons, which is the only place a stepper's value belongs: reading it off
+            // the end of the row means checking which of the two buttons you are about to press.
+            Component amount = Component.translatable("gui.vstorage.node.stock_amount", settings.stockAmount());
             graphics.text(
                     this.font,
-                    Component.translatable("gui.vstorage.node.stock_list"),
-                    CONTENT_X + 6,
-                    MODE_Y,
-                    VSPanel.TEXT_DIM,
-                    false);
-            graphics.text(
-                    this.font,
-                    Component.translatable("gui.vstorage.node.stock_amount", settings.stockAmount()),
-                    RIGHT_X + 18,
-                    41,
-                    VSPanel.TEXT,
+                    amount,
+                    RIGHT_X + (COLUMN_WIDTH - this.font.width(amount)) / 2,
+                    ROW_TWO_Y + 6,
+                    VSPanel.LABEL,
                     false);
             if (this.patternRefusedTicks > 0) {
                 // §4.7 — a stock list names items, so a #tag or @mod entry was refused rather than accepted
-                // and quietly ignored. Drawn over the label it replaces, so it cannot be missed.
+                // and quietly ignored. On the entry row, where the typing that earned it happened.
                 graphics.text(
                         this.font,
                         Component.translatable("gui.vstorage.node.stock_needs_items"),
                         CONTENT_X + 6,
-                        MODE_Y,
-                        WARN_COLOUR,
+                        ENTRY_Y + 1,
+                        VSPanel.WARN,
                         false);
             }
-        } else {
-            graphics.text(
-                    this.font,
-                    Component.translatable(
-                            filter.mode() == ItemFilter.Mode.WHITELIST
-                                    ? "gui.vstorage.hub.filter.whitelist"
-                                    : "gui.vstorage.hub.filter.blacklist"),
-                    CONTENT_X + 6,
-                    MODE_Y,
-                    filter.mode() == ItemFilter.Mode.WHITELIST ? OK_COLOUR : WARN_COLOUR,
-                    false);
-            graphics.text(
-                    this.font,
-                    Component.translatable(
-                            filter.componentSensitive()
-                                    ? "gui.vstorage.hub.filter.components_on"
-                                    : "gui.vstorage.hub.filter.components_off"),
-                    RIGHT_X,
-                    MODE_Y,
-                    VSPanel.TEXT_DIM,
-                    false);
         }
+
+        this.hoveredRow = -1;
+        int localX = mouseX - this.leftPos;
+        int localY = mouseY - this.topPos;
 
         graphics.enableScissor(
                 CONTENT_X + 1, LIST_Y + 1, CONTENT_X + CONTENT_WIDTH - 1, LIST_Y + LIST_HEIGHT - 1);
 
-        List<Component> rows = filterRows(filter);
+        List<Entry> rows = entries(filter);
         if (rows.isEmpty()) {
             // The two blank-filter meanings are opposites, so the screen names the one that applies here.
             graphics.text(
                     this.font,
-                    Component.translatable(this.menu.role() == NodeRole.IMPORT
-                            ? "gui.vstorage.node.empty_takes_all"
-                            : "gui.vstorage.node.empty_does_nothing"),
+                    Component.translatable(switch (this.menu.role()) {
+                        case IMPORT -> "gui.vstorage.node.empty_takes_all";
+                        case STOCK -> "gui.vstorage.node.empty_stocks_nothing";
+                        case EXPORT -> "gui.vstorage.node.empty_does_nothing";
+                    }),
                     CONTENT_X + 6,
                     LIST_Y + 6,
-                    this.menu.role() == NodeRole.IMPORT ? VSPanel.LABEL : WARN_COLOUR,
+                    this.menu.role() == NodeRole.IMPORT ? VSPanel.LABEL : VSPanel.WARN,
                     false);
             graphics.disableScissor();
             return;
         }
 
-        int visible = LIST_HEIGHT / ROW_HEIGHT;
-        for (int i = 0; i < visible; i++) {
+        this.scrollRow = VSPanel.clampScroll(this.scrollRow, rows.size(), VISIBLE_ROWS);
+        int shown = Math.min(VISIBLE_ROWS, rows.size() - this.scrollRow);
+        for (int i = 0; i < shown; i++) {
             int index = this.scrollRow + i;
-            if (index >= rows.size()) {
-                break;
+            Entry row = rows.get(index);
+            int y = LIST_Y + 1 + i * ROW_HEIGHT;
+            boolean hovered = this.rowAt(localX, localY) == index;
+            if (hovered) {
+                this.hoveredRow = index;
             }
-            int y = LIST_Y + 2 + i * ROW_HEIGHT;
-            if (this.rowAt(mouseX, mouseY) == index) {
-                graphics.fill(CONTENT_X + 2, y - 1, CONTENT_X + CONTENT_WIDTH - 2, y + ROW_HEIGHT - 2, VSPanel.HOVER);
+            VSPanel.row(
+                    graphics,
+                    CONTENT_X + 1,
+                    y,
+                    CONTENT_WIDTH - 2,
+                    ROW_HEIGHT,
+                    (index & 1) == 1,
+                    hovered,
+                    false);
+
+            if (row.resource != null) {
+                graphics.item(row.resource.toStack(1), CONTENT_X + 3, y);
+            } else {
+                // A tag or a mod has no icon to draw, so the sigil that identifies it stands in for one. Without
+                // this a pattern row and an item row were the same shape, which is most of why the old list read
+                // as undifferentiated text.
+                graphics.text(
+                        this.font, Component.literal(row.sigil), CONTENT_X + 8, y + 4, VSPanel.TEXT_DIM, false);
             }
-            graphics.text(this.font, rows.get(index), CONTENT_X + 6, y + 1, VSPanel.TEXT, false);
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(this.font, row.label, CONTENT_WIDTH - 24 - GUTTER),
+                    CONTENT_X + 22,
+                    y + 4,
+                    VSPanel.LABEL,
+                    false);
         }
         graphics.disableScissor();
+
+        VSPanel.scrollbar(
+                graphics,
+                CONTENT_X + CONTENT_WIDTH - VSPanel.SCROLLBAR_WIDTH - 1,
+                LIST_Y + 1,
+                LIST_HEIGHT - 2,
+                rows.size(),
+                VISIBLE_ROWS,
+                this.scrollRow);
     }
 
-    /** Every entry as one flat list: items, then tags, then mods — the order they are matched in. */
-    private static List<Component> filterRows(ItemFilter filter) {
-        List<Component> rows = new ArrayList<>(filter.items().size() + filter.tags().size() + filter.mods().size());
+    /**
+     * The tooltips, in screen space above everything.
+     *
+     * <p>Set from here rather than from the label pass because {@code setTooltipForNextFrame} positions its box
+     * from raw mouse coordinates, and the label pass runs inside vanilla's panel translation — a tooltip
+     * requested there lands one panel offset from the cursor. Which row is hovered was decided during drawing
+     * and stashed, so this pass does no hit-testing of its own.
+     */
+    @Override
+    public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        super.extractTooltip(graphics, mouseX, mouseY);
+        if (this.hoveredSlot != null || this.hoveredRow < 0) {
+            return;
+        }
+        List<Entry> rows = entries(this.menu.settings().filter());
+        if (this.hoveredRow >= rows.size()) {
+            return;
+        }
+
+        Entry row = rows.get(this.hoveredRow);
+        List<Component> lines = new ArrayList<>(3);
+        if (row.resource != null && this.minecraft != null) {
+            lines.addAll(getTooltipFromItem(this.minecraft, row.resource.toStack(1)));
+        } else {
+            lines.add(row.label);
+        }
+        lines.add(Component.translatable(row.kindKey).withStyle(net.minecraft.ChatFormatting.GRAY));
+        lines.add(Component.translatable("gui.vstorage.node.entry.remove")
+                .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+        graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+    }
+
+    /**
+     * One row of the filter, flattened: items, then tags, then mods — the order they are matched in.
+     *
+     * <p>A record rather than a bare {@link Component} because the row now has to draw an icon for an item and a
+     * sigil for a pattern, and answer a tooltip about which of the three it is. The old list carried only the
+     * text, which is why every entry looked alike.
+     */
+    private record Entry(@Nullable ItemResource resource, String sigil, Component label, String kindKey) {}
+
+    private static List<Entry> entries(ItemFilter filter) {
+        List<Entry> rows =
+                new ArrayList<>(filter.items().size() + filter.tags().size() + filter.mods().size());
         for (ItemResource item : filter.items()) {
-            rows.add(item.getHoverName());
+            rows.add(new Entry(item, "", item.getHoverName(), "gui.vstorage.node.entry.item"));
         }
         for (Identifier tag : filter.tags()) {
-            rows.add(Component.literal("#" + tag));
+            rows.add(new Entry(
+                    null, "#", Component.literal(tag.toString()), "gui.vstorage.node.entry.tag"));
         }
         for (String mod : filter.mods()) {
-            rows.add(Component.literal("@" + mod));
+            rows.add(new Entry(null, "@", Component.literal(mod), "gui.vstorage.node.entry.mod"));
         }
         return rows;
     }
@@ -277,26 +430,7 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
             this.entry.setFocused(false);
         }
 
-        int localX = (int) event.x() - this.leftPos;
-        int localY = (int) event.y() - this.topPos;
-
-        if (this.menu.role() != NodeRole.STOCK
-                && localY >= MODE_Y - 2
-                && localY < MODE_Y + 10
-                && localX >= CONTENT_X
-                && localX < CONTENT_X + CONTENT_WIDTH) {
-            ItemFilter filter = this.menu.settings().filter();
-            ItemFilter edited = localX < RIGHT_X
-                    ? filter.withMode(
-                            filter.mode() == ItemFilter.Mode.WHITELIST
-                                    ? ItemFilter.Mode.BLACKLIST
-                                    : ItemFilter.Mode.WHITELIST)
-                    : filter.withComponentSensitive(!filter.componentSensitive());
-            this.send(this.menu.settings().withFilter(edited));
-            return true;
-        }
-
-        int row = this.rowAt(event.x(), event.y());
+        int row = this.rowAt((int) event.x() - this.leftPos, (int) event.y() - this.topPos);
         if (row >= 0) {
             ItemFilter edited = removeEntry(this.menu.settings().filter(), row);
             if (edited != null) {
@@ -316,12 +450,13 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (scrollY == 0.0 || this.rowRegion(mouseX, mouseY) < 0) {
+        if (scrollY == 0.0 || !this.overList((int) mouseX - this.leftPos, (int) mouseY - this.topPos)) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }
-        int size = filterRows(this.menu.settings().filter()).size();
-        int max = Math.max(0, size - LIST_HEIGHT / ROW_HEIGHT);
-        this.scrollRow = Math.clamp(this.scrollRow - (int) Math.signum(scrollY), 0, max);
+        this.scrollRow = VSPanel.clampScroll(
+                this.scrollRow - (int) Math.signum(scrollY),
+                entries(this.menu.settings().filter()).size(),
+                VISIBLE_ROWS);
         return true;
     }
 
@@ -340,23 +475,24 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
         return super.keyPressed(event);
     }
 
-    private int rowAt(double mouseX, double mouseY) {
-        int offset = this.rowRegion(mouseX, mouseY);
-        if (offset < 0) {
-            return -1;
-        }
-        int index = this.scrollRow + offset / ROW_HEIGHT;
-        return index < filterRows(this.menu.settings().filter()).size() ? index : -1;
+    private boolean overList(int localX, int localY) {
+        return localX >= CONTENT_X
+                && localX < CONTENT_X + CONTENT_WIDTH
+                && localY >= LIST_Y
+                && localY < LIST_Y + LIST_HEIGHT;
     }
 
-    /** Pixels down the list well, or −1 when the mouse is not over it. Shared by the hit test and the scroll. */
-    private int rowRegion(double mouseX, double mouseY) {
-        int x = (int) mouseX - this.leftPos - CONTENT_X;
-        int y = (int) mouseY - this.topPos - LIST_Y - 2;
-        if (x < 0 || x >= CONTENT_WIDTH || y < 0 || y >= LIST_HEIGHT - 2) {
+    /** The filter entry a panel-relative point falls on, or −1. */
+    private int rowAt(int localX, int localY) {
+        if (!this.overList(localX, localY)) {
             return -1;
         }
-        return y;
+        int offset = (localY - LIST_Y - 1) / ROW_HEIGHT;
+        if (offset < 0 || offset >= VISIBLE_ROWS) {
+            return -1;
+        }
+        int index = this.scrollRow + offset;
+        return index < entries(this.menu.settings().filter()).size() ? index : -1;
     }
 
     // ----------------------------------------------------------------- edits
@@ -367,6 +503,24 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     private void toggleRoundRobin() {
         this.send(this.menu.settings().withRoundRobin(!this.menu.settings().roundRobin()));
+    }
+
+    /** §4.7, round 4's row 111 — which side of the container this node reaches through. */
+    private void cycleFace() {
+        this.send(this.menu.settings().withTargetFace(this.menu.settings().targetFace().next()));
+    }
+
+    private void toggleMode() {
+        ItemFilter filter = this.menu.settings().filter();
+        this.send(this.menu.settings().withFilter(filter.withMode(
+                filter.mode() == ItemFilter.Mode.WHITELIST
+                        ? ItemFilter.Mode.BLACKLIST
+                        : ItemFilter.Mode.WHITELIST)));
+    }
+
+    private void toggleComponents() {
+        ItemFilter filter = this.menu.settings().filter();
+        this.send(this.menu.settings().withFilter(filter.withComponentSensitive(!filter.componentSensitive())));
     }
 
     /** Sixteen a click, or one with shift — the same step-and-fine-step pairing the priority ladder uses. */
@@ -423,7 +577,9 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
             mods.add(text.substring(1));
             edited = filter.withMods(mods);
         } else {
-            Identifier id = Identifier.tryParse(text);
+            // A bare name means minecraft's, which is what a player types: "iron_ingot", not
+            // "minecraft:iron_ingot". The Hub's reserve box takes the same shortcut for the same reason.
+            Identifier id = Identifier.tryParse(text.contains(":") ? text : "minecraft:" + text);
             Item item = id == null ? null : BuiltInRegistries.ITEM.getValue(id);
             if (item == null || item == Items.AIR) {
                 return;
@@ -439,7 +595,7 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
         }
     }
 
-    /** Removes the nth entry of the flattened list, in the same order {@link #filterRows} lays it out. */
+    /** Removes the nth entry of the flattened list, in the same order {@link #entries} lays it out. */
     private static @Nullable ItemFilter removeEntry(ItemFilter filter, int index) {
         if (index < filter.items().size()) {
             List<ItemResource> items = new ArrayList<>(filter.items());
@@ -485,5 +641,25 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
                 this.menu.settings().roundRobin()
                         ? "gui.vstorage.node.round_robin_on"
                         : "gui.vstorage.node.round_robin_off");
+    }
+
+    private Component faceLabel() {
+        return Component.translatable(
+                "gui.vstorage.node.face",
+                Component.translatable(this.menu.settings().targetFace().translationKey()));
+    }
+
+    private Component modeLabel() {
+        return Component.translatable(
+                this.menu.settings().filter().mode() == ItemFilter.Mode.WHITELIST
+                        ? "gui.vstorage.hub.filter.whitelist"
+                        : "gui.vstorage.hub.filter.blacklist");
+    }
+
+    private Component componentsLabel() {
+        return Component.translatable(
+                this.menu.settings().filter().componentSensitive()
+                        ? "gui.vstorage.hub.filter.components_on"
+                        : "gui.vstorage.hub.filter.components_off");
     }
 }

@@ -175,8 +175,12 @@ public class AutomationNodeBlockEntity extends BlockEntity implements MenuProvid
             return false;
         }
 
+        // §4.7 — which face of the container to reach through. AUTO is the geometric opposite, which is what
+        // every node did before the setting existed; the other three exist because vanilla maps a furnace's
+        // three slots onto three faces, so a Stock Node beside a furnace could only ever reach its fuel slot.
+        // See TargetFace.
         ResourceHandler<ItemResource> container =
-                level.getCapability(Capabilities.Item.BLOCK, target, facing.getOpposite());
+                level.getCapability(Capabilities.Item.BLOCK, target, faceOf(current.targetFace(), facing));
         if (container == null) {
             return false;
         }
@@ -186,6 +190,22 @@ public class AutomationNodeBlockEntity extends BlockEntity implements MenuProvid
             case IMPORT -> this.runImport(level, data, network, container, current, batch);
             case EXPORT -> this.runExport(level, data, network, container, current, batch, gameTime);
             case STOCK -> this.runStock(level, data, network, container, current, batch);
+        };
+    }
+
+    /**
+     * The side of the container to ask, given the setting and the way the node points.
+     *
+     * <p>{@link TargetFace#SIDE} keeps using the node's own facing rather than picking an arbitrary compass
+     * direction, because on a furnace every horizontal face is the fuel slot and using the real one means a
+     * container that <em>does</em> distinguish its sides still gets the truthful answer.
+     */
+    private static Direction faceOf(vstorage.settings.TargetFace face, Direction facing) {
+        return switch (face) {
+            case AUTO -> facing.getOpposite();
+            case TOP -> Direction.UP;
+            case SIDE -> facing.getAxis().isHorizontal() ? facing.getOpposite() : Direction.NORTH;
+            case BOTTOM -> Direction.DOWN;
         };
     }
 

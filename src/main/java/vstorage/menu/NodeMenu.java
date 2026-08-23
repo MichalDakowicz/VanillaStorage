@@ -26,18 +26,24 @@ import vstorage.settings.NodeSettings;
  * your own items is how a filter is written (§6, tab 7's vocabulary, reused).
  */
 public class NodeMenu extends AbstractNetworkMenu {
-    public static final int IMAGE_WIDTH = 176;
-
     /**
-     * Low enough that the filter list gets five rows.
+     * Wider than a chest, and that is the point (§4.7).
      *
-     * <p>Four rows was the first attempt and it was the wrong trade: a filter is a list you read, and a list
-     * that scrolls after four entries is a list you scroll instead of read. Twenty pixels of panel buys the
-     * difference.
+     * <p>It was 176 — one vanilla chest — and round 4 asked for this screen by name: "the importer exporter
+     * stock and backpack dock should have a better ux and ui especially". At a chest's width the four controls
+     * had to be stacked in one column, the filter list had no room for an item icon beside a name, and the two
+     * toggles were text you had to already know were clickable. Two columns of controls and a full-width list
+     * need 204 pixels of content, and the extra height buys the list five rows of eighteen instead of five of
+     * twelve.
      */
-    public static final int INVENTORY_TOP = 160;
+    public static final int IMAGE_WIDTH = 220;
+
+    public static final int INVENTORY_TOP = 200;
 
     public static final int IMAGE_HEIGHT = INVENTORY_TOP + 76 + 7;
+
+    /** Centred, because a 162-pixel inventory pinned left of a 220-pixel panel reads as a layout bug. */
+    private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2;
 
     private final NodeRole role;
 
@@ -45,7 +51,7 @@ public class NodeMenu extends AbstractNetworkMenu {
     private NodeSettings settings;
 
     public NodeMenu(int containerId, Inventory inventory, BlockPos pos, NodeRole role, NodeSettings settings) {
-        super(VSMenus.NODE.get(), containerId, inventory, pos, INVENTORY_TOP);
+        super(VSMenus.NODE.get(), containerId, inventory, pos, INVENTORY_LEFT, INVENTORY_TOP);
         this.role = role;
         this.settings = settings;
     }
