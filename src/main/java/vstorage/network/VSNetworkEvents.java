@@ -180,18 +180,23 @@ public final class VSNetworkEvents {
         if (!player.isShiftKeyDown() || event.getItemStack().isEmpty()) {
             return;
         }
-        if (!(event.getLevel() instanceof ServerLevel level) || !(player instanceof ServerPlayer)) {
-            return;
-        }
-        if (!(level.getBlockEntity(event.getPos())
+        // Both sides recognise the gesture; only the server acts on it.
+        //
+        // This used to return early on the client, which meant event.setCanceled ran on the server only — so the
+        // client went on to predict what it thought the click was, and with a block in hand that prediction is a
+        // placement. Round 4: "inputting tries placeing and eats one item before a block update in front". The
+        // item came back and the ghost block vanished as soon as the server corrected the chunk, which is
+        // exactly the "before a block update" in the report.
+        if (!(event.getLevel().getBlockEntity(event.getPos())
                 instanceof vstorage.block.entity.StorageMonitorBlockEntity monitor)) {
             return;
         }
-
-        monitor.assign(net.neoforged.neoforge.transfer.item.ItemResource.of(event.getItemStack()));
-        // Cancelled so neither the block nor the held item gets a second go: the gesture is complete, and a
-        // block item would otherwise try to place itself against the monitor.
+        // Cancelled first and on both sides, so neither the block nor the held item gets a second go.
         event.setCanceled(true);
+
+        if (event.getLevel() instanceof ServerLevel && player instanceof ServerPlayer) {
+            monitor.assign(net.neoforged.neoforge.transfer.item.ItemResource.of(event.getItemStack()));
+        }
     }
 
     /**

@@ -46,8 +46,19 @@ public final class FacadeStore {
 
             if (minecraft.level != null) {
                 BlockPos pos = BlockPos.of(entry.pos());
-                net.minecraft.world.level.block.state.BlockState state = minecraft.level.getBlockState(pos);
-                minecraft.level.setBlocksDirty(pos, state, state);
+                // The section, not the block, and the difference is round 4's row 7: "block fed update after a
+                // block update not instant, same with taking out a block".
+                //
+                // This used to call setBlocksDirty(pos, state, state) — the same state twice, because the
+                // block's own state genuinely has not changed; only our out-of-band facade map has. That call
+                // ends in ModelManager.requiresRender, whose first line is `if (oldState == newState) return
+                // false`, so it re-meshed nothing at all. The facade then appeared whenever something else
+                // happened to dirty the section, which from the player's side is "it needs a block update".
+                //
+                // With neighbours, because a facade changes what the blocks around it cull against: without it
+                // the newly-solid face is drawn and the neighbour's touching face stays hidden.
+                minecraft.level.setSectionDirtyWithNeighbors(
+                        pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);
             }
         }
     }

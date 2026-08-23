@@ -120,7 +120,15 @@ public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock
             return InteractionResult.SUCCESS_SERVER;
         }
 
-        if (player.isShiftKeyDown()) {
+        // An unassigned monitor assigns on a plain click; an assigned one deposits, and sneak reassigns.
+        //
+        // Round 4 asked for the first half: "if has no item it should be a simple right click without sneak, its
+        // more intuitive then shift right click to change". It is, and the reason is that the two gestures are
+        // answering different questions. A blank monitor has nothing to deposit *into* — depositing through it
+        // is just depositing at a wall — so the only thing a plain click can sensibly mean there is "watch this
+        // one". Once it is watching something, a plain click is the deposit it was built for and changing the
+        // subject is the rarer, deliberate act, which is what sneak is for everywhere else in this mod.
+        if (player.isShiftKeyDown() || monitor.assigned().isEmpty()) {
             // Reached only when the held item opts out of the sneak bypass. The gesture that actually works for
             // an ordinary item is handled in VSNetworkEvents, which sees the click before vanilla suppresses it;
             // this branch stays so that both routes do the same thing rather than one of them depositing.
