@@ -39,8 +39,26 @@ import vstorage.wireless.WirelessTier;
  * the hub and every use resolves it again.
  */
 public class WirelessTerminalItem extends Item {
+    /**
+     * Whether this variant opens the §4.5 grid as well as the item list.
+     *
+     * <p>A field on one class rather than two classes, because the difference really is one boolean: the link,
+     * the reach rules, the resize and every refusal are identical, and a subclass would have inherited all of it
+     * to override nothing. {@link #linkHeldBy} finds either variant for the same reason.
+     */
+    private final boolean crafting;
+
     public WirelessTerminalItem(Properties properties) {
+        this(properties, false);
+    }
+
+    public WirelessTerminalItem(Properties properties, boolean crafting) {
         super(properties);
+        this.crafting = crafting;
+    }
+
+    public boolean crafting() {
+        return this.crafting;
     }
 
     /** The link on a stack, or {@code null} if it has never been pointed at a hub. */
@@ -56,12 +74,27 @@ public class WirelessTerminalItem extends Item {
      * is a terminal you stopped using.
      */
     public static @Nullable WirelessLink linkHeldBy(Player player) {
+        Held held = heldBy(player);
+        return held == null ? null : held.link();
+    }
+
+    /** A linked terminal in a hand, and which kind it is. */
+    public record Held(WirelessLink link, boolean crafting) {}
+
+    /**
+     * The linked terminal in either hand, or {@code null}.
+     *
+     * <p>Separate from {@link #linkHeldBy} because the resize path needs to reopen the <em>same kind</em> of
+     * terminal: resizing a Wireless Crafting Terminal and getting a plain one back would silently throw away the
+     * grid the player had laid out.
+     */
+    public static @Nullable Held heldBy(Player player) {
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack held = player.getItemInHand(hand);
-            if (held.getItem() instanceof WirelessTerminalItem) {
+            if (held.getItem() instanceof WirelessTerminalItem terminal) {
                 WirelessLink link = linkOf(held);
                 if (link != null) {
-                    return link;
+                    return new Held(link, terminal.crafting());
                 }
             }
         }
@@ -124,7 +157,7 @@ public class WirelessTerminalItem extends Item {
             return InteractionResult.SUCCESS_SERVER;
         }
 
-        open(serverPlayer, link, reach.tier());
+        open(serverPlayer, link, reach.tier(), this.crafting);
         return InteractionResult.SUCCESS_SERVER;
     }
 
@@ -135,7 +168,11 @@ public class WirelessTerminalItem extends Item {
      * built. A wall terminal reopens from its block entity; this has none, so the item reopens itself.
      */
     public static void reopen(ServerPlayer player) {
-        WirelessLink link = linkHeldBy(player);
+        Held held = heldBy(player);
+        WirelessLink link = held == null ? null : held.link();
+        // The same kind of terminal, not just the same network: a Wireless Crafting Terminal that came back as a
+        // plain one would have dropped the grid the player had laid out (see Held).
+        boolean crafting = held != null && held.crafting();
         // §9.1 — a terminal opened from a backpack strip has nothing in hand to re-read, so the resize drag
         // would close it instead of resizing it. The session is what remembers which network it was.
         boolean fromSession = link == null;
@@ -149,7 +186,7 @@ public class WirelessTerminalItem extends Item {
         if (!reach.connected()) {
             return;
         }
-        open(player, link, reach.tier());
+        open(player, link, reach.tier(), crafting);
         if (fromSession) {
             // Re-granted *after* the open, not before: opening a menu closes the one that was open, and the
             // menu that just closed was this same terminal — which is exactly the case that clears the grant.
@@ -165,12 +202,23 @@ public class WirelessTerminalItem extends Item {
      * this link guarantees. What it must <em>not</em> be used for is the distance check, which is why
      * {@code TerminalMenu#stillValid} replaces it with a reach check when the wireless flag is set.
      *
-     * <p><b>No crafting grid.</b> §4.5's grid holds real items, and a grid whose contents are in a menu with no
-     * block behind it would have nowhere to put them when the screen closed — the Crafting Terminal's own answer
-     * is "into the network, then the player, then the floor", which needs a block position that is not thirty
-     * blocks away. A Wireless Terminal is the item list, the search and the actions.
+     * <p><b>The grid is optional, and this paragraph used to say it was impossible.</b> The objection was that
+     * §4.5's grid holds real items and a menu with no block behind it would have nowhere to put them when the
+     * screen closed — "into the network, then the player, then the floor", needing a block position that is not
+     * thirty blocks away. That was already wrong when it was written: {@code NetworkCraftingGrid.returnContents}
+     * puts the grid back into the network, then into the player's own inventory, and only then drops it — with
+     * {@code player.drop}, which is at the <em>player's</em> feet and not at the anchor. Round 4 asked for the
+     * missing item ("there is no wireless crafting terminal, it should be added") and the return path it needed
+     * turned out to have been in place the whole time.
+     *
+     * @param crafting whether to open §4.5's 3x3 under the item list
      */
     public static void open(ServerPlayer player, WirelessLink link, WirelessTier tier) {
+        open(player, link, tier, false);
+    }
+
+    public static void open(
+            ServerPlayer player, WirelessLink link, WirelessTier tier, boolean crafting) {
         BlockPos anchor = WirelessReach.anchorOf(link);
         TerminalLayout layout = StorageTerminalBlockEntity.layoutOf(player);
         // §4.11 — the link's dimension, not the player's. An Echo Anchor is the whole point of the distinction:
@@ -180,13 +228,16 @@ public class WirelessTerminalItem extends Item {
         MenuProvider provider = new SimpleMenuProvider(
                 (containerId, inventory, viewer) ->
                         new TerminalMenu(
-                                containerId, inventory, anchor, layout, false, true, link.dimension()),
-                Component.translatable("item.vstorage.wireless_terminal"));
+                                containerId, inventory, anchor, layout, crafting, true, link.dimension()),
+                Component.translatable(
+                        crafting
+                                ? "item.vstorage.wireless_crafting_terminal"
+                                : "item.vstorage.wireless_terminal"));
 
         player.openMenu(provider, buffer -> {
             buffer.writeBlockPos(anchor);
             TerminalLayout.STREAM_CODEC.encode(buffer, layout);
-            buffer.writeBoolean(false);
+            buffer.writeBoolean(crafting);
             buffer.writeBoolean(true);
         });
         player.sendSystemMessage(Component.translatable(tier.translationKey()), true);

@@ -57,6 +57,20 @@ public final class VSItems {
             "wireless_terminal", WirelessTerminalItem::new, properties -> properties.stacksTo(1));
 
     /**
+     * OVERVIEW §4.12 — the same terminal with §4.5's grid under it.
+     *
+     * <p>Asked for in round 4 ("there is no wireless crafting terminal, it should be added"), and it is one
+     * boolean rather than a second class: the link, the reach rules, the resize and every refusal are identical.
+     * The javadoc on {@code WirelessTerminalItem#open} explains why the objection that used to stand against it
+     * — nowhere to put the grid's contents when the screen closes — was already answered by
+     * {@code NetworkCraftingGrid.returnContents}.
+     */
+    public static final DeferredItem<WirelessTerminalItem> WIRELESS_CRAFTING_TERMINAL = ITEMS.registerItem(
+            "wireless_crafting_terminal",
+            properties -> new WirelessTerminalItem(properties, true),
+            properties -> properties.stacksTo(1));
+
+    /**
      * OVERVIEW §9.1 — the Backpack Terminal Upgrade: slot it into a Sophisticated backpack, point it at a hub,
      * and the pack's screen grows a terminal strip beside it.
      *

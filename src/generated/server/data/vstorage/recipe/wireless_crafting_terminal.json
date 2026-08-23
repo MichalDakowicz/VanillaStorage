@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "vstorage:wireless_terminal",
+    "minecraft:crafting_table"
+  ],
+  "result": {
+    "id": "vstorage:wireless_crafting_terminal"
+  }
+}

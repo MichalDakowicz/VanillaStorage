@@ -936,6 +936,7 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | **Armory Rack** | 4 planks (variant) + 2 iron ingots + chip + 2 sticks |
 | **Salvage Bench** | iron block + grindstone + chip + 2 iron ingots |
 | **Tool Link** | iron block + amethyst block + chip (one recipe — see §4.10 on why not per station) |
+| **Wireless Crafting Terminal** | Wireless Terminal + crafting table (§4.12 — an upgrade of the plain one, not a parallel branch) |
 | Tuner | iron ingot + amethyst shard + stick |
 | Wireless Terminal | Storage Terminal + ender pearl + amethyst block |
 | Resonator | amethyst block + 4 copper ingots + chip |

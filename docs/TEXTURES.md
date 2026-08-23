@@ -126,8 +126,8 @@ they are not part of the texture, and the front face is the background they sit 
 | Oriented cubes (9 blocks × 2 × 15) | 270 |
 | Storage Monitor (2 × 15) | 30 |
 | **Block textures** | **405** |
-| Item textures (below) | 11 |
-| **Everything** | **416** |
+| Item textures (below) | 12 |
+| **Everything** | **417** |
 
 ---
 
@@ -142,6 +142,7 @@ Flat 16×16 sprites, no variants, no tint.
 | Tuner | `item/tuner.png` |
 | Config Card | `item/config_card.png` |
 | Wireless Terminal | `item/wireless_terminal.png` |
+| Wireless Crafting Terminal | `item/wireless_crafting_terminal.png` — **placeholder**: currently a byte-for-byte copy of the plain terminal's sprite. The two sit in the same hotbar and have to be distinguishable at a glance; this is the one file in the mod that is knowingly wrong. |
 | Backpack Terminal Upgrade | `item/backpack_terminal_upgrade.png` |
 | Sub-recipe Upgrade | `item/sub_recipe_upgrade.png` |
 | Substitution Upgrade | `item/substitution_upgrade.png` |

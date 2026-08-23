@@ -240,6 +240,14 @@ public class VSRecipes extends RecipeProvider {
                 .unlockedBy("has_terminal", this.has(VSBlocks.STORAGE_TERMINAL.get()))
                 .save(this.output);
 
+        // §4.12 — the crafting variant, made from the plain one rather than from a second terminal: it is the
+        // same item with a grid, so the recipe should read as an upgrade and not as a parallel branch.
+        this.shapeless(RecipeCategory.TOOLS, VSItems.WIRELESS_CRAFTING_TERMINAL.get())
+                .requires(VSItems.WIRELESS_TERMINAL.get())
+                .requires(Items.CRAFTING_TABLE)
+                .unlockedBy("has_wireless_terminal", this.has(VSItems.WIRELESS_TERMINAL.get()))
+                .save(this.output);
+
         // §9.1, §12 — the Backpack Terminal Upgrade: Sophisticated's own upgrade base, a Storage Chip and an
         // amethyst shard. Conditional on Sophisticated Core, because without it the item is inert by
         // construction (see VSItems) and a craftable inert item is a trap rather than a feature.
