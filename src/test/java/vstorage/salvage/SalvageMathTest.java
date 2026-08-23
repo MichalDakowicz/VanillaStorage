@@ -125,4 +125,38 @@ class SalvageMathTest {
         assertEquals(Rounding.CEIL, Rounding.byName("ceil"));
         assertEquals(0, Rounding.FLOOR.apply(-4.0));
     }
+
+    @Test
+    @DisplayName("the scrap floor picks the cheapest ingredient the item cost more than one of")
+    void scrapFloorPicksTheCheapestMultiCount() {
+        // An iron pickaxe: three ingots and two sticks. The sticks are the cheaper of the two things a single
+        // unit could honestly come back from, so a nearly-dead pickaxe gives a stick rather than an ingot.
+        assertEquals(1, SalvageMath.scrapFloorIndex(new double[] {3.0, 2.0}));
+        // Order does not decide it, cost does.
+        assertEquals(0, SalvageMath.scrapFloorIndex(new double[] {2.0, 3.0}));
+        // A tie goes to the first, so the answer is deterministic for a recipe with two equal ingredients.
+        assertEquals(0, SalvageMath.scrapFloorIndex(new double[] {2.0, 2.0}));
+    }
+
+    @Test
+    @DisplayName("the scrap floor refuses when a single unit would not be a loss")
+    void scrapFloorRefusesWhenItWouldBreakEven() {
+        // Flint and steel: one flint, one iron. Returning either is the whole cost back, so there is nothing
+        // the bench can hand over and NO_YIELD is still the honest answer.
+        assertEquals(-1, SalvageMath.scrapFloorIndex(new double[] {1.0, 1.0}));
+        // A quarter of a log — a plank's share — is not a loss to round up to one either.
+        assertEquals(-1, SalvageMath.scrapFloorIndex(new double[] {0.25}));
+        assertEquals(-1, SalvageMath.scrapFloorIndex(new double[] {}));
+    }
+
+    @Test
+    @DisplayName("whatever the scrap floor grants is still strictly less than the craft consumed")
+    void scrapFloorIsAlwaysALoss() {
+        for (double cost = 0.1; cost <= 64.0; cost += 0.1) {
+            int index = SalvageMath.scrapFloorIndex(new double[] {cost});
+            if (index >= 0) {
+                assertTrue(SalvageMath.isLoss(cost, 1), "one unit back from a cost of " + cost);
+            }
+        }
+    }
 }

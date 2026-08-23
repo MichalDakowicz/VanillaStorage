@@ -49,27 +49,66 @@ import vstorage.settings.SalvageSettings;
  * queued and how an automation filter is written — the same vocabulary the Hub and Node screens use (§6, §4.7).
  */
 public class SalvageMenu extends AbstractNetworkMenu {
-    public static final int IMAGE_WIDTH = 312;
-
-    /** Where the three panes start, below the tab strip. */
-    public static final int PANES_TOP = 36;
-
-    public static final int PANES_HEIGHT = 96;
-
-    /** One row: an 18-pixel item cell and the text beside it. */
-    public static final int ROW_HEIGHT = 18;
-
-    public static final int PANE_WIDTH = 96;
-
-    public static final int PANE_GAP = 4;
+    /**
+     * The bench's geometry, in one block, because round 4 found two independent collisions in it.
+     *
+     * <p>The old numbers put the tab strip at y 18..32 and computed each pane's header as
+     * {@code PANES_TOP - 10} — which is 26, inside the tabs. The report read "the candidates count overlays the
+     * salvage uncraft auto row". The lesson is not "be careful with the constants": it is that a header's
+     * position must be <em>derived</em> from the strip above it rather than guessed backwards from the thing
+     * below it, so the two cannot be edited apart. Everything here is now defined top-down, each value from the
+     * one before it, and the screen never adds a magic offset of its own.
+     *
+     * <p>It is also wider and taller than it was. §4.14's rows carry an item, a name, a count, where it came
+     * from and a durability bar; ninety-six pixels could not hold that, which is why the old screen simply did
+     * not draw the name at all ("item names are nonexistent"). Six rows of twenty pixels in a 124-wide pane can.
+     */
+    public static final int IMAGE_WIDTH = 362;
 
     public static final int PANES_LEFT = 8;
 
-    public static final int INVENTORY_TOP = PANES_TOP + PANES_HEIGHT + 12;
+    /** The tab strip. Its bottom edge <em>is</em> the top of the panes, so the selected tab merges into them. */
+    public static final int TAB_TOP = 17;
+
+    public static final int TAB_HEIGHT = 15;
+
+    public static final int TAB_WIDTH = 68;
+
+    public static final int PANES_TOP = TAB_TOP + TAB_HEIGHT;
+
+    /** The band between the tab strip and the lists, which is where a pane header goes. */
+    public static final int HEADER_HEIGHT = 13;
+
+    public static final int LIST_TOP = PANES_TOP + HEADER_HEIGHT;
+
+    /** One row: an item cell, its name, and a second line for the count and the durability bar. */
+    public static final int ROW_HEIGHT = 20;
+
+    public static final int VISIBLE_ROWS = 6;
+
+    public static final int LIST_HEIGHT = ROW_HEIGHT * VISIBLE_ROWS;
+
+    public static final int BUTTON_TOP = LIST_TOP + LIST_HEIGHT + 5;
+
+    public static final int BUTTON_HEIGHT = 18;
+
+    /** Retained under its old name because the Automation tab is one tall inset over the same band. */
+    public static final int PANES_HEIGHT = HEADER_HEIGHT + LIST_HEIGHT;
+
+    public static final int PANE_GAP = 6;
+
+    /** The candidates and queue panes. Wide enough for an item name, which is the point of the resize. */
+    public static final int PANE_WIDTH = 124;
+
+    /** Whatever is left: the outcome pane is counts, so it needs the least. */
+    public static final int OUTCOME_WIDTH =
+            IMAGE_WIDTH - 2 * PANES_LEFT - 2 * (PANE_WIDTH + PANE_GAP);
+
+    public static final int INVENTORY_TOP = BUTTON_TOP + BUTTON_HEIGHT + 12;
 
     public static final int IMAGE_HEIGHT = INVENTORY_TOP + 76 + 7;
 
-    /** Centred, because a 162-pixel inventory pinned left of a 312-pixel panel reads as a layout bug. */
+    /** Centred, because a 162-pixel inventory pinned left of a 362-pixel panel reads as a layout bug. */
     private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2;
 
     /** How often the panes are refreshed while open. Fast enough to feel live, rare enough to be free. */

@@ -199,10 +199,15 @@ public final class SalvageResolver {
         }
 
         addTrim(level, index, stack, yields);
-        addMaterials(level, current, fraction, efficiency, rounding, yields);
+        boolean hasRecipe = addMaterials(level, current, fraction, efficiency, rounding, yields);
 
         if (yields.isEmpty()) {
-            return SalvageOutcome.refused(SalvageRefusal.NO_RECIPE, percent);
+            // Two failures that used to share one sentence, and telling them apart is most of what round 4
+            // reported as "all items that arent netherite show as no recipe". A netherite pickaxe has a tier
+            // step, so it always had a yield; an iron one below about two-thirds durability had every scaled
+            // material round to zero and was told its recipe did not exist. It does — it just did not pay out.
+            return SalvageOutcome.refused(
+                    hasRecipe ? SalvageRefusal.NO_YIELD : SalvageRefusal.NO_RECIPE, percent);
         }
         return new SalvageOutcome(SalvageRefusal.NONE, yields, percent, List.of());
     }
@@ -242,8 +247,16 @@ public final class SalvageResolver {
      * <p>An ingredient with several alternatives returns its first one. "Any log" has to become a specific log,
      * and the planner already makes the same choice for the same reason (§4.6) — there is no way to know which
      * one was actually used, and inventing a preference here would be inventing information.
+     *
+     * <p><b>The scrap floor.</b> When every scaled material rounds to nothing, one unit of the recipe's cheapest
+     * multi-count ingredient is granted anyway — see {@link SalvageMath#scrapFloorIndex} for why that is still a
+     * strict loss and why round 4 asked for it. It is applied here rather than inside the formula because the
+     * choice needs the whole ingredient list in front of it, and {@code materialReturn} only ever sees one.
+     *
+     * @return whether the item has a crafting recipe at all, which is a different refusal from having one that
+     *         pays nothing
      */
-    private static void addMaterials(
+    private static boolean addMaterials(
             ServerLevel level,
             Item item,
             float fraction,
@@ -253,11 +266,17 @@ public final class SalvageResolver {
         VanillaRecipeIndex recipes = VanillaRecipeIndex.of(level);
         List<RecipeOption> options = recipes.optionsFor(VanillaRecipeIndex.keyOf(item));
         if (options.isEmpty()) {
-            return;
+            return false;
         }
 
         RecipeOption option = options.get(0);
         int outputCount = Math.max(1, option.outputCount());
+
+        // Collected rather than acted on one at a time, because the floor below cannot be decided until every
+        // ingredient has been costed: "did the whole recipe pay nothing" is a question about all of them.
+        List<Item> materials = new ArrayList<>();
+        List<Double> costs = new ArrayList<>();
+        boolean paid = false;
         for (PlanIngredient ingredient : option.ingredients()) {
             IntList alternatives = ingredient.alternatives();
             if (alternatives.isEmpty()) {
@@ -268,11 +287,26 @@ public final class SalvageResolver {
                 continue;
             }
             double consumed = (double) ingredient.count() / outputCount;
+            materials.add(material);
+            costs.add(consumed);
             int amount = SalvageMath.materialReturn(consumed, fraction, efficiency, rounding);
             if (amount > 0) {
                 add(yields, SalvageYield.scaled(ItemResource.of(material), amount));
+                paid = true;
             }
         }
+
+        if (!paid && !materials.isEmpty()) {
+            double[] consumed = new double[costs.size()];
+            for (int index = 0; index < costs.size(); index++) {
+                consumed[index] = costs.get(index);
+            }
+            int floor = SalvageMath.scrapFloorIndex(consumed);
+            if (floor >= 0) {
+                add(yields, SalvageYield.scaled(ItemResource.of(materials.get(floor)), 1));
+            }
+        }
+        return true;
     }
 
     // --------------------------------------------------------------- uncraft

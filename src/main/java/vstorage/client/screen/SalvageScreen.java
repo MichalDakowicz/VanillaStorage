@@ -1,6 +1,8 @@
 package vstorage.client.screen;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -16,6 +18,7 @@ import vstorage.menu.SalvageMenu;
 import vstorage.network.payload.SalvageActionPayload;
 import vstorage.network.payload.SalvageSyncPayload;
 import vstorage.salvage.SalvageOutcome;
+import vstorage.salvage.SalvageRefusal;
 import vstorage.salvage.SalvageResolver;
 import vstorage.salvage.SalvageYield;
 import vstorage.settings.ItemFilter;
@@ -37,22 +40,31 @@ import vstorage.settings.SalvageSettings;
  * <p>A fourth tab, Automation, edits the block rather than the queue. It is a tab rather than a separate screen
  * for the same reason the Crafting Terminal is not a second terminal (§4.5): it is the same block, and a second
  * screen would be this file twice for four controls.
+ *
+ * <p><b>Rebuilt after the fourth test round, which found four separate faults in one screenshot.</b> They are
+ * worth naming because three of them were the same mistake in different clothes:
+ *
+ * <ul>
+ *   <li>"The icons are offset a lot ... they are next to the inventory." Item icons were drawn with
+ *       {@code leftPos}/{@code topPos} added inside {@code extractLabels}, which vanilla has <em>already</em>
+ *       translated by. Everything drawn from that pass is now panel-relative, and {@link VSPanel} says so at the
+ *       top of its class comment so the next screen does not repeat it.</li>
+ *   <li>"Item names are nonexistent." There was nowhere to put one. The panes are wider and the rows taller, and
+ *       a name that still does not fit is clipped by {@link VSPanel#clip} rather than dropped.</li>
+ *   <li>"The candidates count overlays the salvage uncraft auto row." A header positioned by subtracting from
+ *       the pane top rather than by following the tab strip. The geometry is now one top-down chain in
+ *       {@link SalvageMenu}.</li>
+ *   <li>"No full durability listed and they should be." They were listed — twenty rows below the visible six,
+ *       because §4.14 sorts worst-first and nothing on screen said the list scrolled. Every list here now draws
+ *       a scrollbar the moment it overflows.</li>
+ * </ul>
  */
 public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
-    private static final int TAB_TOP = 18;
+    /** The gutter a list leaves on its right for the scrollbar, whether or not one is showing. */
+    private static final int GUTTER = VSPanel.SCROLLBAR_WIDTH + 3;
 
-    private static final int TAB_HEIGHT = 14;
-
-    private static final int TAB_WIDTH = 56;
-
-    private static final int OK_COLOUR = 0xFF7BC46C;
-
-    private static final int WARN_COLOUR = 0xFFE0A030;
-
-    private static final int WHOLE_COLOUR = 0xFF7BB6E0;
-
-    /** Rows that fit in a pane, from its height. Five, and the panes scroll past that. */
-    private static final int VISIBLE_ROWS = SalvageMenu.PANES_HEIGHT / SalvageMenu.ROW_HEIGHT;
+    /** Where a row's text starts: past the item cell. */
+    private static final int TEXT_INSET = 21;
 
     private @Nullable Button commitButton;
     private @Nullable Button clearButton;
@@ -66,6 +78,11 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
 
     private int candidateScroll;
     private int queueScroll;
+    private int filterScroll;
+
+    /** The row the mouse is on, remembered by the label pass so the tooltip pass can use it (see below). */
+    private int hoveredPane = -1;
+    private int hoveredRow = -1;
 
     public SalvageScreen(SalvageMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, SalvageMenu.IMAGE_WIDTH, SalvageMenu.IMAGE_HEIGHT);
@@ -81,34 +98,41 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         this.addRenderableWidget(VSPanel.helpButton(
                 this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "salvage"));
 
-        int buttonsTop = this.topPos + SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT - 16;
-        int rightPane = this.leftPos + paneLeft(2);
+        int buttonsTop = this.topPos + SalvageMenu.BUTTON_TOP;
+        int contentRight = this.leftPos + SalvageMenu.IMAGE_WIDTH - SalvageMenu.PANES_LEFT;
 
+        // Right-aligned, and wide enough for "Click again to confirm" at every language's length: the armed
+        // label is the one piece of text on this screen a player must not misread, and a button that resizes
+        // when it arms would move under the cursor between the two clicks it needs.
+        int commitWidth = 148;
         this.commitButton = this.addRenderableWidget(Button.builder(this.commitLabel(), button -> this.commit())
-                .bounds(rightPane, buttonsTop, SalvageMenu.PANE_WIDTH - 22, 16)
+                .bounds(contentRight - commitWidth, buttonsTop, commitWidth, SalvageMenu.BUTTON_HEIGHT)
                 .build());
         this.clearButton = this.addRenderableWidget(Button.builder(
-                        Component.literal("x"), button -> this.send(SalvageActionPayload.Action.QUEUE_CLEAR))
-                .bounds(rightPane + SalvageMenu.PANE_WIDTH - 20, buttonsTop, 20, 16)
+                        Component.translatable("gui.vstorage.salvage.clear"),
+                        button -> this.send(SalvageActionPayload.Action.QUEUE_CLEAR))
+                .bounds(contentRight - commitWidth - 46, buttonsTop, 44, SalvageMenu.BUTTON_HEIGHT)
                 .build());
 
         // The Automation tab's controls. Built once and hidden, rather than added and removed on a tab switch:
         // a widget that exists only sometimes is a widget whose bounds drift.
+        int autoLeft = this.leftPos + SalvageMenu.PANES_LEFT + 6;
+        int autoTop = this.topPos + SalvageMenu.LIST_TOP + 6;
         this.automationButton = this.addRenderableWidget(Button.builder(
                         this.automationLabel(), button -> this.send(SalvageActionPayload.Action.TOGGLE_AUTOMATION))
-                .bounds(this.leftPos + 8, this.topPos + SalvageMenu.PANES_TOP + 4, 120, 16)
+                .bounds(autoLeft, autoTop, 140, 18)
                 .build());
         this.redstoneButton = this.addRenderableWidget(Button.builder(
                         this.redstoneLabel(), button -> this.send(SalvageActionPayload.Action.CYCLE_REDSTONE))
-                .bounds(this.leftPos + 8, this.topPos + SalvageMenu.PANES_TOP + 24, 120, 16)
+                .bounds(autoLeft, autoTop + 24, 140, 18)
                 .build());
         this.thresholdDownButton = this.addRenderableWidget(Button.builder(
-                        Component.literal("-"), button -> this.stepThreshold(-5))
-                .bounds(this.leftPos + 8, this.topPos + SalvageMenu.PANES_TOP + 44, 16, 16)
+                        Component.literal("−"), button -> this.stepThreshold(-5))
+                .bounds(autoLeft, autoTop + 48, 18, 18)
                 .build());
         this.thresholdUpButton = this.addRenderableWidget(Button.builder(
                         Component.literal("+"), button -> this.stepThreshold(5))
-                .bounds(this.leftPos + 112, this.topPos + SalvageMenu.PANES_TOP + 44, 16, 16)
+                .bounds(autoLeft + 122, autoTop + 48, 18, 18)
                 .build());
 
         this.updateWidgets();
@@ -123,22 +147,27 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
     /** Labels are state here: the server answers every edit, and a stale label is the screen disagreeing. */
     private void updateWidgets() {
         boolean automation = this.menu.automationTab();
-        if (this.commitButton != null) {
-            this.commitButton.visible = !automation;
-            this.commitButton.active = !this.menu.view().queue().isEmpty();
-            this.commitButton.setMessage(this.commitLabel());
-            this.clearButton.visible = !automation;
-            this.automationButton.visible = automation;
-            this.automationButton.setMessage(this.automationLabel());
-            this.redstoneButton.visible = automation;
-            this.redstoneButton.setMessage(this.redstoneLabel());
-            this.thresholdDownButton.visible = automation;
-            this.thresholdUpButton.visible = automation;
+        if (this.commitButton == null) {
+            return;
         }
+        this.commitButton.visible = !automation;
+        this.commitButton.active = !this.menu.view().queue().isEmpty();
+        this.commitButton.setMessage(this.commitLabel());
+        this.clearButton.visible = !automation;
+        this.clearButton.active = !this.menu.view().queue().isEmpty();
+        this.automationButton.visible = automation;
+        this.automationButton.setMessage(this.automationLabel());
+        this.redstoneButton.visible = automation;
+        this.redstoneButton.setMessage(this.redstoneLabel());
+        this.thresholdDownButton.visible = automation;
+        this.thresholdUpButton.visible = automation;
     }
 
     // --------------------------------------------------------------- drawing
 
+    /**
+     * The chrome. Screen space — this pass runs before vanilla's translation, so it adds the offsets itself.
+     */
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         super.extractBackground(graphics, mouseX, mouseY, partial);
@@ -147,18 +176,18 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         if (this.menu.automationTab()) {
             VSPanel.inset(
                     graphics,
-                    this.leftPos + 8,
-                    this.topPos + SalvageMenu.PANES_TOP,
-                    this.imageWidth - 16,
-                    SalvageMenu.PANES_HEIGHT);
+                    this.leftPos + SalvageMenu.PANES_LEFT,
+                    this.topPos + SalvageMenu.LIST_TOP,
+                    this.imageWidth - 2 * SalvageMenu.PANES_LEFT,
+                    SalvageMenu.LIST_HEIGHT);
         } else {
             for (int pane = 0; pane < 3; pane++) {
                 VSPanel.inset(
                         graphics,
                         this.leftPos + paneLeft(pane),
-                        this.topPos + SalvageMenu.PANES_TOP,
-                        SalvageMenu.PANE_WIDTH,
-                        SalvageMenu.PANES_HEIGHT);
+                        this.topPos + SalvageMenu.LIST_TOP,
+                        paneWidth(pane),
+                        SalvageMenu.LIST_HEIGHT);
             }
         }
 
@@ -167,6 +196,10 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         }
     }
 
+    /**
+     * Everything that is words or items. Panel-relative — vanilla has already translated for this pass, and
+     * adding {@code leftPos} here again is exactly the bug round 4 reported.
+     */
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         graphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, VSPanel.LABEL, false);
@@ -178,64 +211,80 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                 VSPanel.LABEL,
                 false);
 
-        this.drawTabs(graphics);
+        int localX = mouseX - this.leftPos;
+        int localY = mouseY - this.topPos;
+        this.hoveredPane = -1;
+        this.hoveredRow = -1;
+
+        this.drawTabs(graphics, localX, localY);
         if (this.menu.automationTab()) {
-            this.drawAutomation(graphics);
+            this.drawAutomation(graphics, localX, localY);
         } else {
-            this.drawCandidates(graphics, mouseX, mouseY);
-            this.drawQueue(graphics, mouseX, mouseY);
-            this.drawOutcome(graphics);
+            this.drawCandidates(graphics, localX, localY);
+            this.drawQueue(graphics, localX, localY);
+            this.drawOutcome(graphics, localX, localY);
+            this.drawStatusLine(graphics);
         }
     }
 
-    private void drawTabs(GuiGraphicsExtractor graphics) {
-        this.tab(graphics, 0, "gui.vstorage.salvage.tab.salvage", !this.menu.automationTab()
-                && this.menu.view().mode() == SalvageResolver.Mode.SALVAGE);
-        this.tab(graphics, 1, "gui.vstorage.salvage.tab.uncraft", !this.menu.automationTab()
-                && this.menu.view().mode() == SalvageResolver.Mode.UNCRAFT);
-        this.tab(graphics, 2, "gui.vstorage.salvage.tab.automation", this.menu.automationTab());
+    private void drawTabs(GuiGraphicsExtractor graphics, int localX, int localY) {
+        SalvageResolver.Mode mode = this.menu.view().mode();
+        boolean automation = this.menu.automationTab();
+        this.drawTab(graphics, 0, "gui.vstorage.salvage.tab.salvage",
+                !automation && mode == SalvageResolver.Mode.SALVAGE, localX, localY);
+        this.drawTab(graphics, 1, "gui.vstorage.salvage.tab.uncraft",
+                !automation && mode == SalvageResolver.Mode.UNCRAFT, localX, localY);
+        this.drawTab(graphics, 2, "gui.vstorage.salvage.tab.automation", automation, localX, localY);
     }
 
-    private void tab(GuiGraphicsExtractor graphics, int index, String key, boolean selected) {
-        int x = 8 + index * (TAB_WIDTH + 2);
-        if (selected) {
-            graphics.fill(
-                    this.leftPos + x,
-                    this.topPos + TAB_TOP,
-                    this.leftPos + x + TAB_WIDTH,
-                    this.topPos + TAB_TOP + TAB_HEIGHT,
-                    0x40FFFFFF);
-        }
-        graphics.text(
+    private void drawTab(
+            GuiGraphicsExtractor graphics, int index, String key, boolean selected, int localX, int localY) {
+        int x = tabLeft(index);
+        VSPanel.tab(
+                graphics,
                 this.font,
                 Component.translatable(key),
-                x + 4,
-                TAB_TOP + 3,
-                selected ? VSPanel.LABEL : VSPanel.TEXT_DIM,
-                false);
+                x,
+                SalvageMenu.TAB_TOP,
+                SalvageMenu.TAB_WIDTH,
+                SalvageMenu.TAB_HEIGHT,
+                selected,
+                !selected && tabAt(localX, localY) == index);
     }
 
     /** The left pane: what could be scrapped, worst first (§4.14). */
-    private void drawCandidates(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    private void drawCandidates(GuiGraphicsExtractor graphics, int localX, int localY) {
         List<SalvageSyncPayload.Candidate> candidates = this.menu.view().candidates();
-        graphics.text(
+        VSPanel.header(
+                graphics,
                 this.font,
                 Component.translatable("gui.vstorage.salvage.candidates", candidates.size()),
                 paneLeft(0),
-                SalvageMenu.PANES_TOP - 10,
-                VSPanel.LABEL,
-                false);
+                SalvageMenu.PANES_TOP + 3,
+                paneWidth(0));
 
-        int shown = Math.min(VISIBLE_ROWS, Math.max(0, candidates.size() - this.candidateScroll));
-        for (int row = 0; row < shown; row++) {
-            SalvageSyncPayload.Candidate candidate = candidates.get(this.candidateScroll + row);
-            int y = SalvageMenu.PANES_TOP + 2 + row * SalvageMenu.ROW_HEIGHT;
-            this.item(graphics, candidate.resource(), paneLeft(0) + 2, y);
+        if (candidates.isEmpty()) {
+            this.emptyPane(graphics, 0, "gui.vstorage.salvage.candidates.empty");
+            return;
+        }
+
+        int rows = Math.min(SalvageMenu.VISIBLE_ROWS, candidates.size() - this.candidateScroll);
+        for (int row = 0; row < rows; row++) {
+            int index = this.candidateScroll + row;
+            SalvageSyncPayload.Candidate candidate = candidates.get(index);
+            int y = rowTop(row);
+            boolean hovered = this.markHover(0, index, localX, localY, row);
+            VSPanel.row(graphics, paneLeft(0) + 1, y, paneWidth(0) - 2, SalvageMenu.ROW_HEIGHT,
+                    (index & 1) == 1, hovered, false);
+
+            int textLeft = paneLeft(0) + TEXT_INSET;
+            int textWidth = paneWidth(0) - TEXT_INSET - GUTTER;
+            this.item(graphics, candidate.resource(), paneLeft(0) + 3, y + 2);
             graphics.text(
                     this.font,
-                    Component.literal(VSPanel.shortCount(candidate.count())),
-                    paneLeft(0) + 22,
-                    y + 1,
+                    VSPanel.clip(this.font, candidate.resource().getHoverName(), textWidth),
+                    textLeft,
+                    y + 2,
                     VSPanel.LABEL,
                     false);
             graphics.text(
@@ -243,140 +292,210 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                     Component.translatable(
                             candidate.fromNetwork()
                                     ? "gui.vstorage.salvage.source.network"
-                                    : "gui.vstorage.salvage.source.inventory"),
-                    paneLeft(0) + 22,
-                    y + 10,
+                                    : "gui.vstorage.salvage.source.inventory",
+                            VSPanel.shortCount(candidate.count())),
+                    textLeft,
+                    y + 11,
                     VSPanel.TEXT_DIM,
                     false);
-            VSPanel.bar(graphics, paneLeft(0) + 62, y + 5, 30, 6, candidate.durabilityPercent() / 100.0F);
+            VSPanel.durabilityBar(
+                    graphics,
+                    paneLeft(0) + paneWidth(0) - GUTTER - 28,
+                    y + 12,
+                    28,
+                    5,
+                    candidate.durabilityPercent() / 100.0F);
         }
+
+        VSPanel.scrollbar(
+                graphics,
+                paneLeft(0) + paneWidth(0) - VSPanel.SCROLLBAR_WIDTH - 1,
+                SalvageMenu.LIST_TOP + 1,
+                SalvageMenu.LIST_HEIGHT - 2,
+                candidates.size(),
+                SalvageMenu.VISIBLE_ROWS,
+                this.candidateScroll);
     }
 
     /** The middle pane: what has been picked, and the exact yield of each row (§4.14). */
-    private void drawQueue(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    private void drawQueue(GuiGraphicsExtractor graphics, int localX, int localY) {
         List<SalvageSyncPayload.Row> queue = this.menu.view().queue();
-        graphics.text(
+        VSPanel.header(
+                graphics,
                 this.font,
                 Component.translatable("gui.vstorage.salvage.queue"),
                 paneLeft(1),
-                SalvageMenu.PANES_TOP - 10,
-                VSPanel.LABEL,
-                false);
+                SalvageMenu.PANES_TOP + 3,
+                paneWidth(1));
 
         if (queue.isEmpty()) {
-            graphics.text(
-                    this.font,
-                    Component.translatable("gui.vstorage.salvage.queue.empty"),
-                    paneLeft(1) + 4,
-                    SalvageMenu.PANES_TOP + 6,
-                    VSPanel.TEXT_DIM,
-                    false);
+            this.emptyPane(graphics, 1, "gui.vstorage.salvage.queue.empty");
             return;
         }
 
-        int shown = Math.min(VISIBLE_ROWS, Math.max(0, queue.size() - this.queueScroll));
-        for (int row = 0; row < shown; row++) {
-            SalvageSyncPayload.Row entry = queue.get(this.queueScroll + row);
-            int y = SalvageMenu.PANES_TOP + 2 + row * SalvageMenu.ROW_HEIGHT;
-            this.item(graphics, entry.resource(), paneLeft(1) + 2, y);
+        int rows = Math.min(SalvageMenu.VISIBLE_ROWS, queue.size() - this.queueScroll);
+        for (int row = 0; row < rows; row++) {
+            int index = this.queueScroll + row;
+            SalvageSyncPayload.Row entry = queue.get(index);
+            int y = rowTop(row);
+            boolean hovered = this.markHover(1, index, localX, localY, row);
+            VSPanel.row(graphics, paneLeft(1) + 1, y, paneWidth(1) - 2, SalvageMenu.ROW_HEIGHT,
+                    (index & 1) == 1, hovered, false);
+
+            int textLeft = paneLeft(1) + TEXT_INSET;
+            int textWidth = paneWidth(1) - TEXT_INSET - GUTTER;
+            this.item(graphics, entry.resource(), paneLeft(1) + 3, y + 2);
+
+            Component name = entry.count() > 1
+                    ? Component.translatable(
+                            "gui.vstorage.salvage.row.name", entry.resource().getHoverName(), entry.count())
+                    : entry.resource().getHoverName();
             graphics.text(
-                    this.font,
-                    Component.literal("x" + entry.count()),
-                    paneLeft(1) + 22,
-                    y + 1,
-                    VSPanel.LABEL,
-                    false);
+                    this.font, VSPanel.clip(this.font, name, textWidth), textLeft, y + 2, VSPanel.LABEL, false);
 
             SalvageOutcome outcome = entry.outcome();
-            if (outcome.allowed()) {
-                graphics.text(
-                        this.font,
-                        Component.translatable(
-                                "gui.vstorage.salvage.row.yield", outcome.durabilityPercent(), summary(outcome)),
-                        paneLeft(1) + 22,
-                        y + 10,
-                        OK_COLOUR,
-                        false);
-            } else {
-                graphics.text(
-                        this.font,
-                        Component.translatable(outcome.refusal().translationKey()),
-                        paneLeft(1) + 22,
-                        y + 10,
-                        WARN_COLOUR,
-                        false);
-            }
+            Component second = outcome.allowed()
+                    ? Component.translatable(
+                            "gui.vstorage.salvage.row.yield", outcome.durabilityPercent(), summary(outcome))
+                    : Component.translatable(outcome.refusal().translationKey());
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(this.font, second, textWidth),
+                    textLeft,
+                    y + 11,
+                    outcome.allowed() ? VSPanel.GOOD : VSPanel.WARN,
+                    false);
         }
+
+        VSPanel.scrollbar(
+                graphics,
+                paneLeft(1) + paneWidth(1) - VSPanel.SCROLLBAR_WIDTH - 1,
+                SalvageMenu.LIST_TOP + 1,
+                SalvageMenu.LIST_HEIGHT - 2,
+                queue.size(),
+                SalvageMenu.VISIBLE_ROWS,
+                this.queueScroll);
     }
 
-    /** The right pane: totals, plain-language refusals, and the one button (§4.14). */
-    private void drawOutcome(GuiGraphicsExtractor graphics) {
-        graphics.text(
+    /** The right pane: the totals, and nothing else — the warnings moved to the status line below the panes. */
+    private void drawOutcome(GuiGraphicsExtractor graphics, int localX, int localY) {
+        List<SalvageYield> totals = this.menu.view().totals();
+        VSPanel.header(
+                graphics,
                 this.font,
                 Component.translatable("gui.vstorage.salvage.outcome"),
                 paneLeft(2),
-                SalvageMenu.PANES_TOP - 10,
-                VSPanel.LABEL,
-                false);
+                SalvageMenu.PANES_TOP + 3,
+                paneWidth(2));
 
-        int y = SalvageMenu.PANES_TOP + 2;
-        for (SalvageYield yield : this.menu.view().totals()) {
-            if (y > SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT - 34) {
-                break;
-            }
-            this.item(graphics, yield.resource(), paneLeft(2) + 2, y - 1);
+        if (totals.isEmpty()) {
+            this.emptyPane(graphics, 2, "gui.vstorage.salvage.outcome.empty");
+            return;
+        }
+
+        int rows = Math.min(SalvageMenu.VISIBLE_ROWS, totals.size());
+        for (int row = 0; row < rows; row++) {
+            SalvageYield yield = totals.get(row);
+            int y = rowTop(row);
+            boolean hovered = this.markHover(2, row, localX, localY, row);
+            VSPanel.row(graphics, paneLeft(2) + 1, y, paneWidth(2) - 2, SalvageMenu.ROW_HEIGHT,
+                    (row & 1) == 1, hovered, false);
+
+            int textLeft = paneLeft(2) + TEXT_INSET;
+            int textWidth = paneWidth(2) - TEXT_INSET - 3;
+            this.item(graphics, yield.resource(), paneLeft(2) + 3, y + 2);
             graphics.text(
                     this.font,
-                    Component.literal(VSPanel.shortCount(yield.amount())),
-                    paneLeft(2) + 22,
-                    y + 4,
+                    Component.literal("×" + VSPanel.shortCount(yield.amount())),
+                    textLeft,
+                    y + 2,
                     // Blue for the lines that came back whole, so §4.14's one generous rule is visible rather
                     // than being a number a player has to work out was unscaled.
-                    yield.scaled() ? VSPanel.LABEL : WHOLE_COLOUR,
+                    yield.scaled() ? VSPanel.LABEL : VSPanel.WHOLE,
                     false);
-            y += SalvageMenu.ROW_HEIGHT;
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(this.font, yield.resource().getHoverName(), textWidth),
+                    textLeft,
+                    y + 11,
+                    VSPanel.TEXT_DIM,
+                    false);
         }
 
+        VSPanel.scrollbar(
+                graphics,
+                paneLeft(2) + paneWidth(2) - VSPanel.SCROLLBAR_WIDTH - 1,
+                SalvageMenu.LIST_TOP + 1,
+                SalvageMenu.LIST_HEIGHT - 2,
+                totals.size(),
+                SalvageMenu.VISIBLE_ROWS,
+                0);
+    }
+
+    /**
+     * One line beside the buttons, for the things that are about the whole queue rather than about a row.
+     *
+     * <p>The skipped-item warnings used to live in the outcome pane, stacked under the totals and cut off by
+     * whichever ran out of room first. They are a summary of the queue, not a yield, and putting them where the
+     * player is about to click is what makes "3 skipped: Enchanted" arrive before the button rather than after.
+     */
+    private void drawStatusLine(GuiGraphicsExtractor graphics) {
+        List<Component> lines = new ArrayList<>(2);
+        if (this.menu.view().networkOnly()) {
+            lines.add(Component.translatable("gui.vstorage.salvage.offline"));
+        }
         for (SalvageSyncPayload.Warning warning : this.menu.view().warnings()) {
-            if (y > SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT - 24) {
+            lines.add(Component.translatable(
+                    "gui.vstorage.salvage.skipped",
+                    warning.count(),
+                    Component.translatable(warning.refusal().translationKey())));
+            if (lines.size() >= 2) {
                 break;
             }
-            graphics.text(
-                    this.font,
-                    Component.translatable(
-                            "gui.vstorage.salvage.skipped",
-                            warning.count(),
-                            Component.translatable(warning.refusal().translationKey())),
-                    paneLeft(2) + 2,
-                    y,
-                    WARN_COLOUR,
-                    false);
-            y += 10;
         }
-
-        if (this.menu.view().networkOnly()) {
+        int width = SalvageMenu.IMAGE_WIDTH - 2 * SalvageMenu.PANES_LEFT - 200;
+        for (int line = 0; line < lines.size(); line++) {
             graphics.text(
                     this.font,
-                    Component.translatable("gui.vstorage.salvage.offline"),
-                    paneLeft(2) + 2,
-                    SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT - 28,
-                    WARN_COLOUR,
+                    VSPanel.clip(this.font, lines.get(line), width),
+                    SalvageMenu.PANES_LEFT,
+                    SalvageMenu.BUTTON_TOP + 1 + line * 9,
+                    VSPanel.WARN,
                     false);
         }
     }
 
-    /** The Automation tab: four controls and the sentence that says whether they add up to anything (§4.14). */
-    private void drawAutomation(GuiGraphicsExtractor graphics) {
+    /** The Automation tab: the switches on the left, the filter it needs on the right (§4.14). */
+    private void drawAutomation(GuiGraphicsExtractor graphics, int localX, int localY) {
         SalvageSettings settings = this.menu.settings();
+        int left = SalvageMenu.PANES_LEFT + 6;
+        int top = SalvageMenu.LIST_TOP + 6;
 
+        VSPanel.header(
+                graphics,
+                this.font,
+                Component.translatable("gui.vstorage.salvage.automation.title"),
+                SalvageMenu.PANES_LEFT,
+                SalvageMenu.PANES_TOP + 3,
+                160);
+
+        // Between the − and + buttons, which is the only place a stepper's value belongs: reading it off the end
+        // of the row means checking which of the two buttons you are about to press.
+        Component threshold = Component.translatable("gui.vstorage.salvage.threshold", settings.threshold());
         graphics.text(
                 this.font,
-                Component.translatable("gui.vstorage.salvage.threshold", settings.threshold()),
-                28,
-                SalvageMenu.PANES_TOP + 49,
+                threshold,
+                left + 22 + (98 - this.font.width(threshold)) / 2,
+                top + 53,
                 VSPanel.LABEL,
                 false);
 
+        graphics.verticalLine(
+                left + 150, SalvageMenu.LIST_TOP + 4, SalvageMenu.LIST_TOP + SalvageMenu.LIST_HEIGHT - 5,
+                VSPanel.RULE);
+
+        int filterLeft = left + 160;
+        int filterWidth = SalvageMenu.IMAGE_WIDTH - SalvageMenu.PANES_LEFT - filterLeft - 6;
         ItemFilter filter = settings.filter();
         graphics.text(
                 this.font,
@@ -384,28 +503,53 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                         filter.mode() == ItemFilter.Mode.WHITELIST
                                 ? "gui.vstorage.hub.filter.whitelist"
                                 : "gui.vstorage.hub.filter.blacklist"),
-                140,
-                SalvageMenu.PANES_TOP + 6,
+                filterLeft,
+                top,
                 VSPanel.LABEL,
                 false);
 
-        int y = SalvageMenu.PANES_TOP + 20;
-        for (ItemResource entry : filter.items()) {
-            if (y > SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT - 12) {
-                break;
-            }
-            graphics.text(this.font, entry.getHoverName(), 140, y, VSPanel.LABEL, false);
-            y += 10;
-        }
         if (filter.isEmpty()) {
             graphics.text(
                     this.font,
                     Component.translatable("gui.vstorage.salvage.filter.required"),
-                    140,
-                    SalvageMenu.PANES_TOP + 20,
-                    WARN_COLOUR,
+                    filterLeft,
+                    top + 14,
+                    VSPanel.WARN,
                     false);
+        } else {
+            List<ItemResource> entries = List.copyOf(filter.items());
+            int visible = 4;
+            this.filterScroll = VSPanel.clampScroll(this.filterScroll, entries.size(), visible);
+            int rows = Math.min(visible, entries.size() - this.filterScroll);
+            for (int row = 0; row < rows; row++) {
+                ItemResource entry = entries.get(this.filterScroll + row);
+                int y = top + 14 + row * 18;
+                this.item(graphics, entry, filterLeft, y);
+                graphics.text(
+                        this.font,
+                        VSPanel.clip(this.font, entry.getHoverName(), filterWidth - 20),
+                        filterLeft + 20,
+                        y + 4,
+                        VSPanel.LABEL,
+                        false);
+            }
+            VSPanel.scrollbar(
+                    graphics,
+                    filterLeft + filterWidth - VSPanel.SCROLLBAR_WIDTH,
+                    top + 14,
+                    visible * 18,
+                    entries.size(),
+                    visible,
+                    this.filterScroll);
         }
+
+        graphics.text(
+                this.font,
+                Component.translatable("gui.vstorage.salvage.filter.hint"),
+                filterLeft,
+                SalvageMenu.LIST_TOP + SalvageMenu.LIST_HEIGHT - 12,
+                VSPanel.TEXT_DIM,
+                false);
 
         // The one line that matters on this tab: two switches and a filter all have to agree, and a player who
         // flipped one of them should be told which of the three is still stopping it.
@@ -415,13 +559,127 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                         settings.armed()
                                 ? "gui.vstorage.salvage.automation.armed"
                                 : "gui.vstorage.salvage.automation.idle"),
-                8,
-                SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT - 12,
-                settings.armed() ? OK_COLOUR : VSPanel.TEXT_DIM,
+                SalvageMenu.PANES_LEFT,
+                SalvageMenu.BUTTON_TOP + 5,
+                settings.armed() ? VSPanel.GOOD : VSPanel.TEXT_DIM,
                 false);
     }
 
-    /** One line of "3 iron ingot, 1 stick", short enough for a 74-pixel column. */
+    /**
+     * The sentence an empty pane shows instead of being blank.
+     *
+     * <p>"Looks bland" and "isnt intuitive" are the same complaint about an empty grey rectangle: it is
+     * indistinguishable from a broken one. Every pane in the mod now says what would appear in it.
+     */
+    private void emptyPane(GuiGraphicsExtractor graphics, int pane, String key) {
+        graphics.text(
+                this.font,
+                VSPanel.clip(this.font, Component.translatable(key), paneWidth(pane) - 8),
+                paneLeft(pane) + 4,
+                SalvageMenu.LIST_TOP + 6,
+                VSPanel.TEXT_DIM,
+                false);
+    }
+
+    /**
+     * The tooltips, drawn in screen space above everything.
+     *
+     * <p>Set from here rather than from the label pass because {@code setTooltipForNextFrame} positions the box
+     * from raw mouse coordinates, and the label pass is inside vanilla's panel translation — a tooltip requested
+     * there lands one panel offset away from the cursor. Which row is hovered was worked out during drawing and
+     * stashed, so this pass does no hit-testing of its own and the two cannot disagree.
+     */
+    @Override
+    public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        super.extractTooltip(graphics, mouseX, mouseY);
+        if (this.hoveredSlot != null || this.hoveredPane < 0) {
+            return;
+        }
+
+        List<Component> lines = new ArrayList<>();
+        switch (this.hoveredPane) {
+            case 0 -> {
+                List<SalvageSyncPayload.Candidate> candidates = this.menu.view().candidates();
+                if (this.hoveredRow >= candidates.size()) {
+                    return;
+                }
+                SalvageSyncPayload.Candidate candidate = candidates.get(this.hoveredRow);
+                this.itemTooltip(lines, candidate.resource());
+                lines.add(Component.translatable(
+                                "gui.vstorage.salvage.tooltip.durability", candidate.durabilityPercent())
+                        .withStyle(net.minecraft.ChatFormatting.GRAY));
+                lines.add(Component.translatable("gui.vstorage.salvage.tooltip.add")
+                        .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            }
+            case 1 -> {
+                List<SalvageSyncPayload.Row> queue = this.menu.view().queue();
+                if (this.hoveredRow >= queue.size()) {
+                    return;
+                }
+                SalvageSyncPayload.Row entry = queue.get(this.hoveredRow);
+                this.itemTooltip(lines, entry.resource());
+                SalvageOutcome outcome = entry.outcome();
+                if (outcome.allowed()) {
+                    for (SalvageYield yield : outcome.everything()) {
+                        lines.add(Component.translatable(
+                                        "gui.vstorage.salvage.tooltip.yield",
+                                        yield.amount(),
+                                        yield.resource().getHoverName())
+                                .withStyle(
+                                        yield.scaled()
+                                                ? net.minecraft.ChatFormatting.GRAY
+                                                : net.minecraft.ChatFormatting.AQUA));
+                    }
+                } else {
+                    // The full sentence, because the row itself may have had to clip it. A refusal a player
+                    // cannot finish reading is not the legible refusal §4.14 asked for.
+                    lines.add(Component.translatable(outcome.refusal().translationKey())
+                            .withStyle(net.minecraft.ChatFormatting.GOLD));
+                }
+                lines.add(Component.translatable(
+                                outcome.refusal() == SalvageRefusal.HAS_CONTENTS
+                                        ? "gui.vstorage.salvage.tooltip.empty_it"
+                                        : "gui.vstorage.salvage.tooltip.remove")
+                        .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            }
+            case 2 -> {
+                List<SalvageYield> totals = this.menu.view().totals();
+                if (this.hoveredRow >= totals.size()) {
+                    return;
+                }
+                SalvageYield yield = totals.get(this.hoveredRow);
+                this.itemTooltip(lines, yield.resource());
+                lines.add(Component.translatable(
+                                yield.scaled()
+                                        ? "gui.vstorage.salvage.tooltip.scaled"
+                                        : "gui.vstorage.salvage.tooltip.whole",
+                                VSPanel.fullCount(yield.amount()))
+                        .withStyle(
+                                yield.scaled()
+                                        ? net.minecraft.ChatFormatting.GRAY
+                                        : net.minecraft.ChatFormatting.AQUA));
+            }
+            default -> {
+                return;
+            }
+        }
+
+        if (!lines.isEmpty()) {
+            graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+        }
+    }
+
+    /** The item's own tooltip, so a damaged or enchanted candidate reads exactly as it does in a chest. */
+    private void itemTooltip(List<Component> lines, ItemResource resource) {
+        ItemStack stack = resource.toStack(1);
+        if (this.minecraft == null) {
+            lines.add(stack.getHoverName());
+            return;
+        }
+        lines.addAll(getTooltipFromItem(this.minecraft, stack));
+    }
+
+    /** One line of "3 iron ingot, 1 stick", short enough for a queue row. */
     private static Component summary(SalvageOutcome outcome) {
         StringBuilder text = new StringBuilder();
         for (SalvageYield yield : outcome.everything()) {
@@ -429,18 +687,89 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                 text.append(", ");
             }
             text.append(yield.amount()).append(' ').append(yield.resource().getHoverName().getString());
-            if (text.length() > 28) {
+            if (text.length() > 40) {
                 break;
             }
         }
         return Component.literal(text.toString());
     }
 
+    /** Panel-relative, because every caller is inside the label pass. */
     private void item(GuiGraphicsExtractor graphics, ItemResource resource, int x, int y) {
         ItemStack stack = resource.toStack(1);
         if (!stack.isEmpty()) {
-            graphics.item(stack, this.leftPos + x, this.topPos + y);
+            graphics.item(stack, x, y);
         }
+    }
+
+    // ---------------------------------------------------------------- geometry
+
+    private static int tabLeft(int index) {
+        return SalvageMenu.PANES_LEFT + index * (SalvageMenu.TAB_WIDTH + 2);
+    }
+
+    private static int paneLeft(int pane) {
+        return SalvageMenu.PANES_LEFT + pane * (SalvageMenu.PANE_WIDTH + SalvageMenu.PANE_GAP);
+    }
+
+    private static int paneWidth(int pane) {
+        return pane == 2 ? SalvageMenu.OUTCOME_WIDTH : SalvageMenu.PANE_WIDTH;
+    }
+
+    private static int rowTop(int row) {
+        return SalvageMenu.LIST_TOP + 1 + row * SalvageMenu.ROW_HEIGHT;
+    }
+
+    /** Which tab is under a panel-relative point, or −1. */
+    private static int tabAt(int localX, int localY) {
+        if (localY < SalvageMenu.TAB_TOP || localY >= SalvageMenu.TAB_TOP + SalvageMenu.TAB_HEIGHT) {
+            return -1;
+        }
+        for (int index = 0; index < 3; index++) {
+            int left = tabLeft(index);
+            if (localX >= left && localX < left + SalvageMenu.TAB_WIDTH) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** Which pane a panel-relative x falls in, or −1. */
+    private static int paneAt(int localX, int localY) {
+        if (localY < SalvageMenu.LIST_TOP || localY >= SalvageMenu.LIST_TOP + SalvageMenu.LIST_HEIGHT) {
+            return -1;
+        }
+        for (int pane = 0; pane < 3; pane++) {
+            int left = paneLeft(pane);
+            if (localX >= left && localX < left + paneWidth(pane)) {
+                return pane;
+            }
+        }
+        return -1;
+    }
+
+    /** The visible row index a panel-relative y falls on, or −1. */
+    private static int visibleRowAt(int localY) {
+        if (localY < SalvageMenu.LIST_TOP + 1) {
+            return -1;
+        }
+        int row = (localY - SalvageMenu.LIST_TOP - 1) / SalvageMenu.ROW_HEIGHT;
+        return row >= 0 && row < SalvageMenu.VISIBLE_ROWS ? row : -1;
+    }
+
+    /**
+     * Records the hover while drawing and answers whether this row has it.
+     *
+     * <p>One place decides it, during the pass that already knows the row's geometry, so the highlight the
+     * player sees and the tooltip they get can never be about different rows.
+     */
+    private boolean markHover(int pane, int index, int localX, int localY, int row) {
+        if (paneAt(localX, localY) != pane || visibleRowAt(localY) != row) {
+            return false;
+        }
+        this.hoveredPane = pane;
+        this.hoveredRow = index;
+        return true;
     }
 
     // ---------------------------------------------------------------- clicking
@@ -450,19 +779,16 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         int x = (int) event.x() - this.leftPos;
         int y = (int) event.y() - this.topPos;
 
-        if (y >= TAB_TOP && y < TAB_TOP + TAB_HEIGHT) {
-            int tab = (x - 8) / (TAB_WIDTH + 2);
-            if (x >= 8 && tab >= 0 && tab < 3) {
-                this.selectTab(tab);
-                return true;
-            }
+        int tab = tabAt(x, y);
+        if (tab >= 0) {
+            this.selectTab(tab);
+            return true;
         }
 
-        if (!this.menu.automationTab()
-                && y >= SalvageMenu.PANES_TOP
-                && y < SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT) {
-            int row = (y - SalvageMenu.PANES_TOP - 2) / SalvageMenu.ROW_HEIGHT;
-            if (this.clickRow(x, row, event.button() == 1)) {
+        if (!this.menu.automationTab()) {
+            int pane = paneAt(x, y);
+            int row = visibleRowAt(y);
+            if (pane >= 0 && row >= 0 && this.clickRow(pane, row, event.button() == 1)) {
                 return true;
             }
         }
@@ -488,12 +814,8 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
      * is the gesture the terminal already uses for "more of this" (§7). Every one of them disarms the Salvage
      * button: a confirmation that survived an edit to the queue would be a confirmation of something else.
      */
-    private boolean clickRow(int x, int row, boolean rightClick) {
-        if (row < 0 || row >= VISIBLE_ROWS) {
-            return false;
-        }
-
-        if (x >= paneLeft(0) && x < paneLeft(0) + SalvageMenu.PANE_WIDTH) {
+    private boolean clickRow(int pane, int row, boolean rightClick) {
+        if (pane == 0) {
             List<SalvageSyncPayload.Candidate> candidates = this.menu.view().candidates();
             int index = this.candidateScroll + row;
             if (index >= candidates.size()) {
@@ -508,7 +830,7 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
             return true;
         }
 
-        if (x >= paneLeft(1) && x < paneLeft(1) + SalvageMenu.PANE_WIDTH) {
+        if (pane == 1) {
             List<SalvageSyncPayload.Row> queue = this.menu.view().queue();
             int index = this.queueScroll + row;
             if (index >= queue.size()) {
@@ -519,7 +841,7 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
             // A refused row's click is the "Move contents to network" button §4.15 asks for, right there in the
             // warning. Anything else is a removal.
             SalvageActionPayload.Action action =
-                    entry.outcome().refusal() == vstorage.salvage.SalvageRefusal.HAS_CONTENTS
+                    entry.outcome().refusal() == SalvageRefusal.HAS_CONTENTS
                             ? SalvageActionPayload.Action.MOVE_CONTENTS
                             : SalvageActionPayload.Action.QUEUE_REMOVE;
             ClientPacketDistributor.sendToServer(new SalvageActionPayload(
@@ -547,25 +869,31 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
         int x = (int) mouseX - this.leftPos;
         int y = (int) mouseY - this.topPos;
-        if (!this.menu.automationTab()
-                && y >= SalvageMenu.PANES_TOP
-                && y < SalvageMenu.PANES_TOP + SalvageMenu.PANES_HEIGHT) {
-            int step = deltaY > 0 ? -1 : 1;
-            if (x < paneLeft(1)) {
-                this.candidateScroll = clampScroll(
-                        this.candidateScroll + step, this.menu.view().candidates().size());
+        int step = deltaY > 0 ? -1 : 1;
+
+        if (this.menu.automationTab()) {
+            if (y >= SalvageMenu.LIST_TOP && y < SalvageMenu.LIST_TOP + SalvageMenu.LIST_HEIGHT) {
+                this.filterScroll = VSPanel.clampScroll(
+                        this.filterScroll + step, this.menu.settings().filter().items().size(), 4);
                 return true;
             }
-            if (x < paneLeft(2)) {
-                this.queueScroll = clampScroll(this.queueScroll + step, this.menu.view().queue().size());
-                return true;
-            }
+            return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
+        }
+
+        int pane = paneAt(x, y);
+        if (pane == 0) {
+            this.candidateScroll = VSPanel.clampScroll(
+                    this.candidateScroll + step,
+                    this.menu.view().candidates().size(),
+                    SalvageMenu.VISIBLE_ROWS);
+            return true;
+        }
+        if (pane == 1) {
+            this.queueScroll = VSPanel.clampScroll(
+                    this.queueScroll + step, this.menu.view().queue().size(), SalvageMenu.VISIBLE_ROWS);
+            return true;
         }
         return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
-    }
-
-    private static int clampScroll(int scroll, int size) {
-        return Math.clamp(scroll, 0, Math.max(0, size - VISIBLE_ROWS));
     }
 
     /**
@@ -615,9 +943,5 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
 
     private void send(SalvageActionPayload.Action action) {
         ClientPacketDistributor.sendToServer(SalvageActionPayload.of(this.menu.containerId, action));
-    }
-
-    private static int paneLeft(int pane) {
-        return SalvageMenu.PANES_LEFT + pane * (SalvageMenu.PANE_WIDTH + SalvageMenu.PANE_GAP);
     }
 }

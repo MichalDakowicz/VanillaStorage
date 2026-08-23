@@ -98,6 +98,47 @@ public final class SalvageMath {
     }
 
     /**
+     * Which ingredient may be handed back as a single unit of scrap when the formula returned nothing at all.
+     *
+     * <p><b>Why this exists.</b> §4.14 used to refuse an item whose whole yield rounded to zero, with "Too worn
+     * to return anything", and the fourth test round rejected that as a design: <i>"there should be no case as
+     * such"</i>. It was also far more common than anyone had noticed. At the default half efficiency and floor
+     * rounding, three iron ingots only survive rounding above about two-thirds durability, so nine of the ten
+     * test pickaxes — and most real worn gear — hit it, and the bench looked broken rather than strict. The spec
+     * changed with the report: a worn tool now always gives <em>something</em> back, even if it is one stick.
+     *
+     * <p><b>Why it does not break the loss promise.</b> §4.14's invariant is per-ingredient and strict:
+     * {@code returned < consumed}. So the floor may only ever be granted for an ingredient the item consumed
+     * <em>more than one</em> of, where returning a single unit is still a strict loss. Among those, the one with
+     * the <b>smallest</b> consumption wins — the cheapest thing in the recipe, which for every vanilla tool is
+     * the sticks. Handing back one of the three iron ingots instead would be a third of a pickaxe for a pickaxe
+     * with 1% left, which is the opposite of what §4.14 is for.
+     *
+     * <p>If no ingredient qualifies — flint and steel is one flint and one iron, and a single unit of either
+     * would be the whole cost back — there is genuinely nothing that can be returned without making the bench
+     * profitable, and {@link SalvageRefusal#NO_YIELD} is still the honest answer. That is now a property of the
+     * recipe rather than of the item's durability, which is the part that made it feel arbitrary.
+     *
+     * @param consumed how much of each ingredient one of the item cost, in recipe order
+     * @return the index into {@code consumed} to grant one of, or {@code -1} when no grant would be a loss
+     */
+    public static int scrapFloorIndex(double[] consumed) {
+        int best = -1;
+        for (int index = 0; index < consumed.length; index++) {
+            double cost = consumed[index];
+            // ceil(cost) - 1 is the cap materialReturn applies; needing it to be at least 1 is the same as
+            // needing the item to have cost more than one of this ingredient.
+            if (Math.ceil(cost) - 1.0 < 1.0) {
+                continue;
+            }
+            if (best < 0 || cost < consumed[best]) {
+                best = index;
+            }
+        }
+        return best;
+    }
+
+    /**
      * The invariant, as a predicate.
      *
      * <p>Used by the CI test in both directions: {@code returned} must be a strict loss against what the craft

@@ -1,6 +1,7 @@
 package vstorage.client.screen;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -8,6 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 
 /**
  * Vanilla-styled GUI chrome, drawn rather than blitted.
@@ -22,6 +24,22 @@ import net.minecraft.resources.Identifier;
  *   <li>A resizable terminal (§14, 2.4) cannot be a fixed-size texture. Drawing the frame means the layout is a
  *       function of its dimensions from the start rather than something that has to be re-cut later.</li>
  * </ul>
+ *
+ * <p><b>Every screen in the mod draws its structure from this class and nowhere else.</b> That was not true until
+ * the fourth test round, and the cost of it being untrue is exactly what the round reported: the Salvage Bench
+ * had its own tab strip whose highlight sat several pixels off its own label, three panes that scrolled with no
+ * scrollbar to say so, and rows that drew an item icon with no name beside it. None of those were hard problems;
+ * they were four screens each solving the same problem slightly differently. The rule now is that a list, a tab,
+ * a row, a header or a scrollbar is one of the helpers below — if a screen needs a shape this class does not
+ * have, the shape goes in here first.
+ *
+ * <p><b>A warning about coordinates, because it has bitten twice.</b> {@code extractBackground} runs in screen
+ * space, so it must add {@code leftPos}/{@code topPos} itself. {@code extractLabels} runs inside a
+ * {@code pose().translate(leftPos, topPos)} that vanilla pushes for it (see {@code AbstractContainerScreen
+ * .extractContents}), so anything drawn from there must use panel-relative coordinates and must <em>not</em> add
+ * the offsets again. Round 4's "the icons are offset a lot ... they are next to the inventory" was precisely
+ * that: {@code leftPos} added twice, which at the default GUI position lands an item icon down in the player
+ * inventory. Every helper here takes coordinates in whichever space the caller is already in and adds nothing.
  */
 public final class VSPanel {
     /** Vanilla's container background grey. */
@@ -49,8 +67,54 @@ public final class VSPanel {
     /** The row highlight under the mouse, matching a slot's hover white at the same alpha vanilla uses. */
     public static final int HOVER = 0x80FFFFFF;
 
+    /**
+     * The faint stripe on every other row of a list.
+     *
+     * <p>Black at low alpha rather than a second grey, so it works over the inset grey, over a slot sprite and
+     * over a resource pack's replacement for either. Round 4's "looks bland" is mostly this: a list of fifteen
+     * identical-height rows on one flat grey gives the eye nothing to track along, and one nearly-invisible
+     * stripe fixes it without adding a colour to the palette.
+     */
+    public static final int STRIPE = 0x18000000;
+
+    /** The hairline under a section header and between stacked controls. */
+    public static final int RULE = 0xFF6E6E6E;
+
+    /**
+     * The selection colour, used as a border rather than a fill.
+     *
+     * <p>A muted slate blue: it has to read as "this one" against vanilla grey without becoming the brightest
+     * thing on the screen, and it has to be distinguishable from {@link #GOOD} and {@link #WARN} by hue alone
+     * for anyone who cannot separate them by brightness.
+     */
+    public static final int SELECT = 0xFF4A6E9E;
+
+    /** The same colour as a wash, for the body of a selected row. */
+    public static final int SELECT_FILL = 0x504A6E9E;
+
+    /** "This worked", "this is allowed", "this is armed". */
+    public static final int GOOD = 0xFF7BC46C;
+
+    /** "This was skipped", "this is not configured yet", "read this before pressing the button". */
+    public static final int WARN = 0xFFE0A030;
+
+    /** "This will refuse", "this is offline", "this is the destructive one". */
+    public static final int DANGER = 0xFFD05A4A;
+
+    /**
+     * The colour of a number that was <em>not</em> scaled.
+     *
+     * <p>Lives here rather than in the Salvage screen because §4.14's one generous rule — tier and trim
+     * materials come back whole — is a thing the player has to be able to see, and the same distinction turns
+     * up in the crafting planner's "already in the network" rows.
+     */
+    public static final int WHOLE = 0xFF7BB6E0;
+
     /** Vanilla's slot sprite, so a resource pack restyling chests restyles the terminal too. */
     public static final Identifier SLOT = Identifier.withDefaultNamespace("container/slot");
+
+    /** Width of a drawn scrollbar, matching vanilla's creative-tab scroller so the gesture feels familiar. */
+    public static final int SCROLLBAR_WIDTH = 6;
 
     private VSPanel() {}
 
@@ -78,12 +142,200 @@ public final class VSPanel {
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT, x - 1, y - 1, 18, 18);
     }
 
+    /**
+     * A section header: the label, and a hairline that runs from it to the right edge of the thing it names.
+     *
+     * <p>The rule is what makes a screen with four regions read as four regions rather than as a wall of text —
+     * and it is cheap enough that every pane can afford one. The caller passes the header's own baseline, so a
+     * header always sits <em>above</em> the area it labels; §4.14's bench had its pane headers computed as
+     * {@code panesTop - 10} while its tab strip ended at {@code panesTop - 4}, and the two drew on top of each
+     * other. Making the caller name both numbers did not stop that; giving the header a helper that the tab
+     * strip also uses, so both are laid out from one set of constants, is what stops it.
+     *
+     * @param width the full width of the area being labelled, so the rule knows where to stop
+     */
+    public static void header(
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int width) {
+        graphics.text(font, text, x, y, LABEL, false);
+        int ruleStart = x + font.width(text) + 4;
+        int ruleEnd = x + width;
+        if (ruleEnd > ruleStart) {
+            graphics.horizontalLine(ruleStart, ruleEnd - 1, y + 3, RULE);
+        }
+    }
+
+    /**
+     * One row of a list: the stripe, the hover, and the selection, in that order.
+     *
+     * <p>Selection is a border and a wash rather than a solid fill, because a solid fill under an item icon and
+     * two lines of text makes both harder to read than they were — and because a row can be both selected and
+     * hovered, and two solid fills cannot both be visible.
+     */
+    public static void row(
+            GuiGraphicsExtractor graphics,
+            int x,
+            int y,
+            int width,
+            int height,
+            boolean odd,
+            boolean hovered,
+            boolean selected) {
+        if (odd) {
+            graphics.fill(x, y, x + width, y + height, STRIPE);
+        }
+        if (selected) {
+            graphics.fill(x, y, x + width, y + height, SELECT_FILL);
+            graphics.outline(x, y, width, height, SELECT);
+        }
+        if (hovered) {
+            graphics.fill(x, y, x + width, y + height, HOVER);
+        }
+    }
+
+    /**
+     * A tab in a strip, drawn so the selected one is continuous with the panel below it.
+     *
+     * <p>That continuity is the whole trick vanilla's creative inventory uses, and it is what makes a tab strip
+     * legible without any colour: the selected tab has no bottom edge, so it reads as the front of the thing you
+     * are looking at, while the others are bevelled shut. Round 4's report on the bench tab strip — "the
+     * candidates count overlays the salvage uncraft auto row" — was partly a layout collision and partly that
+     * the tabs were a translucent white rectangle with a label near it, which does not read as a tab at all.
+     *
+     * @param selected whether this is the tab whose contents are showing
+     * @param hovered  whether the mouse is over it, so an unselected tab still answers the mouse
+     */
+    public static void tab(
+            GuiGraphicsExtractor graphics,
+            Font font,
+            Component label,
+            int x,
+            int y,
+            int width,
+            int height,
+            boolean selected,
+            boolean hovered) {
+        if (selected) {
+            graphics.fill(x, y, x + width, y + height, BACKGROUND);
+            graphics.horizontalLine(x, x + width - 1, y, BORDER);
+            graphics.verticalLine(x, y + 1, y + height - 1, BORDER);
+            graphics.verticalLine(x + width - 1, y + 1, y + height - 1, BORDER);
+            // Deliberately no bottom line: the tab and the panel under it are one surface.
+            graphics.horizontalLine(x + 1, x + width - 2, y + 1, HIGHLIGHT);
+        } else {
+            graphics.fill(x, y + 1, x + width, y + height, INSET);
+            graphics.horizontalLine(x, x + width - 1, y + 1, BORDER);
+            graphics.verticalLine(x, y + 2, y + height - 1, BORDER);
+            graphics.verticalLine(x + width - 1, y + 2, y + height - 1, BORDER);
+            graphics.horizontalLine(x, x + width - 1, y + height - 1, BORDER);
+            if (hovered) {
+                graphics.fill(x + 1, y + 2, x + width - 1, y + height - 1, HOVER);
+            }
+        }
+        Component fitted = clip(font, label, width - 6);
+        graphics.text(
+                font,
+                fitted,
+                x + (width - font.width(fitted)) / 2,
+                y + (height - 8) / 2 + (selected ? 1 : 2),
+                selected ? LABEL : TEXT_DIM,
+                false);
+    }
+
+    /**
+     * A vertical scrollbar for a list, drawn only when the list actually overflows.
+     *
+     * <p><b>Drawn only when it overflows, and that is the point of it.</b> Round 4 reported "no full durability
+     * listed and they should be" against a pane that was listing them perfectly well twenty rows further down:
+     * the pane scrolled, the mouse wheel worked, and nothing on screen said either of those things was true. A
+     * scrollbar is not decoration here — it is the only thing that tells a player the list is longer than the
+     * hole they are looking at it through.
+     *
+     * @param total   how many rows exist
+     * @param visible how many fit
+     * @param scroll  the index of the first visible row
+     */
+    public static void scrollbar(
+            GuiGraphicsExtractor graphics, int x, int y, int height, int total, int visible, int scroll) {
+        if (total <= visible || visible <= 0) {
+            return;
+        }
+        graphics.fill(x, y, x + SCROLLBAR_WIDTH, y + height, 0xFF6E6E6E);
+        graphics.verticalLine(x, y, y + height - 1, SHADOW);
+
+        int thumb = Math.max(8, height * visible / total);
+        int travel = height - thumb;
+        int offset = travel * scroll / Math.max(1, total - visible);
+        int top = y + Math.clamp(offset, 0, travel);
+
+        graphics.fill(x, top, x + SCROLLBAR_WIDTH, top + thumb, BACKGROUND);
+        graphics.horizontalLine(x, x + SCROLLBAR_WIDTH - 2, top, HIGHLIGHT);
+        graphics.verticalLine(x, top, top + thumb - 2, HIGHLIGHT);
+        graphics.horizontalLine(x + 1, x + SCROLLBAR_WIDTH - 1, top + thumb - 1, SHADOW);
+        graphics.verticalLine(x + SCROLLBAR_WIDTH - 1, top + 1, top + thumb - 1, SHADOW);
+    }
+
+    /**
+     * The same text, cut to fit a pixel width, with an ellipsis when it had to be cut.
+     *
+     * <p>Round 4's "item names are nonexistent" was a screen that had nowhere to put a name and so did not draw
+     * one. Making room is a layout change; making the name survive being given not quite enough room is this,
+     * and without it the fix would have been "names, which overflow into the next column".
+     *
+     * <p>The plain-string path is used because a truncated name never needs to keep its formatting: everything
+     * this clips is either an item's hover name or a translated label, and neither is styled per-character.
+     */
+    public static Component clip(Font font, Component text, int maxWidth) {
+        if (maxWidth <= 0) {
+            return Component.empty();
+        }
+        String plain = text.getString();
+        if (font.width(plain) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = "…";
+        String fitted = font.plainSubstrByWidth(plain, Math.max(0, maxWidth - font.width(ellipsis)));
+        return Component.literal(fitted + ellipsis);
+    }
+
+    /** How far a list may be scrolled: never past the point where the last row sits at the bottom. */
+    public static int clampScroll(int scroll, int total, int visible) {
+        return Math.clamp(scroll, 0, Math.max(0, total - visible));
+    }
+
     /** A horizontal fill bar, coloured by how full it is (§6, tab 1's green-amber-red). */
     public static void bar(GuiGraphicsExtractor graphics, int x, int y, int width, int height, float fraction) {
         graphics.fill(x, y, x + width, y + height, 0xFF3A3A3A);
         int filled = Math.round(Math.clamp(fraction, 0.0F, 1.0F) * (width - 2));
         if (filled > 0) {
             graphics.fill(x + 1, y + 1, x + 1 + filled, y + height - 1, fillColour(fraction));
+        }
+    }
+
+    /**
+     * A durability bar, using vanilla's own hue ramp for an item's damage bar.
+     *
+     * <p>Not {@link #bar}, and the difference is the direction of the meaning: a container bar goes green to red
+     * as it <em>fills</em>, while a durability bar goes red to green as the item gets <em>healthier</em>. Feeding
+     * one to the other by inverting the fraction would draw the right colours for the wrong reason and the next
+     * person to read it would flip it back.
+     *
+     * <p>The formula is vanilla's, {@code Mth.hsvToRgb(fraction / 3, 1, 1)}, so a bar in one of our lists is the
+     * same colour as the bar under the same item's icon in a chest. That match is the whole point: §4.14's
+     * candidates pane is a list of worn tools, and a player reads their condition from a colour they already
+     * know rather than from one we invented.
+     */
+    public static void durabilityBar(
+            GuiGraphicsExtractor graphics, int x, int y, int width, int height, float fraction) {
+        float clamped = Math.clamp(fraction, 0.0F, 1.0F);
+        graphics.fill(x, y, x + width, y + height, 0xFF3A3A3A);
+        int filled = Math.round(clamped * (width - 2));
+        if (filled > 0) {
+            graphics.fill(
+                    x + 1,
+                    y + 1,
+                    x + 1 + filled,
+                    y + height - 1,
+                    0xFF000000 | Mth.hsvToRgb(clamped / 3.0F, 1.0F, 1.0F));
         }
     }
 

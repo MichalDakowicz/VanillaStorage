@@ -394,6 +394,21 @@ half-worn, `3 × 0.5 × 0.5 = 0.75 → 0`. **Crafting then salvaging is a loss a
 level, for every item** — that invariant is a CI test, not a hope, and it is what keeps the block
 from becoming an infinite-material loop.
 
+**The scrap floor — a worn item always returns something.** *(Changed in round 4 at the user's
+request: the old behaviour was refusing the item with "Too worn to return anything", and the report
+said "there should be no case as such".)* When every ingredient rounds to zero, the bench returns
+**one** unit of the cheapest ingredient the item cost **more than one of** — for the half-worn iron
+pickaxe above, one stick. This does not weaken the loss invariant, which is per-ingredient and
+strict: one stick back out of the two the craft consumed is still a loss, and the ingredient is
+chosen as the cheapest precisely so the floor cannot become a third of a pickaxe's iron.
+
+The refusal still exists, but it is now a property of the **recipe** rather than of the item's
+durability: if no ingredient was used more than once — flint and steel is one flint and one iron —
+then returning a single unit of anything would hand back the whole cost, and the bench says so. That
+was the part that made the old message feel arbitrary. At the default half efficiency with floor
+rounding, three ingots only survive rounding above roughly two-thirds durability, so nearly every
+genuinely worn tool hit the refusal and the block looked broken rather than strict.
+
 **Rules that keep it honest**
 
 - Materials come from the item's own recipe, so it works for modded tools with no per-item table.
