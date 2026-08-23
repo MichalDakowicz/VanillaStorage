@@ -237,6 +237,7 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.hub.group.assign_type": "Assign type",
   "gui.vstorage.hub.group.delete": "Delete",
   "gui.vstorage.hub.group.unassign": "Unassign",
+  "gui.vstorage.hub.group.by_type": "By type: %s",
   "gui.vstorage.hub.group.row_hint": "Click to select · −/+ priority · Right-click for mode",
   "gui.vstorage.hub.tab.reserves": "Reserves",
   "gui.vstorage.hub.tab.diagnostics": "Health",

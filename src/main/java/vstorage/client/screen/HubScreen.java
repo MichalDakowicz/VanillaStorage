@@ -51,6 +51,16 @@ import vstorage.settings.ItemFilter;
  * and splitting them would mean passing all three back and forth. Each has its own section below.
  */
 public class HubScreen extends AbstractContainerScreen<HubMenu> {
+    /**
+     * The band at the top of the Groups tab that names the cluster "Assign by type" will read.
+     *
+     * <p>That verb has always acted on whichever cluster was last clicked on the Map or the Priority ladder, and
+     * the Groups tab showed no sign of which one that was — so pressing it was a guess. Naming it here, with the
+     * picker's arrows beside it, is the other half of round 4's "no need to open the priotiy tab to select a
+     * cluster": the tab both says what it will do and lets you change it.
+     */
+    private static final int GROUP_HEADER = 18;
+
     /** The band at the top of the Reserves tab that the add-by-search box occupies. */
     private static final int RESERVE_HEADER = 18;
 
@@ -108,6 +118,35 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     private static final int OK_COLOUR = 0xFF7BC46C;
 
     private static final int WARN_COLOUR = 0xFFE0A030;
+
+    /**
+     * The Priority ladder's stepper pair, which brackets the two priority numbers rather than sitting out at
+     * the right-hand end like the Reserves table's does (§6, tab 2).
+     *
+     * <p>Round 4's row 95 was "no increase decrease buttons": the ladder could only be reordered by dragging,
+     * which renumbers every row, so nudging one cluster from 20 to 25 was not expressible at all. The obvious
+     * place for the buttons was beside the Reserves tab's {@link #MINUS_X}/{@link #PLUS_X}, and it is the wrong
+     * one — at this width those land on top of the mode label. Putting them around the numbers they edit is both
+     * clearer and free of collisions, and it is where a player looks when they want to change a number.
+     */
+    private static final int LADDER_MINUS_X = 3;
+
+    /**
+     * The cluster picker's two arrows, on any tab that acts on one cluster (§6, tabs 5 and 7).
+     *
+     * <p>Round 4: "no need to open the priotiy tab to select a cluster". Which cluster the Filter and Groups
+     * tabs edit was only settable from the Map or the Priority ladder, so configuring one barrel's filter meant
+     * three tab switches — pick it there, come back, edit, and repeat for the next one. The arrows step through
+     * the same ordered ladder those tabs already show, and the tab adopts the first cluster on its own rather
+     * than opening on "pick one", because "pick one" is a screen refusing to start.
+     */
+    private static final int PICKER_PREV_X = CONTENT_WIDTH - 46;
+
+    private static final int PICKER_NEXT_X = CONTENT_WIDTH - 14;
+
+    private static final int PICKER_ARROW_WIDTH = 12;
+
+    private static final int LADDER_PLUS_X = 49;
 
     private static final int MINUS_X = CONTENT_WIDTH - 68;
     private static final int PLUS_X = CONTENT_WIDTH - 30;
@@ -797,6 +836,18 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, ROW_HEIGHT - 1, 0xFFE0703A);
             }
 
+            // The steppers, at the same coordinates the click test uses so the buttons are where they look
+            // like they are however many digits a priority has (§6, tab 2; round 4's row 95).
+            graphics.text(
+                    this.font,
+                    Component.literal("\u2212"),
+                    CONTENT_X + LADDER_MINUS_X,
+                    y + 3,
+                    VSPanel.TEXT,
+                    false);
+            graphics.text(
+                    this.font, Component.literal("+"), CONTENT_X + LADDER_PLUS_X, y + 3, VSPanel.TEXT, false);
+
             // Both numbers, always, with the one being edited bright: a ladder that showed only the priority
             // it writes would hide the other half of every row's behaviour, and "why does this drawer fill
             // first but empty last" is a question the row itself should answer.
@@ -804,14 +855,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             graphics.text(
                     this.font,
                     Component.literal(Integer.toString(info.settings().insertPriority())),
-                    CONTENT_X + 6,
+                    CONTENT_X + 15,
                     y + 3,
                     this.axis.writesInsert() ? authoredColour : VSPanel.TEXT_DIM,
                     false);
             graphics.text(
                     this.font,
                     Component.literal(Integer.toString(info.settings().extractPriority())),
-                    CONTENT_X + 24,
+                    CONTENT_X + 32,
                     y + 3,
                     this.axis.writesExtract() ? authoredColour : VSPanel.TEXT_DIM,
                     false);
@@ -819,26 +870,101 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             Component name = info.online()
                     ? info.typeName()
                     : info.typeName().copy().withStyle(ChatFormatting.DARK_GRAY);
-            graphics.text(this.font, name, CONTENT_X + 44, y + 3, VSPanel.TEXT, false);
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(this.font, name, 84),
+                    CONTENT_X + 62,
+                    y + 3,
+                    VSPanel.TEXT,
+                    false);
 
             graphics.text(
                     this.font,
                     Component.literal(VSPanel.shortCount(info.items())),
-                    CONTENT_X + 140,
+                    CONTENT_X + 150,
                     y + 3,
                     VSPanel.TEXT_DIM,
                     false);
 
-            VSPanel.bar(graphics, CONTENT_X + 172, y + 3, 30, 7, info.fillFraction());
+            VSPanel.bar(graphics, CONTENT_X + 182, y + 3, 30, 7, info.fillFraction());
 
             graphics.text(
                     this.font,
-                    Component.translatable(modeKey(info.settings().mode())),
-                    CONTENT_X + 208,
+                    VSPanel.clip(this.font, Component.translatable(modeKey(info.settings().mode())), 86),
+                    CONTENT_X + 216,
                     y + 3,
                     VSPanel.TEXT_DIM,
                     false);
         }
+    }
+
+    /**
+     * The cluster this tab is editing, choosing the ladder's first row when nothing has been chosen.
+     *
+     * <p>Adopting rather than refusing is the point. A tab whose whole content is "pick a cluster somewhere
+     * else" has told the player to go away and come back, which is what round 4's note about the Priority tab
+     * was describing. Writing {@link #inspected} here rather than returning a value and leaving the field alone
+     * means the arrows, the Groups tab and the Map all agree about which cluster is current from the first frame.
+     */
+    private @Nullable ClusterInfo adoptedCluster() {
+        ClusterInfo target = this.byLink(this.inspected);
+        if (target != null) {
+            return target;
+        }
+        if (this.ladder.isEmpty()) {
+            return null;
+        }
+        this.inspected = this.ladder.get(0).linkPos();
+        return this.ladder.get(0);
+    }
+
+    /** Two arrows and "3/12", so stepping through clusters never needs another tab. */
+    private void drawClusterPicker(GuiGraphicsExtractor graphics, ClusterInfo target, int y) {
+        int index = this.ladderIndexOf(target.linkPos());
+        graphics.text(
+                this.font, Component.literal("<"), CONTENT_X + PICKER_PREV_X, y, VSPanel.TEXT, false);
+        Component counter = Component.literal((index + 1) + "/" + this.ladder.size());
+        graphics.text(
+                this.font,
+                counter,
+                CONTENT_X + PICKER_PREV_X + 14 + (16 - this.font.width(counter)) / 2,
+                y,
+                VSPanel.TEXT_DIM,
+                false);
+        graphics.text(
+                this.font, Component.literal(">"), CONTENT_X + PICKER_NEXT_X, y, VSPanel.TEXT, false);
+    }
+
+    private int ladderIndexOf(long linkPos) {
+        for (int i = 0; i < this.ladder.size(); i++) {
+            if (this.ladder.get(i).linkPos() == linkPos) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Answers a click on the picker, or says it was not one.
+     *
+     * <p>Wrapping rather than stopping at the ends: the list is short and a player stepping through it to find
+     * one barrel should not have to notice which direction they ran out in.
+     */
+    private boolean clickClusterPicker(int localX, int localY, int rowY) {
+        if (this.ladder.isEmpty() || localY < rowY - 2 || localY >= rowY + 10) {
+            return false;
+        }
+        int step;
+        if (localX >= PICKER_NEXT_X && localX < PICKER_NEXT_X + PICKER_ARROW_WIDTH) {
+            step = 1;
+        } else if (localX >= PICKER_PREV_X && localX < PICKER_PREV_X + PICKER_ARROW_WIDTH) {
+            step = -1;
+        } else {
+            return false;
+        }
+        int next = Math.floorMod(this.ladderIndexOf(this.inspected) + step, this.ladder.size());
+        this.inspected = this.ladder.get(next).linkPos();
+        return true;
     }
 
     private static String modeKey(ClusterMode mode) {
@@ -1043,25 +1169,43 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      */
     private void drawGroups(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         List<GroupInfo> groups = this.menu.groups();
+
+        ClusterInfo byType = this.adoptedCluster();
+        if (byType != null) {
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(
+                            this.font,
+                            Component.translatable("gui.vstorage.hub.group.by_type", byType.typeName()),
+                            PICKER_PREV_X - 12),
+                    CONTENT_X + 6,
+                    CONTENT_Y + 6,
+                    VSPanel.TEXT_DIM,
+                    false);
+            this.drawClusterPicker(graphics, byType, CONTENT_Y + 6);
+        }
+        graphics.horizontalLine(
+                CONTENT_X + 4, CONTENT_X + CONTENT_WIDTH - 5, CONTENT_Y + GROUP_HEADER - 3, VSPanel.RULE);
+
         if (groups.isEmpty()) {
             graphics.centeredText(
                     this.font,
                     Component.translatable("gui.vstorage.hub.group.empty"),
                     CONTENT_X + CONTENT_WIDTH / 2,
-                    CONTENT_Y + CONTENT_HEIGHT / 2,
+                    CONTENT_Y + GROUP_HEADER + (CONTENT_HEIGHT - GROUP_HEADER) / 2,
                     VSPanel.LABEL);
             return;
         }
 
-        int rows = CONTENT_HEIGHT / ROW_HEIGHT;
+        int rows = (CONTENT_HEIGHT - GROUP_HEADER) / ROW_HEIGHT;
         for (int i = 0; i < rows; i++) {
             int index = this.scrollRow + i;
             if (index >= groups.size()) {
                 break;
             }
             GroupInfo group = groups.get(index);
-            int y = CONTENT_Y + 2 + i * ROW_HEIGHT;
-            boolean hovered = this.rowAt(mouseX, mouseY) == index;
+            int y = CONTENT_Y + GROUP_HEADER + 2 + i * ROW_HEIGHT;
+            boolean hovered = this.groupRowAt(mouseX, mouseY) == index;
 
             if (group.name().equals(this.selectedGroup)) {
                 graphics.fill(CONTENT_X + 2, y - 1, CONTENT_X + CONTENT_WIDTH - 2, y + ROW_HEIGHT - 2, 0x604A90D9);
@@ -1099,9 +1243,21 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         }
     }
 
+    /** The Groups table's own row arithmetic: it starts below the by-type header, so rowAt would be one out. */
+    private int groupRowAt(double mouseX, double mouseY) {
+        int y = (int) mouseY - this.topPos - CONTENT_Y - GROUP_HEADER - 2;
+        return y < 0 ? -1 : this.scrollRow + y / ROW_HEIGHT;
+    }
+
     private boolean clickGroups(MouseButtonEvent event) {
         List<GroupInfo> groups = this.menu.groups();
-        int index = this.rowAt(event.x(), event.y());
+        if (this.clickClusterPicker(
+                (int) event.x() - this.leftPos - CONTENT_X,
+                (int) event.y() - this.topPos - CONTENT_Y,
+                6)) {
+            return true;
+        }
+        int index = this.groupRowAt(event.x(), event.y());
         if (index < 0 || index >= groups.size()) {
             return true;
         }
@@ -1172,7 +1328,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      * see: the row says "Barrel", so pressing this assigns the barrels.
      */
     private void assignByType() {
-        ClusterInfo reference = this.byLink(this.inspected);
+        ClusterInfo reference = this.adoptedCluster();
         if (this.selectedGroup.isEmpty() || reference == null) {
             return;
         }
@@ -1203,11 +1359,13 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      * refusing everything, so a half-finished edit cannot silently take a chest wall out of the network.
      */
     private void drawFilter(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        ClusterInfo target = this.byLink(this.inspected);
+        ClusterInfo target = this.adoptedCluster();
         if (target == null) {
+            // Reached only when the network genuinely has no clusters, which is a different sentence from
+            // "you have not chosen one" — the tab chooses for you now (see adoptedCluster).
             graphics.centeredText(
                     this.font,
-                    Component.translatable("gui.vstorage.hub.filter.pick"),
+                    Component.translatable("gui.vstorage.hub.ladder.empty"),
                     CONTENT_X + CONTENT_WIDTH / 2,
                     CONTENT_Y + CONTENT_HEIGHT / 2,
                     VSPanel.LABEL);
@@ -1215,7 +1373,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         }
 
         ItemFilter filter = target.settings().filter();
-        graphics.text(this.font, target.typeName(), CONTENT_X + 6, CONTENT_Y + 6, VSPanel.TEXT, false);
+        graphics.text(
+                this.font,
+                VSPanel.clip(this.font, target.typeName(), PICKER_PREV_X - 12),
+                CONTENT_X + 6,
+                CONTENT_Y + 6,
+                VSPanel.TEXT,
+                false);
+        this.drawClusterPicker(graphics, target, CONTENT_Y + 6);
         graphics.text(
                 this.font,
                 Component.translatable(
@@ -1425,7 +1590,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      * click too and the whole edit is one message to the server — an accidental removal is one click to undo.
      */
     private boolean clickFilter(MouseButtonEvent event) {
-        ClusterInfo target = this.byLink(this.inspected);
+        ClusterInfo target = this.adoptedCluster();
         if (target == null) {
             return true;
         }
@@ -1442,6 +1607,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         }
         if (localY < FILTER_HEADER) {
             int localX = (int) event.x() - this.leftPos - CONTENT_X;
+            if (this.clickClusterPicker(localX, localY, 6)) {
+                return true;
+            }
             ItemFilter edited = localX < 114
                     ? filter.withMode(
                             filter.mode() == ItemFilter.Mode.WHITELIST
@@ -1899,6 +2067,34 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             return true;
         }
         ClusterInfo info = this.ladder.get(index);
+
+        // Tested before the shift branch, so shift-clicking a stepper is the big step rather than a selection.
+        // §6 renumbers a dragged ladder in steps of PRIORITY_STEP, so that is the step a nudge uses too — a
+        // stepper that moved by one would put a row between two rungs of the ladder it is part of.
+        int localX = (int) event.x() - this.leftPos - CONTENT_X;
+        int delta = 0;
+        if (localX >= LADDER_PLUS_X && localX < LADDER_PLUS_X + STEPPER_WIDTH) {
+            delta = PRIORITY_STEP;
+        } else if (localX >= LADDER_MINUS_X && localX < LADDER_MINUS_X + STEPPER_WIDTH) {
+            delta = -PRIORITY_STEP;
+        }
+        if (delta != 0) {
+            if (event.hasShiftDown()) {
+                delta *= 5;
+            }
+            ClusterSettings settings = info.settings();
+            // Whichever axes the ladder is currently writing, which is the same rule the drag uses: a nudge and
+            // a drag that disagreed about what "priority" meant would be two ladders in one list.
+            if (this.axis.writesInsert()) {
+                settings = settings.withInsertPriority(settings.insertPriority() + delta);
+            }
+            if (this.axis.writesExtract()) {
+                settings = settings.withExtractPriority(settings.extractPriority() + delta);
+            }
+            this.send(info, settings);
+            this.inspected = info.linkPos();
+            return true;
+        }
 
         if (event.hasShiftDown()) {
             if (!this.selected.remove(info.linkPos())) {
