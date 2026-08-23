@@ -635,7 +635,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         switch (this.tab) {
             case MAP -> this.drawMap(graphics, mouseX, mouseY);
             case PRIORITY -> this.drawLadder(graphics, mouseX, mouseY);
-            case RESERVES -> this.drawReserves(graphics);
+            case RESERVES -> this.drawReserves(graphics, mouseX, mouseY);
             case FLOW -> this.drawFlow(graphics);
             case GROUPS -> this.drawGroups(graphics, mouseX, mouseY);
             case FILTER -> this.drawFilter(graphics, mouseX, mouseY);
@@ -822,11 +822,18 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             int y = CONTENT_Y + 2 + i * ROW_HEIGHT;
             boolean hovered = this.rowAt(mouseX, mouseY) == index;
 
-            if (this.selected.contains(info.linkPos())) {
-                graphics.fill(CONTENT_X + 2, y - 1, CONTENT_X + CONTENT_WIDTH - 2, y + ROW_HEIGHT - 2, 0x604A90D9);
-            } else if (hovered) {
-                graphics.fill(CONTENT_X + 2, y - 1, CONTENT_X + CONTENT_WIDTH - 2, y + ROW_HEIGHT - 2, VSPanel.HOVER);
-            }
+            // Through VSPanel.row so the stripe, the hover and the selection wash are the same three things
+            // they are on every other list in the mod. The two outlines below stay bespoke: they mean "being
+            // dragged" and "the tab acts on this one", which no other list has to say.
+            VSPanel.row(
+                    graphics,
+                    CONTENT_X + 2,
+                    y - 1,
+                    CONTENT_WIDTH - 4,
+                    ROW_HEIGHT - 1,
+                    (index & 1) == 1,
+                    hovered,
+                    this.selected.contains(info.linkPos()));
             if (info.linkPos() == this.dragging) {
                 graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, ROW_HEIGHT - 1, 0xFFFFFFFF);
             } else if (info.linkPos() == this.inspected) {
@@ -896,6 +903,8 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                     VSPanel.TEXT_DIM,
                     false);
         }
+
+        this.listScrollbar(graphics, CONTENT_Y + 1, CONTENT_HEIGHT - 2, this.ladder.size());
     }
 
     /**
@@ -967,6 +976,29 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         return true;
     }
 
+    /**
+     * A scrollbar for one of this screen's lists, drawn only when the list overflows.
+     *
+     * <p>Not one of these existed before round 4, on any of the five lists this screen has, and the round found
+     * the cost of that three separate times — most legibly on the Salvage Bench, where "no full durability
+     * listed" turned out to mean "listed twenty rows below the visible six". The mouse wheel worked the whole
+     * time; nothing on screen said it needed to.
+     *
+     * <p>A helper rather than five call sites doing the arithmetic, because each list starts at a different y —
+     * the Reserves and Groups tabs both have a header band above theirs — and a scrollbar whose thumb disagrees
+     * with its list about how many rows are visible is worse than none at all.
+     */
+    private void listScrollbar(GuiGraphicsExtractor graphics, int top, int height, int total) {
+        VSPanel.scrollbar(
+                graphics,
+                CONTENT_X + CONTENT_WIDTH - VSPanel.SCROLLBAR_WIDTH - 1,
+                top,
+                height,
+                total,
+                height / ROW_HEIGHT,
+                this.scrollRow);
+    }
+
     private static String modeKey(ClusterMode mode) {
         return "gui.vstorage.mode." + mode.name().toLowerCase(java.util.Locale.ROOT);
     }
@@ -980,7 +1012,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      * floor beside what is actually held — "128 reserved" only means something next to "1,024 held". Clicking
      * an item in your own inventory adds it; the arrows adjust the floor; setting it to zero removes it.
      */
-    private void drawReserves(GuiGraphicsExtractor graphics) {
+    private void drawReserves(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         List<NetworkItemEntry> reserves = this.menu.reserves();
         // The search box owns the top of this pane, so the table starts under it. Laid out from one constant
         // rather than from two guesses, which is the mistake the Salvage Bench's headers made in the same round.
@@ -1004,6 +1036,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             }
             NetworkItemEntry entry = reserves.get(index);
             int y = CONTENT_Y + RESERVE_HEADER + 2 + i * ROW_HEIGHT;
+            VSPanel.row(
+                    graphics,
+                    CONTENT_X + 2,
+                    y - 1,
+                    CONTENT_WIDTH - 4,
+                    ROW_HEIGHT - 1,
+                    (index & 1) == 1,
+                    this.reserveRowAt(mouseX, mouseY) == index,
+                    false);
 
             ItemStack stack = entry.resource().toStack(1);
             graphics.item(stack, CONTENT_X + 4, y - 1);
@@ -1028,6 +1069,21 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                     false);
             graphics.text(this.font, Component.literal("+"), CONTENT_X + PLUS_X, y + 3, VSPanel.TEXT, false);
         }
+
+        this.listScrollbar(
+                graphics,
+                CONTENT_Y + RESERVE_HEADER,
+                CONTENT_HEIGHT - RESERVE_HEADER - 1,
+                reserves.size());
+    }
+
+    /** The Reserves table's rows, panel-relative. Its own, because the table starts below the search box. */
+    private int reserveRowAt(int localX, int localY) {
+        int y = localY - CONTENT_Y - RESERVE_HEADER - 2;
+        if (localX < CONTENT_X || localX >= CONTENT_X + CONTENT_WIDTH || y < 0) {
+            return -1;
+        }
+        return this.scrollRow + y / ROW_HEIGHT;
     }
 
     // ----------------------------------------------------------- tab 3 — Flow
@@ -1207,11 +1263,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             int y = CONTENT_Y + GROUP_HEADER + 2 + i * ROW_HEIGHT;
             boolean hovered = this.groupRowAt(mouseX, mouseY) == index;
 
-            if (group.name().equals(this.selectedGroup)) {
-                graphics.fill(CONTENT_X + 2, y - 1, CONTENT_X + CONTENT_WIDTH - 2, y + ROW_HEIGHT - 2, 0x604A90D9);
-            } else if (hovered) {
-                graphics.fill(CONTENT_X + 2, y - 1, CONTENT_X + CONTENT_WIDTH - 2, y + ROW_HEIGHT - 2, VSPanel.HOVER);
-            }
+            VSPanel.row(
+                    graphics,
+                    CONTENT_X + 2,
+                    y - 1,
+                    CONTENT_WIDTH - 4,
+                    ROW_HEIGHT - 1,
+                    (index & 1) == 1,
+                    hovered,
+                    group.name().equals(this.selectedGroup));
 
             graphics.text(this.font, Component.literal(group.name()), CONTENT_X + 6, y + 3, VSPanel.TEXT, false);
             graphics.text(
@@ -1241,6 +1301,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                     false);
             graphics.text(this.font, Component.literal("+"), CONTENT_X + PLUS_X, y + 3, VSPanel.TEXT, false);
         }
+
+        this.listScrollbar(
+                graphics, CONTENT_Y + GROUP_HEADER, CONTENT_HEIGHT - GROUP_HEADER - 1, groups.size());
     }
 
     /** The Groups table's own row arithmetic: it starts below the by-type header, so rowAt would be one out. */
@@ -1423,11 +1486,26 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 break;
             }
             int y = CONTENT_Y + FILTER_HEADER + i * ROW_HEIGHT;
-            if (this.filterRowAt(mouseX, mouseY) == index) {
-                graphics.fill(CONTENT_X + 2, y - 1, CONTENT_X + CONTENT_WIDTH - 2, y + ROW_HEIGHT - 2, VSPanel.HOVER);
-            }
-            graphics.text(this.font, rows.get(index), CONTENT_X + 6, y + 3, VSPanel.TEXT, false);
+            VSPanel.row(
+                    graphics,
+                    CONTENT_X + 2,
+                    y - 1,
+                    CONTENT_WIDTH - 4,
+                    ROW_HEIGHT - 1,
+                    (index & 1) == 1,
+                    this.filterRowAt(mouseX, mouseY) == index,
+                    false);
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(this.font, rows.get(index), CONTENT_WIDTH - 12 - VSPanel.SCROLLBAR_WIDTH),
+                    CONTENT_X + 6,
+                    y + 3,
+                    VSPanel.TEXT,
+                    false);
         }
+
+        this.listScrollbar(
+                graphics, CONTENT_Y + FILTER_HEADER, CONTENT_HEIGHT - FILTER_HEADER - 1, rows.size());
     }
 
     /**
