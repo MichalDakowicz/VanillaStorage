@@ -11,6 +11,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.common.data.ItemTagsProvider;
 import vstorage.VanillaStorage;
+import vstorage.registry.VSItems;
 import vstorage.registry.VSTags;
 
 /**
@@ -69,5 +70,39 @@ public class VSItemTags extends ItemTagsProvider {
         this.tag(VSTags.Items.UPGRADE_BASE)
                 .addOptional(foreign("sophisticatedbackpacks", "upgrade_base"))
                 .addOptional(foreign("sophisticatedstorage", "upgrade_base"));
+
+        // §9.1 — and the two tags that decide whether an upgrade slot will take our upgrade at all.
+        //
+        // This is round 4's row 76, "cant slot in both with shift click and dragging it in", and it took three
+        // rounds because every check anyone thought to look at said yes. The instrumentation that finally
+        // answered it printed one line: `isValid(0)=false` from a handler called `BackpackWrapper$1`. Core's
+        // UpgradeHandler.isValid accepts anything that is an IUpgradeItem — which ours is, and the log said so
+        // in the same line — but both Sophisticated modules wrap their upgrade handler in an anonymous subclass
+        // that ANDs a tag membership onto it:
+        //
+        //     return super.isValid(index, resource) && (resource.isEmpty() || resource.is(BACKPACK_UPGRADE_TAG));
+        //
+        // Nothing about it is discoverable from the upgrade API: the item implements every interface, passes
+        // canAddUpgradeTo on both sides, and the slot then refuses in silence because the *handler* — not the
+        // slot, not the item, not the limit config — was never asked to accept it. CLAUDE.md's rule about
+        // reading a third-party mod's source rather than its bytecode is exactly this shape of bug; it is an
+        // override in a file nobody had a reason to open.
+        //
+        // Optional entries in a foreign namespace, and both, so one installed module does not require the other.
+        this.tag(foreignTag("sophisticatedbackpacks", "upgrade"))
+                .addOptional(key(VSItems.BACKPACK_TERMINAL_UPGRADE.get()));
+        this.tag(foreignTag("sophisticatedstorage", "upgrade"))
+                .addOptional(key(VSItems.BACKPACK_TERMINAL_UPGRADE.get()));
+    }
+
+    /**
+     * A tag key in somebody else's namespace.
+     *
+     * <p>Writing into another mod's tag is unusual enough to be worth a helper of its own: it is how a mod opts
+     * *into* a gate somebody else owns, and the two above are the only ones in the project.
+     */
+    private static net.minecraft.tags.TagKey<Item> foreignTag(String namespace, String path) {
+        return net.minecraft.tags.TagKey.create(
+                Registries.ITEM, Identifier.fromNamespaceAndPath(namespace, path));
     }
 }

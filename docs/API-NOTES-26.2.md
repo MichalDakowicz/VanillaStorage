@@ -790,3 +790,53 @@ Two consequences worth remembering, both of which cost a test round:
   line into chat is what produced the message above.
 - The check is on the *contained* item's own limit, so a `container` on a chest full of single-stack items
   (a Wireless Terminal, a Tuner, a Storage Manual, a shulker box) needs `count:1` on every one of them.
+
+## 26. Sophisticated's upgrade slots are gated by an item tag, not by the upgrade API
+
+**The finding, in one line from a real log:**
+
+```
+Upgrade slot gate 1: handler=...sophisticatedbackpacks.backpack.wrapper.BackpackWrapper$1
+  resourceItem=vstorage:backpack_terminal_upgrade resourceItemIsUpgrade=true isValid(0)=false
+```
+
+`SophisticatedCore`'s `UpgradeHandler.isValid` is as permissive as it looks:
+
+```java
+// SophisticatedCore/upgrades/UpgradeHandler.java
+public boolean isValid(int index, ItemResource resource) {
+    return resource.isEmpty() || resource.getItem() instanceof IUpgradeItem<?>;
+}
+```
+
+But **neither module uses it unwrapped.** Both `BackpackWrapper` (Backpacks) and `StorageWrapper` (Storage)
+construct their `UpgradeHandler` as an anonymous subclass that ANDs a tag membership onto it:
+
+```java
+// SophisticatedBackpacks/backpack/wrapper/BackpackWrapper.java  (~line 320, anonymous subclass)
+public boolean isValid(int index, ItemResource resource) {
+    return super.isValid(index, resource) && (resource.isEmpty() || resource.is(ModItems.BACKPACK_UPGRADE_TAG));
+}
+// SophisticatedStorage/block/StorageWrapper.java (~line 134) is the same with STORAGE_UPGRADE_TAG.
+```
+
+The two tags are plain item tags in their own namespaces:
+
+| Tag | Gate it opens |
+| --- | --- |
+| `sophisticatedbackpacks:upgrade` | every backpack's upgrade slots |
+| `sophisticatedstorage:upgrade` | every Sophisticated storage block's upgrade slots |
+
+**So an upgrade item from another mod must add itself to those tags**, whatever else it does. Ours does, in
+`VSItemTags`, as optional entries in both so one installed module does not require the other.
+
+**Why this is worth a section.** Every check reachable from the documented API says yes. `StorageUpgradeSlot
+.mayPlace` calls `getResourceHandler().isValid(...)` *before* `canAddUpgradeTo`, so the item can implement
+`IUpgradeItem`, return `Integer.MAX_VALUE` from its `IUpgradeCountLimitConfig`, declare no conflicts, and be
+logged as `accepted` by `canAddUpgradeTo` on both sides — and the slot still refuses, silently, with no message
+anywhere. That is three test rounds of §9.1 in one override. It is also the concrete case CLAUDE.md's "read the
+source repository, not the jar" rule was written about: `javap` answers "what is the signature" and this is not a
+signature question, it is a two-line override in a file there was no reason to open.
+
+**How it was actually found:** by logging `isValid` and the handler's own class name from our side of the slot.
+When a foreign gate refuses in silence, print *which object* refused — the class name was the whole answer.

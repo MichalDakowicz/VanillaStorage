@@ -1,0 +1,8 @@
+{
+  "values": [
+    {
+      "id": "vstorage:backpack_terminal_upgrade",
+      "required": false
+    }
+  ]
+}
