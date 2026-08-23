@@ -51,6 +51,12 @@ import vstorage.settings.ItemFilter;
  * and splitting them would mean passing all three back and forth. Each has its own section below.
  */
 public class HubScreen extends AbstractContainerScreen<HubMenu> {
+    /** The band at the top of the Reserves tab that the add-by-search box occupies. */
+    private static final int RESERVE_HEADER = 18;
+
+    /** The tab strip's height. Its bottom edge is CONTENT_Y, so the selected tab merges into the panel. */
+    private static final int TAB_HEIGHT = 16;
+
     private static final int CONTENT_X = 8;
     private static final int CONTENT_Y = 34;
     private static final int CONTENT_WIDTH = HubMenu.IMAGE_WIDTH - 16;
@@ -208,6 +214,25 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     private String selectedGroup = ClusterSettings.NO_GROUP;
 
     private @Nullable EditBox filterEntry;
+
+    /** Section 6 tab 4's "add one by search", which round 4 found missing. */
+    private @Nullable EditBox reserveEntry;
+
+    /**
+     * Where each tab sits, worked out once in {@link #layOutTabs}.
+     *
+     * <p>The tabs used to be seven ordinary {@link Button}s, which is why round 4 called this screen's tabs
+     * unclear: a vanilla button looks exactly the same whether it is the one you are looking at or not, so the
+     * strip was seven identical grey rectangles with nothing saying which was open. They are drawn now, by
+     * {@link VSPanel#tab}, where the selected one loses its bottom edge and becomes continuous with the panel
+     * below it - vanilla's own creative-inventory trick, and the only thing that makes a tab strip readable
+     * without colour. Drawing them means owning their geometry and their clicks, which is what these are for.
+     */
+    private int[] tabX = new int[0];
+
+    private int[] tabWidth = new int[0];
+
+    private @Nullable Button unassignSelectedButton;
     private @Nullable Button bulkModeButton;
     private @Nullable Button axisButton;
     private @Nullable Button newGroupButton;
@@ -242,29 +267,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         this.addRenderableWidget(VSPanel.helpButton(
                 this, this.leftPos + this.imageWidth - 18, this.topPos + 5, () -> this.tab.chapter));
 
-        // Tabs are sized to their own labels and then share out what is left over, rather than each owning a
-        // fixed width. Tabs 3 and 5 are still to come and a hardcoded width is what breaks the day one of them
-        // lands; sizing to the text also means a translation with longer words does not clip.
-        Tab[] tabs = Tab.values();
-        int gap = 2;
-        int[] widths = new int[tabs.length];
-        int used = gap * (tabs.length - 1);
-        for (int i = 0; i < tabs.length; i++) {
-            widths[i] = this.font.width(Component.translatable(tabs[i].translationKey)) + 10;
-            used += widths[i];
-        }
-        int spare = (CONTENT_WIDTH - used) / tabs.length;
-
-        int x = this.leftPos + CONTENT_X;
-        for (int i = 0; i < tabs.length; i++) {
-            Tab target = tabs[i];
-            int width = widths[i] + Math.max(0, spare);
-            this.addRenderableWidget(Button.builder(
-                            Component.translatable(target.translationKey), button -> this.select(target))
-                    .bounds(x, this.topPos + 16, width, 16)
-                    .build());
-            x += width + gap;
-        }
+        this.layOutTabs();
 
         int buttonY = this.topPos + BUTTON_ROW_Y;
         this.bulkModeButton = this.addRenderableWidget(Button.builder(
@@ -278,7 +281,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
         // The Groups tab's four verbs. They live on the same strip as the ladder's bulk button and are shown
         // per tab rather than always: a button that does nothing on the tab you are looking at is noise.
-        int groupButtonWidth = (CONTENT_WIDTH - 6) / 4;
+        int groupButtonWidth = (CONTENT_WIDTH - 8) / 5;
         int groupButtonX = this.leftPos + CONTENT_X;
         this.newGroupButton = this.addRenderableWidget(Button.builder(
                         Component.translatable("gui.vstorage.hub.group.new"), button -> this.createGroup())
@@ -292,6 +295,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         groupButtonX += groupButtonWidth + 2;
         this.assignTypeButton = this.addRenderableWidget(Button.builder(
                         Component.translatable("gui.vstorage.hub.group.assign_type"), button -> this.assignByType())
+                .bounds(groupButtonX, buttonY, groupButtonWidth, 16)
+                .build());
+        groupButtonX += groupButtonWidth + 2;
+        // Round 4's row 99, "cant unnasign". Assigning was three buttons and the only way back out of a group
+        // was to delete the group itself — which releases every member, so "take this one chest out" meant
+        // dismantling the group and rebuilding it. The verb was simply missing; the settings record has had
+        // withGroup(NO_GROUP) all along.
+        this.unassignSelectedButton = this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.vstorage.hub.group.unassign"), button -> this.unassignSelected())
                 .bounds(groupButtonX, buttonY, groupButtonWidth, 16)
                 .build());
         groupButtonX += groupButtonWidth + 2;
@@ -311,6 +323,23 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         this.filterEntry.setMaxLength(64);
         this.filterEntry.setHint(Component.translatable("gui.vstorage.hub.filter.add"));
         this.addRenderableWidget(this.filterEntry);
+
+        // Round 4's row 98, "there is no add by search". §6 tab 4 has always said reserves are added "by
+        // search"; what existed was clicking an item in your own inventory, which is a fine gesture and cannot
+        // reach an item you do not happen to be carrying — which for a floor you are setting *because* you keep
+        // running out is most of the time. One box serves both tabs rather than two boxes serving one each: the
+        // Filter tab's own history (see select()) is why there is exactly one EditBox on this screen.
+        this.reserveEntry = new EditBox(
+                this.font,
+                this.leftPos + CONTENT_X + 6,
+                this.topPos + CONTENT_Y + 4,
+                CONTENT_WIDTH - 12,
+                12,
+                Component.translatable("gui.vstorage.hub.reserves.add"));
+        this.reserveEntry.setBordered(false);
+        this.reserveEntry.setMaxLength(64);
+        this.reserveEntry.setHint(Component.translatable("gui.vstorage.hub.reserves.add"));
+        this.addRenderableWidget(this.reserveEntry);
 
         this.updateButtonVisibility();
     }
@@ -336,6 +365,10 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             this.filterEntry.setValue("");
             this.filterEntry.setFocused(false);
         }
+        if (this.reserveEntry != null) {
+            this.reserveEntry.setValue("");
+            this.reserveEntry.setFocused(false);
+        }
         this.updateButtonVisibility();
     }
 
@@ -357,6 +390,122 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         this.assignSelectedButton.visible = groups;
         this.assignTypeButton.visible = groups;
         this.deleteGroupButton.visible = groups;
+        if (this.unassignSelectedButton != null) {
+            this.unassignSelectedButton.visible = groups;
+        }
+        if (this.reserveEntry != null) {
+            this.reserveEntry.visible = this.tab == Tab.RESERVES;
+            if (!this.reserveEntry.visible) {
+                this.reserveEntry.setFocused(false);
+            }
+        }
+    }
+
+    /**
+     * The tab strip's geometry: each tab sized to its own label, then sharing out what is left.
+     *
+     * <p>Sizing to the text rather than to a fixed width is what stops a translation with longer words from
+     * clipping, and it is why the strip survived two tabs being added after it was written.
+     *
+     * <p>The strip's bottom edge is {@link #CONTENT_Y} exactly, because that is what lets the selected tab merge
+     * into the panel below it. A gap of even one pixel there turns the effect back into "a rectangle above a
+     * rectangle", which is what it was.
+     */
+    private void layOutTabs() {
+        Tab[] tabs = Tab.values();
+        this.tabX = new int[tabs.length];
+        this.tabWidth = new int[tabs.length];
+
+        int gap = 2;
+        int used = gap * (tabs.length - 1);
+        for (int i = 0; i < tabs.length; i++) {
+            this.tabWidth[i] = this.font.width(Component.translatable(tabs[i].translationKey)) + 10;
+            used += this.tabWidth[i];
+        }
+        int spare = Math.max(0, (CONTENT_WIDTH - used) / tabs.length);
+
+        int x = CONTENT_X;
+        for (int i = 0; i < tabs.length; i++) {
+            this.tabWidth[i] += spare;
+            this.tabX[i] = x;
+            x += this.tabWidth[i] + gap;
+        }
+    }
+
+    /** Panel-relative, because it is called from the label pass and from the click handler alike. */
+    private int tabAt(int localX, int localY) {
+        if (localY < CONTENT_Y - TAB_HEIGHT || localY >= CONTENT_Y) {
+            return -1;
+        }
+        for (int i = 0; i < this.tabX.length; i++) {
+            if (localX >= this.tabX[i] && localX < this.tabX[i] + this.tabWidth[i]) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void drawTabs(GuiGraphicsExtractor graphics, int localX, int localY) {
+        Tab[] tabs = Tab.values();
+        int hovered = this.tabAt(localX, localY);
+        for (int i = 0; i < tabs.length && i < this.tabX.length; i++) {
+            VSPanel.tab(
+                    graphics,
+                    this.font,
+                    Component.translatable(tabs[i].translationKey),
+                    this.tabX[i],
+                    CONTENT_Y - TAB_HEIGHT,
+                    this.tabWidth[i],
+                    TAB_HEIGHT,
+                    tabs[i] == this.tab,
+                    hovered == i);
+        }
+    }
+
+    /**
+     * Puts every cluster selected in the Priority ladder back into no group at all (section 6, tab 5).
+     *
+     * <p>Round 4's row 99, "cant unnasign". Assigning was three buttons and the only way out of a group was to
+     * delete the group itself - which releases every member, so "take this one chest out" meant dismantling the
+     * group and rebuilding it. The verb was simply missing; the settings record has had withGroup(NO_GROUP) all
+     * along.
+     */
+    private void unassignSelected() {
+        for (ClusterInfo info : this.ladder) {
+            if (this.selected.contains(info.linkPos())
+                    && !info.settings().group().equals(ClusterSettings.NO_GROUP)) {
+                this.send(info, info.settings().withGroup(ClusterSettings.NO_GROUP));
+            }
+        }
+    }
+
+    /**
+     * "Reserve this item", from a typed id (section 6 tab 4, section 5.3).
+     *
+     * <p>Round 4's row 98, "there is no add by search". The spec has always said reserves are added by search;
+     * what existed was clicking an item in your own inventory, which is a good gesture and cannot reach an item
+     * you are not carrying - which, for a floor you are setting because you keep running out of something, is
+     * most of the time.
+     *
+     * <p>A default floor of one stack, the same amount the click gesture uses. The steppers are on the row
+     * itself, so the box's job is reaching the item rather than choosing the number in the same gesture.
+     */
+    private void addReserveEntry(String raw) {
+        String text = raw.trim();
+        if (text.isEmpty()) {
+            return;
+        }
+        Identifier id = Identifier.tryParse(text.contains(":") ? text : "minecraft:" + text);
+        Item item = id == null ? null : BuiltInRegistries.ITEM.getValue(id);
+        if (item == null || item == net.minecraft.world.item.Items.AIR) {
+            return;
+        }
+        ItemStack stack = new ItemStack(item);
+        ClientPacketDistributor.sendToServer(new SetReservePayload(
+                this.menu.containerId, ItemResource.of(stack), stack.getMaxStackSize()));
+        if (this.reserveEntry != null) {
+            this.reserveEntry.setValue("");
+        }
     }
 
     @Override
@@ -416,6 +565,8 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 this.inventoryLabelY,
                 VSPanel.LABEL,
                 false);
+
+        this.drawTabs(graphics, mouseX - this.leftPos, mouseY - this.topPos);
 
         // Panel-local coordinates, not screen coordinates: enableScissor transforms its rectangle by the
         // current pose, and inside extractLabels the pose is already translated to the panel's corner. Passing
@@ -705,24 +856,28 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
      */
     private void drawReserves(GuiGraphicsExtractor graphics) {
         List<NetworkItemEntry> reserves = this.menu.reserves();
+        // The search box owns the top of this pane, so the table starts under it. Laid out from one constant
+        // rather than from two guesses, which is the mistake the Salvage Bench's headers made in the same round.
+        graphics.horizontalLine(
+                CONTENT_X + 4, CONTENT_X + CONTENT_WIDTH - 5, CONTENT_Y + RESERVE_HEADER - 3, VSPanel.RULE);
         if (reserves.isEmpty()) {
             graphics.centeredText(
                     this.font,
                     Component.translatable("gui.vstorage.hub.reserves.empty"),
                     CONTENT_X + CONTENT_WIDTH / 2,
-                    CONTENT_Y + CONTENT_HEIGHT / 2,
+                    CONTENT_Y + RESERVE_HEADER + (CONTENT_HEIGHT - RESERVE_HEADER) / 2,
                     VSPanel.LABEL);
             return;
         }
 
-        int rows = CONTENT_HEIGHT / ROW_HEIGHT;
+        int rows = (CONTENT_HEIGHT - RESERVE_HEADER) / ROW_HEIGHT;
         for (int i = 0; i < rows; i++) {
             int index = this.scrollRow + i;
             if (index >= reserves.size()) {
                 break;
             }
             NetworkItemEntry entry = reserves.get(index);
-            int y = CONTENT_Y + 2 + i * ROW_HEIGHT;
+            int y = CONTENT_Y + RESERVE_HEADER + 2 + i * ROW_HEIGHT;
 
             ItemStack stack = entry.resource().toStack(1);
             graphics.item(stack, CONTENT_X + 4, y - 1);
@@ -1645,6 +1800,16 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             this.addFilterEntry(this.filterEntry.getValue());
             return true;
         }
+        if (this.reserveEntry != null
+                && this.reserveEntry.isFocused()
+                && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
+            this.addReserveEntry(this.reserveEntry.getValue());
+            return true;
+        }
+        if (this.reserveEntry != null && this.reserveEntry.isFocused() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
+            this.reserveEntry.keyPressed(event);
+            return true;
+        }
         if (this.filterEntry != null && this.filterEntry.isFocused() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
             if (this.filterEntry.keyPressed(event)) {
                 return true;
@@ -1662,6 +1827,11 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 && this.filterEntry.isFocused()
                 && !this.filterEntry.isMouseOver(event.x(), event.y())) {
             this.filterEntry.setFocused(false);
+        }
+        int clickedTab = this.tabAt((int) event.x() - this.leftPos, (int) event.y() - this.topPos);
+        if (clickedTab >= 0) {
+            this.select(Tab.values()[clickedTab]);
+            return true;
         }
         if (this.overContent(event.x(), event.y())) {
             return switch (this.tab) {
@@ -1750,7 +1920,11 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     }
 
     private boolean clickReserves(MouseButtonEvent event) {
-        int index = this.rowAt(event.x(), event.y());
+        // Its own row arithmetic, because this table starts below the add-by-search box rather than at the top
+        // of the pane. Sharing rowAt would have every click land one row out, which is the kind of thing that
+        // reads as "the steppers do the wrong reserve" rather than as an offset.
+        int localY = (int) event.y() - this.topPos - CONTENT_Y - RESERVE_HEADER;
+        int index = localY < 0 ? -1 : this.scrollRow + localY / ROW_HEIGHT;
         List<NetworkItemEntry> reserves = this.menu.reserves();
         if (index < 0 || index >= reserves.size()) {
             return true;
