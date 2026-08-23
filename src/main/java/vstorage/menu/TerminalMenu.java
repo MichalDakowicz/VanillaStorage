@@ -964,7 +964,16 @@ public class TerminalMenu extends AbstractNetworkMenu {
         // the client can know what the bank holds is to be told. Sent *before* the open, and that ordering is
         // the whole of it: the button is added when the station's screen is built, so the client has to already
         // know there is a bank by then. Sending afterwards means the screen has been and gone.
-        vstorage.station.StationXp.send(player, data, adopted.link().asLong());
+        //
+        // Only for a station that can actually produce experience at its own block, or one that already holds a
+        // bank. Round 4: "xp ... appears in every block" — the payload was sent on every remote open, so a
+        // furnace, a chest and an anvil all grew a button reading zero. See VSTags.Blocks.XP_STATIONS for why
+        // that has to be a tag rather than something read off the block.
+        boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
+                || data.bankedXp(adopted.link().asLong()) > 0;
+        if (banks) {
+            vstorage.station.StationXp.send(player, data, adopted.link().asLong());
+        }
         player.openMenu(adopted.provider());
     }
 

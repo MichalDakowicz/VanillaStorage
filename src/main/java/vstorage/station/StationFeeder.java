@@ -70,7 +70,18 @@ public final class StationFeeder {
 
         int interval = VSConfig.SERVER.feedInterval.get();
         for (long linkPos : data.feedFilters().keySet().toLongArray()) {
-            if (gameTime - this.lastRun.get(linkPos) < interval) {
+            // Through NodeMath rather than as a subtraction, and the reason is round 4's row 53, "doesnt pull
+            // items": this read `gameTime - lastRun < interval` against a Long.MIN_VALUE default, which
+            // overflows to a large negative number for any real game time. The interval therefore never looked
+            // elapsed, the `put` below was never reached to replace the sentinel, and the feeder had never run
+            // a single pass in any world.
+            //
+            // That is the *same* bug, in the same spelling, that the third round found in the automation nodes
+            // — which is exactly why the fix then was a named helper with a paragraph on it rather than a
+            // corrected subtraction. This file was written afterwards and reached for the subtraction anyway.
+            // Every rate limit in the mod now goes through intervalElapsed; if a new one appears, it goes
+            // through it too.
+            if (!vstorage.automation.NodeMath.intervalElapsed(this.lastRun.get(linkPos), gameTime, interval)) {
                 continue;
             }
             this.lastRun.put(linkPos, gameTime);

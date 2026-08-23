@@ -56,6 +56,27 @@ public final class VSTags {
          */
         public static final TagKey<Block> UNLINKABLE_STATIONS = block("unlinkable_stations");
 
+        /**
+         * OVERVIEW §4.10 — stations whose screen grows a <b>Claim XP</b> button when opened remotely.
+         *
+         * <p>An allow list, unlike {@link #UNLINKABLE_STATIONS}, and the asymmetry is the point. "Can this be
+         * linked" is answerable from the block itself — it has a menu or it does not — but "does operating this
+         * spawn experience orbs at the block rather than at the player" is not answerable from anything a block
+         * exposes. Only vanilla's grindstone does it: a furnace awards its experience to the player directly
+         * (see {@code FurnaceResultSlot}), and an anvil or enchanting table consumes levels rather than
+         * producing them.
+         *
+         * <p>Round 4 found the cost of not having this list: the bank was armed on <em>every</em> remote open,
+         * so a Claim XP button reading zero appeared over a remote furnace, a remote chest and a remote anvil —
+         * "xp ... appears in every block". A button that is always there and always zero teaches a player to
+         * ignore the one place it means something.
+         *
+         * <p>A modded station that awards orbs at its own block needs adding here to bank them. That is a real
+         * limitation and it is a tag rather than a guess on purpose; a bank that already holds something is
+         * always claimable regardless, so nothing can become permanently stuck.
+         */
+        public static final TagKey<Block> XP_STATIONS = block("xp_stations");
+
         private Blocks() {}
 
         private static TagKey<Block> block(String path) {

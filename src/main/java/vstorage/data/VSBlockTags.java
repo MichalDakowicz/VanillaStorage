@@ -158,5 +158,11 @@ public class VSBlockTags extends BlockTagsProvider {
         // §4.10 — the Tool Link is open-ended by rule: anything with a menu can be linked, beacons included.
         // So this ships empty and exists purely as the seam for pack authors who want exceptions.
         this.tag(VSTags.Blocks.UNLINKABLE_STATIONS);
+
+        // §4.10 — the one vanilla station that awards experience at its own block rather than at the player, so
+        // the one that needs the Tool Link's bank. Checked against the decompiled sources rather than assumed:
+        // GrindstoneMenu awards at Vec3.atCenterOf(pos), while FurnaceResultSlot hands its experience straight
+        // to the player and both the anvil and the enchanting table spend levels rather than making them.
+        this.tag(VSTags.Blocks.XP_STATIONS).add(key(net.minecraft.world.level.block.Blocks.GRINDSTONE));
     }
 }

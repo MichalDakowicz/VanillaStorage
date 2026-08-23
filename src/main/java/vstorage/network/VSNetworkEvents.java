@@ -76,14 +76,36 @@ public final class VSNetworkEvents {
      * idempotent, so the cases where there was no grant cost one map lookup.
      */
     private static void onContainerClose(net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        // §4.10 — the reach grant and the session, revoked when the *station's* menu ends and not before.
+        //
+        // The exclusion is the whole of the fix for round 4's rows 46, 47 and 50, and it is the same mistake
+        // the client side of this feature had already found and written up (see StationBankView.onScreenClosing):
+        // opening a station closes the terminal, so a Close event for one of *our* menus arrives in the same
+        // tick as the grant, a moment before the station's menu is built. Revoking on every close therefore
+        // undid the grant immediately. Two things followed, and neither looked like one bug:
+        //
+        //  - The station menu was left with the player's ordinary reach, so anything further off than about
+        //    eight blocks shut itself on its first tick. A furnace beside the terminal worked, which is why the
+        //    smoke row passed and "enchanting table doesnt work anvil too" did not.
+        //  - StationSession.OPEN was emptied, so the orb listener had nothing to match against and a remote
+        //    grindstone's experience was never banked — "xp drops on the floor".
+        //
+        // Excluding our own menus is safe in both directions: a grant only ever exists while a station's menu
+        // is open, and that menu is vanilla's, so every real end of a session still arrives here. Closing a
+        // terminal without having opened anything revokes nothing, because nothing was granted.
+        if (!(event.getContainer() instanceof vstorage.menu.AbstractNetworkMenu)) {
             vstorage.station.StationSession.revoke(player);
-            // §9.1 — and the grant that keeps a strip-opened terminal alive, but only when it is *that* menu
-            // ending. Opening a menu closes the previous one, so clearing on every close would throw the grant
-            // away in the same tick it was made.
-            if (event.getContainer() instanceof vstorage.menu.TerminalMenu) {
-                vstorage.wireless.WirelessSession.clear(player);
-            }
+        }
+
+        // §9.1 — and the grant that keeps a strip-opened terminal alive, but only when it is *that* menu
+        // ending. Opening a menu closes the previous one, so clearing on every close would throw the grant
+        // away in the same tick it was made.
+        if (event.getContainer() instanceof vstorage.menu.TerminalMenu) {
+            vstorage.wireless.WirelessSession.clear(player);
         }
     }
 
