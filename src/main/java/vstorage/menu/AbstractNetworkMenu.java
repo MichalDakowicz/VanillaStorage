@@ -1,6 +1,7 @@
 package vstorage.menu;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -54,11 +55,53 @@ public abstract class AbstractNetworkMenu extends AbstractContainerMenu {
             BlockPos pos,
             int inventoryLeft,
             int inventoryTop) {
+        this(type, containerId, inventory, pos, inventoryLeft, inventoryTop, null);
+    }
+
+    /**
+     * The same, for a menu whose network is in a different dimension from the player (§4.11's Echo Anchor).
+     *
+     * @param networkDimension where the network lives, or {@code null} for "wherever the player is"
+     */
+    protected AbstractNetworkMenu(
+            MenuType<?> type,
+            int containerId,
+            Inventory inventory,
+            BlockPos pos,
+            int inventoryLeft,
+            int inventoryTop,
+            @Nullable ResourceKey<Level> networkDimension) {
         super(type, containerId);
         this.player = inventory.player;
         this.pos = pos;
-        this.level = inventory.player.level();
+        this.level = networkLevel(inventory.player, networkDimension);
         this.addStandardInventorySlots(inventory, inventoryLeft, inventoryTop);
+    }
+
+    /**
+     * The level the network lives in, which is not always the level the player is standing in.
+     *
+     * <p><b>This is the whole of round 4's row 64</b> — "opens no items shown though and cant deposit" for an
+     * Echo Anchor used from the Nether. The field used to be {@code inventory.player.level()} unconditionally,
+     * so a cross-dimensional terminal read the <em>Nether's</em> saved graph and looked up an Overworld hub
+     * position in it. That resolves to no network, which is an empty item list and a refused deposit — the
+     * screen was working perfectly against the wrong world. §4.11's cross-dimension tier had therefore never
+     * worked, and could not have.
+     *
+     * <p>Resolved once in the constructor rather than per call, because a menu that changed which world it was
+     * operating halfway through a click would be worse than one that picked the wrong one. Client side it is
+     * always the player's level: every graph read here is server-only, and the client has no other level to
+     * offer.
+     */
+    private static Level networkLevel(Player player, @Nullable ResourceKey<Level> dimension) {
+        Level local = player.level();
+        if (dimension == null || local.dimension().equals(dimension) || local.isClientSide()) {
+            return local;
+        }
+        ServerLevel resolved = local.getServer() == null ? null : local.getServer().getLevel(dimension);
+        // A dimension that is not loaded is not a reason to fail the constructor: the menu resolves to no
+        // network, which is a state every screen already draws and explains (§7).
+        return resolved == null ? local : resolved;
     }
 
     public BlockPos pos() {

@@ -173,9 +173,14 @@ public class WirelessTerminalItem extends Item {
     public static void open(ServerPlayer player, WirelessLink link, WirelessTier tier) {
         BlockPos anchor = WirelessReach.anchorOf(link);
         TerminalLayout layout = StorageTerminalBlockEntity.layoutOf(player);
+        // §4.11 — the link's dimension, not the player's. An Echo Anchor is the whole point of the distinction:
+        // used from the Nether, the menu has to read the Overworld's graph, and passing the player's level was
+        // round 4's "opens no items shown though and cant deposit". Not sent to the client, which has no other
+        // level to look at and does every graph read through the server anyway.
         MenuProvider provider = new SimpleMenuProvider(
                 (containerId, inventory, viewer) ->
-                        new TerminalMenu(containerId, inventory, anchor, layout, false, true),
+                        new TerminalMenu(
+                                containerId, inventory, anchor, layout, false, true, link.dimension()),
                 Component.translatable("item.vstorage.wireless_terminal"));
 
         player.openMenu(provider, buffer -> {

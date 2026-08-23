@@ -7,9 +7,11 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -188,7 +190,33 @@ public class TerminalMenu extends AbstractNetworkMenu {
             TerminalLayout layout,
             boolean crafting,
             boolean wireless) {
-        super(VSMenus.TERMINAL.get(), containerId, inventory, pos, GRID_LEFT, inventoryTopFor(layout, crafting));
+        this(containerId, inventory, pos, layout, crafting, wireless, null);
+    }
+
+    /**
+     * The full form, which a wireless terminal uses to name the dimension its network is in (§4.11).
+     *
+     * <p>Only §4.11's Echo Anchor tier ever passes anything but {@code null}: every other way of opening a
+     * terminal is standing next to it. See {@code AbstractNetworkMenu.networkLevel} for why the distinction has
+     * to exist at all — without it a cross-dimensional terminal reads the graph of the world the player is in
+     * and finds nothing there, which is round 4's row 64.
+     */
+    public TerminalMenu(
+            int containerId,
+            Inventory inventory,
+            BlockPos pos,
+            TerminalLayout layout,
+            boolean crafting,
+            boolean wireless,
+            @Nullable ResourceKey<Level> networkDimension) {
+        super(
+                VSMenus.TERMINAL.get(),
+                containerId,
+                inventory,
+                pos,
+                GRID_LEFT,
+                inventoryTopFor(layout, crafting),
+                networkDimension);
         this.wireless = wireless;
         this.layout = layout;
         // §4.5 — the Crafting Terminal is this terminal with a 3x3 under it, so it is a section of this menu
@@ -239,8 +267,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (!this.wireless) {
             return super.stillValid(player);
         }
-        ServerLevel level = this.serverLevel();
-        if (level == null) {
+        // The *player's* level, deliberately, and not this menu's. Since the Echo Anchor fix this menu's level
+        // is the network's, and WirelessReach decides the dimension question by comparing the level it is given
+        // against the link's — hand it the network's level and every player looks like they are standing in the
+        // same dimension as the hub, which would quietly grant §4.11's cross-dimension tier to everyone.
+        if (!(player.level() instanceof ServerLevel level)) {
             // Client side there is nothing to check against; the server closing the menu is what ends it.
             return true;
         }
