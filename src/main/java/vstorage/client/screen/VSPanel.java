@@ -392,9 +392,22 @@ public final class VSPanel {
      * @param chapter the manual chapter this screen is about, by name (see {@code ManualScreen})
      */
     public static Button helpButton(Screen screen, int x, int y, String chapter) {
+        return helpButton(screen, x, y, () -> chapter);
+    }
+
+    /**
+     * The same, for a screen whose "relevant page" depends on what it is showing.
+     *
+     * <p>§11's promise is "the relevant page", and for a screen with seven tabs a fixed chapter cannot keep it.
+     * The Hub's button named {@code diagnostics} — which is the <em>last</em> chapter — from all seven tabs, and
+     * round 4 reported it exactly as it looked: "opens last page". The chapter is now asked for at press time.
+     */
+    public static Button helpButton(
+            Screen screen, int x, int y, java.util.function.Supplier<String> chapter) {
         return Button.builder(
                         Component.literal("?"),
-                        ignored -> Minecraft.getInstance().setScreenAndShow(new ManualScreen(screen, chapter)))
+                        ignored -> Minecraft.getInstance()
+                                .setScreenAndShow(new ManualScreen(screen, chapter.get())))
                 .bounds(x, y, 12, 12)
                 .tooltip(Tooltip.create(Component.translatable("gui.vstorage.help")))
                 .build();

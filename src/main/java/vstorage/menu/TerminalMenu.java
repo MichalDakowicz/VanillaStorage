@@ -383,49 +383,21 @@ public class TerminalMenu extends AbstractNetworkMenu {
         return this.clientRevision;
     }
 
-    /**
-     * When each row last grew, as an arrival ordinal, for §7's "recently added" sort.
-     *
-     * <p><b>Client-side, and that is the whole design.</b> The obvious reading is a timestamp on the server's
-     * index, which would mean a field on every {@link NetworkItemEntry} on the wire and a first-seen map in the
-     * index — §10's budget spent on a sort order. The terminal already receives a delta every time anything
-     * changes, so the arrival order is information it is being handed for free; all it has to do is write down
-     * the order it saw them in.
-     *
-     * <p>What it therefore means is "recently added <em>as far as this screen has seen</em>", which is also the
-     * more useful reading: a row that has not moved since you opened the terminal is not recent to you, whatever
-     * the server remembers about last Tuesday. Everything in the opening snapshot shares one ordinal and falls
-     * back to the sort's name tiebreak.
-     */
-    private final java.util.Map<net.neoforged.neoforge.transfer.item.ItemResource, Long> clientArrival =
-            new java.util.HashMap<>();
-
-    private long clientArrivalClock;
-
-    /** The arrival ordinals behind §7's "recently added". Never null for a row the screen can see. */
-    public java.util.Map<net.neoforged.neoforge.transfer.item.ItemResource, Long> arrivals() {
-        return this.clientArrival;
-    }
+    // §7's "recently added" sort is gone (round 4: "recently added doesnt work but its also unneded"), and so
+    // is the per-row arrival bookkeeping it needed — a HashMap write per changed row on every delta, for an
+    // ordering nobody wanted. Removing it is the rare case where a feature's deletion is also a §10 saving.
 
     /** Applies a snapshot or a delta from the server. */
     public void applySync(TerminalSyncPayload payload) {
         if (payload.full()) {
             this.clientEntries.clear();
-            this.clientArrival.clear();
             this.clientHasSnapshot = true;
         }
-        long arrival = ++this.clientArrivalClock;
         for (NetworkItemEntry entry : payload.entries()) {
             if (entry.isRemoval()) {
                 this.clientEntries.remove(entry.resource());
-                this.clientArrival.remove(entry.resource());
             } else {
-                // Only a row that grew counts as arriving. A withdrawal is a change too, and treating it as an
-                // arrival would send the thing you just took out to the top of "recently added".
-                NetworkItemEntry previous = this.clientEntries.put(entry.resource(), entry);
-                if (previous == null || entry.count() > previous.count()) {
-                    this.clientArrival.put(entry.resource(), arrival);
-                }
+                this.clientEntries.put(entry.resource(), entry);
             }
         }
         this.clientStatus = payload.status();

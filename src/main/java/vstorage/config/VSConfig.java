@@ -24,15 +24,28 @@ import vstorage.salvage.Rounding;
  * <p>This is a server config, not common: every value here changes gameplay or server cost, and a
  * client must never disagree with the server about them. Reads go through {@code ConfigValue#get},
  * which caches until a reload, so the routing and scan loops can query directly.
+ *
+ * <p><b>{@link Client} is the one exception, and it holds only things that cannot matter to anybody else.</b>
+ * Whether your search box takes the keyboard when a terminal opens, and whether it talks to JEI, are properties
+ * of one player's habits — they change no rule and cost the server nothing, so they must not be a server setting
+ * that an admin decides for everyone. §7 has always described the auto-focus as a toggle; round 4 asked for it
+ * and for the JEI link beside it.
  */
 public final class VSConfig {
     public static final Server SERVER;
     public static final ModConfigSpec SERVER_SPEC;
 
+    public static final Client CLIENT;
+    public static final ModConfigSpec CLIENT_SPEC;
+
     static {
-        Pair<Server, ModConfigSpec> pair = new ModConfigSpec.Builder().configure(Server::new);
-        SERVER = pair.getLeft();
-        SERVER_SPEC = pair.getRight();
+        Pair<Server, ModConfigSpec> server = new ModConfigSpec.Builder().configure(Server::new);
+        SERVER = server.getLeft();
+        SERVER_SPEC = server.getRight();
+
+        Pair<Client, ModConfigSpec> client = new ModConfigSpec.Builder().configure(Client::new);
+        CLIENT = client.getLeft();
+        CLIENT_SPEC = client.getRight();
     }
 
     private VSConfig() {}
@@ -507,6 +520,46 @@ public final class VSConfig {
          */
         public vstorage.salvage.Rounding salvageRoundingMode() {
             return vstorage.salvage.Rounding.byName(this.salvageRounding.get());
+        }
+    }
+    /**
+     * One player's screen habits (OVERVIEW §7).
+     *
+     * <p>Deliberately tiny, and it should stay tiny. Anything that changes what the network <em>does</em> belongs
+     * in {@link Server} so that every player on a server sees the same rules; what belongs here is only what a
+     * player would want set differently from the person next to them.
+     */
+    public static final class Client {
+        /**
+         * Whether opening a terminal puts the cursor in the search box (§7).
+         *
+         * <p>On by default, because the common reason to open a terminal is to look for something. Off matters
+         * for anyone who reaches for the hotbar or the quick-deposit key first: an auto-focused box swallows
+         * every keypress, including the space bar, which is exactly what quick deposit is bound to.
+         */
+        public final ModConfigSpec.BooleanValue searchAutoFocus;
+
+        /**
+         * Whether the terminal's search and the recipe viewer's search follow each other (§7, §9.3).
+         *
+         * <p>On by default: carrying "I was looking for redstone in JEI" into the terminal is most of why the
+         * link exists. Off for players who use the two searches for different jobs at the same time, where a
+         * box that rewrites itself from another screen is a box fighting you.
+         */
+        public final ModConfigSpec.BooleanValue jeiSearchSync;
+
+        private Client(ModConfigSpec.Builder builder) {
+            builder.push("terminal");
+
+            this.searchAutoFocus = builder
+                    .comment("Put the cursor in the terminal's search box when it opens.")
+                    .define("searchAutoFocus", true);
+
+            this.jeiSearchSync = builder
+                    .comment("Keep the terminal's search and the recipe viewer's search in step, both ways.")
+                    .define("jeiSearchSync", true);
+
+            builder.pop();
         }
     }
 }

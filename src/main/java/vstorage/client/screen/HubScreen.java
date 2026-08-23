@@ -142,18 +142,29 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
     /** Which tabs exist so far. */
     private enum Tab {
-        MAP("gui.vstorage.hub.tab.map"),
-        FLOW("gui.vstorage.hub.tab.flow"),
-        PRIORITY("gui.vstorage.hub.tab.priority"),
-        RESERVES("gui.vstorage.hub.tab.reserves"),
-        FILTER("gui.vstorage.hub.tab.filter"),
-        GROUPS("gui.vstorage.hub.tab.groups"),
-        DIAGNOSTICS("gui.vstorage.hub.tab.diagnostics");
+        MAP("gui.vstorage.hub.tab.map", "clusters"),
+        FLOW("gui.vstorage.hub.tab.flow", "priority"),
+        PRIORITY("gui.vstorage.hub.tab.priority", "priority"),
+        RESERVES("gui.vstorage.hub.tab.reserves", "reserves"),
+        FILTER("gui.vstorage.hub.tab.filter", "filters"),
+        GROUPS("gui.vstorage.hub.tab.groups", "groups"),
+        DIAGNOSTICS("gui.vstorage.hub.tab.diagnostics", "diagnostics");
 
         private final String translationKey;
 
-        Tab(String translationKey) {
+        /**
+         * The manual chapter this tab is about (§11).
+         *
+         * <p>On the tab rather than in a switch beside the help button, so a tab added without a chapter is a
+         * compile error instead of a button that quietly opens the wrong page. Flow shares Priority's chapter
+         * because it is the same subject read from the other end: the ladder decides, and Flow explains what it
+         * decided.
+         */
+        private final String chapter;
+
+        Tab(String translationKey, String chapter) {
             this.translationKey = translationKey;
+            this.chapter = chapter;
         }
     }
 
@@ -224,8 +235,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         super.init();
         // §11 — "every screen has a '?' that opens the relevant page". Top-right, clear of the title, and it
         // comes back here when closed.
+        //
+        // The chapter follows the open tab rather than being fixed. It used to name "diagnostics" from all seven
+        // tabs, which is the last chapter in the book — round 4 read that back as "opens last page", and it was
+        // right: a seven-tab screen with one help page is a screen whose help button is decoration.
         this.addRenderableWidget(VSPanel.helpButton(
-                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "diagnostics"));
+                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, () -> this.tab.chapter));
 
         // Tabs are sized to their own labels and then share out what is left over, rather than each owning a
         // fixed width. Tabs 3 and 5 are still to come and a hardcoded width is what breaks the day one of them

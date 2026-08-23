@@ -672,12 +672,21 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
 
 - Scrollable grid, **resizable** 3–12 rows × 9–16 columns by dragging the corner; layout saved per
   player.
-- Search bar, auto-focus toggle, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`.
-  Two-way sync with JEI/EMI search.
-- Sort by Name / Count / Mod / Recently added / Durability, direction toggle, persisted.
-  - **Recently added** means "recently added as far as this screen has seen": the client stamps the order rows
-    arrive in from the deltas it is already being sent, rather than the server keeping a first-seen time for every
-    resource. Withdrawing does not count as arriving.
+- Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. Two-way sync with JEI/EMI
+  search.
+  - **Both of those are client options** (`vstorage-client.toml`, `[terminal]`): `searchAutoFocus` and
+    `jeiSearchSync`, on by default. Client rather than server because neither changes a rule or costs the server
+    anything — and an auto-focused box swallows every keypress, the space bar quick deposit is bound to included,
+    which is a real reason to want it off. *(Added in round 4; the auto-focus toggle had been described here
+    since the first draft and never built.)*
+- Sort by Name / Count / Mod, direction toggle, persisted. The direction is what gives a-z and z-a, and the
+  arrow is on the button so it can be found.
+  - *Recently added and Durability were in this list and are gone (round 4, at the user's request).* Recently
+    added could only ever mean "recent as far as this screen has seen" — the ordinals came from the deltas the
+    open terminal watched arrive — so a terminal you just opened put everything in one bucket, and it was
+    reported as "doesnt work but its also unneded". Durability worked but answered a question the Salvage Bench
+    answers better and in the place you act on it: §4.14's candidates pane *is* that sort, permanently. Five
+    entries on a single cycling button also cost four presses to get back to Name.
   - *Cluster order was in this list and has been removed.* It would need every row to carry which cluster it
     lives in, and the terminal deliberately syncs a network-wide aggregate with no per-cluster breakdown — §10's
     budget, at 50k items and eight open terminals, is the reason the aggregate is all that is sent. A sort order
@@ -695,8 +704,12 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
     so an adventuring loadout refills itself and the loot goes to the network. Works from the
     Sophisticated backpack UI too (§9).
   - Preview on hover: a ghost count of what would move, before you press it.
-- Withdraw: click = stack, right = half, middle = max stack, shift = to inventory, drag-split.
-  Reserve breaks confirm (§5.3).
+- Withdraw: click = stack, right = half, **ctrl = exactly one**, middle = max stack, shift = to inventory,
+  drag-split. Reserve breaks confirm (§5.3).
+  - *Ctrl was added in round 4*: the list above had no way to take a single item, so the smallest amount the
+    grid would hand you was half a stack. The gestures are also listed on **every cell's tooltip** now — five
+    gestures, one of them modifier-only, written down nowhere was how "there is no way to take 1 item" got
+    reported about a grid that has one.
 - Tooltips show the total held, and how much of it is currently offline. **Not a per-cluster breakdown** —
   see the note in §5.6: the terminal is sent an aggregate and has no per-cluster numbers to show. The Hub's
   Flow tab (§6, tab 3) is where "which cluster" is answered.

@@ -20,6 +20,7 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import vstorage.client.VSKeyMappings;
+import vstorage.config.VSConfig;
 import vstorage.menu.TerminalMenu;
 import vstorage.network.graph.NetworkStatus;
 import vstorage.network.payload.ReserveWarningPayload;
@@ -165,7 +166,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
         // §7, §9.3 — two-way search sync. Opening the terminal adopts whatever the recipe viewer is already
         // filtering on, so "I was looking for redstone in JEI" carries into the terminal without retyping.
-        String existing = SearchBridge.pull();
+        // Behind a client option since round 4 asked for one: for anybody using the two searches for different
+        // jobs at once, a box that rewrites itself from another screen is a box fighting you.
+        String existing = jeiLinked() ? SearchBridge.pull() : null;
         if (existing != null && !existing.isBlank()) {
             this.search.setValue(existing);
             this.lastBridgeQuery = existing;
@@ -191,8 +194,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             carriedSort = null;
         }
 
-        // Focused on open: the first thing anybody does with a terminal is look for something.
-        this.setInitialFocus(this.search);
+        // Focused on open: the first thing anybody does with a terminal is look for something. §7 has always
+        // called this a toggle and round 4 asked for it — an auto-focused box swallows every keypress, the space
+        // bar quick deposit is bound to included, which is a real reason to want it off.
+        if (VSConfig.CLIENT.searchAutoFocus.get()) {
+            this.setInitialFocus(this.search);
+        }
         this.addRenderableWidget(this.search);
 
         // §7's keep-list toggles: hotbar, offhand, armour. Three letters rather than three words, on the
@@ -407,10 +414,24 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
     /** The terminal's half of the sync: our query goes out to the recipe viewer as it is typed. */
     private void onSearchChanged(String query) {
+        if (!jeiLinked()) {
+            return;
+        }
         if (!query.equals(this.lastBridgeQuery)) {
             this.lastBridgeQuery = query;
             SearchBridge.push(query);
         }
+    }
+
+    /**
+     * Whether the search boxes are allowed to talk to each other (§7, §9.3).
+     *
+     * <p>Checked at every crossing rather than once on open, so turning the option off mid-session stops the
+     * link immediately instead of at the next reopen — and so a half-linked state, where typing here pushes but
+     * the poll no longer pulls, cannot exist.
+     */
+    private static boolean jeiLinked() {
+        return VSConfig.CLIENT.jeiSearchSync.get();
     }
 
     /**
@@ -420,7 +441,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      * value either side sent so the two boxes cannot chase each other in a loop.
      */
     private void syncSearchFromBridge() {
-        if (this.search == null || !SearchBridge.isConnected()) {
+        if (this.search == null || !jeiLinked() || !SearchBridge.isConnected()) {
             return;
         }
         String external = SearchBridge.pull();
@@ -444,8 +465,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 query,
                 this.sort,
                 this.descending,
-                this.expandedGroups,
-                this.menu.arrivals());
+                this.expandedGroups);
         this.scrollRow = Math.min(this.scrollRow, this.maxScrollRow());
     }
 
@@ -778,6 +798,14 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             lines.add(Component.translatable("gui.vstorage.tooltip.offline", VSPanel.fullCount(entry.offline()))
                     .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
         }
+        // §7's withdraw gestures, on the thing they act on. There are five of them, one is modifier-only, and
+        // none of them is written anywhere a player looks — which is how round 4 arrived at "there is no way to
+        // take 1 item" about a grid that has one. A group header gets no hint line because clicking it opens
+        // the pile rather than withdrawing anything.
+        if (!cell.isGroup()) {
+            lines.add(Component.translatable("gui.vstorage.tooltip.gestures")
+                    .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+        }
         graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
     }
 
@@ -983,7 +1011,14 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
         NetworkItemEntry entry = cell.entry();
         int max = entry.resource().getMaxStackSize();
-        int amount = switch (button) {
+        // Control takes exactly one, whichever button is held. Round 4: "there is no way to take 1 item" — and
+        // there was not: §7's gesture list went stack / half / max stack / to inventory, so the smallest thing
+        // the grid could hand you was half a stack. Control rather than a fourth button because the two spare
+        // buttons are already spoken for and because "control means one of them" is the reading a player can
+        // guess; the tooltip on every cell now spells all five out, which is the other half of the fix — a
+        // gesture nobody can find is the same as a gesture that does not exist.
+        boolean single = this.minecraft != null && this.minecraft.hasControlDown();
+        int amount = single ? 1 : switch (button) {
             case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> Math.max(1, max / 2);
             case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> max;
             default -> max;

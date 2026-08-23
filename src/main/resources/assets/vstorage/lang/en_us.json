@@ -197,6 +197,7 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.empty.conflict": "Two hubs on this network — break one to bring it back",
 
   "gui.vstorage.tooltip.stored": "%s stored",
+  "gui.vstorage.tooltip.gestures": "Click a stack · right half · ctrl one · shift to inventory",
   "gui.vstorage.tooltip.reserved": "%s reserved",
   "gui.vstorage.tooltip.offline": "%s offline — chunk not loaded",
 

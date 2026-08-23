@@ -21,6 +21,20 @@ public class ArmoryRackScreen extends AbstractContainerScreen<ArmoryRackMenu> {
         this.inventoryLabelY = ArmoryRackMenu.INVENTORY_TOP - 11;
     }
 
+    /**
+     * §11 — "every screen has a '?' that opens the relevant page", which this screen did not have.
+     *
+     * <p>Round 4's row 101 was about the Hub's button naming the wrong chapter; checking the promise across the
+     * mod turned up two screens with no button at all. A missing one is the same failure as a wrong one from the
+     * player's side, so both are fixed together.
+     */
+    @Override
+    protected void init() {
+        super.init();
+        this.addRenderableWidget(VSPanel.helpButton(
+                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "racks"));
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         super.extractBackground(graphics, mouseX, mouseY, partial);

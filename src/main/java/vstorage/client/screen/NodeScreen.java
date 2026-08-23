@@ -88,6 +88,11 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
     protected void init() {
         super.init();
 
+        // §11 — "every screen has a '?' that opens the relevant page". This screen had none until round 4's
+        // audit of that promise; the automation chapter is the one that explains what these three roles do.
+        this.addRenderableWidget(VSPanel.helpButton(
+                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "automation"));
+
         this.redstoneButton = this.addRenderableWidget(Button.builder(
                         this.redstoneLabel(), button -> this.cycleRedstone())
                 .bounds(this.leftPos + CONTENT_X, this.topPos + 18, CONTENT_WIDTH, 16)

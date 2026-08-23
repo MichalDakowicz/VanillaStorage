@@ -42,18 +42,23 @@ public final class TerminalView {
     public enum Sort {
         NAME("gui.vstorage.sort.name"),
         COUNT("gui.vstorage.sort.count"),
-        MOD("gui.vstorage.sort.mod"),
-        /** §4.13 — the sort a rack full of looted gear is actually for. Stackables sort last under it. */
-        DURABILITY("gui.vstorage.sort.durability"),
+        MOD("gui.vstorage.sort.mod");
 
-        /**
-         * §7 — "recently added". Newest first, from the arrival ordinals the open screen has been keeping.
-         *
-         * <p>It was missing until the August audit: §7 lists six sorts and only four existed. See
-         * {@code TerminalMenu#arrivals} for why the ordering is the client's own observation rather than a
-         * timestamp on the wire.
-         */
-        RECENT("gui.vstorage.sort.recent");
+        // Durability and Recently added were here and are gone, at the user's request in round 4: "remove
+        // recently added and durability sorting". Both were spec'd in §7 and both had earned their place badly.
+        //
+        // Recently added never worked in the way the name promises and could not: the ordinals come from the
+        // deltas *this screen* has watched arrive, so a terminal you just opened has one bucket for everything
+        // that was already there. Round 4 reported it as "recently added doesnt work but its also unneded",
+        // which is the accurate reading of both halves.
+        //
+        // Durability worked, but it answered a question the Salvage Bench answers better and in the place you
+        // act on it (§4.14's candidates pane is that sort, permanently). Five entries on a button you cycle is
+        // also four presses to get back to Name, and cycling past two orders nobody wanted is a real cost to
+        // the one gesture the sort control has.
+        //
+        // §7 is updated to match. Reversal covers the a-z / z-a half of the same request and already existed;
+        // what it needed was to be visible, which is why the direction arrow is now on the button's label.
 
         private static final Sort[] VALUES = values();
 
@@ -102,8 +107,7 @@ public final class TerminalView {
             String query,
             Sort sort,
             boolean descending,
-            Set<Item> expanded,
-            Map<ItemResource, Long> arrivals) {
+            Set<Item> expanded) {
         List<NetworkItemEntry> visible = new ArrayList<>(entries.size());
         String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
         for (NetworkItemEntry entry : entries) {
@@ -116,16 +120,6 @@ public final class TerminalView {
             case NAME -> Comparator.comparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
             case COUNT -> Comparator.comparingLong(NetworkItemEntry::count).reversed();
             case MOD -> Comparator.comparing(TerminalView::namespace)
-                    .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
-            // Most worn first: the sort exists to answer "what is about to break" and "what can I salvage",
-            // and an item with no durability at all has no place in that ordering, so it sorts to the end.
-            case DURABILITY -> Comparator.comparingInt(TerminalView::durabilityPercent)
-                    .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
-            // Newest first, so the default direction of the sort is the one its name implies. A row with no
-            // ordinal is one that arrived in the opening snapshot, which is as old as this screen can see.
-            case RECENT -> Comparator.comparingLong(
-                            (NetworkItemEntry entry) -> arrivals.getOrDefault(entry.resource(), 0L))
-                    .reversed()
                     .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER);
         };
         // Name is the final tiebreak under every sort, so two items with the same count do not swap places
@@ -189,8 +183,9 @@ public final class TerminalView {
     /**
      * Remaining durability as a percentage, or 101 for something that has none.
      *
-     * <p>Above every real percentage on purpose: under the durability sort, things that cannot wear out belong
-     * after everything that can, whichever direction the sort is running.
+     * <p>Above every real percentage on purpose, so that {@code >50%} and {@code !damaged} treat something
+     * that cannot wear out as whole rather than as broken. It backed the durability sort too until round 4
+     * removed that; the search predicates are what keep it here.
      */
     static int durabilityPercent(NetworkItemEntry entry) {
         ItemStack stack = entry.resource().toStack(1);

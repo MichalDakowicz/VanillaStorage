@@ -54,6 +54,11 @@ public class VanillaStorage {
         // client must never hold a different opinion about them than the server does (OVERVIEW §13.6).
         container.registerConfig(ModConfig.Type.SERVER, VSConfig.SERVER_SPEC);
 
+        // And two screen habits that are nobody else's business (§7). Client rather than common on purpose: an
+        // admin deciding whether your search box takes the keyboard would be a server telling you how to hold
+        // your mouse. See VSConfig.Client.
+        container.registerConfig(ModConfig.Type.CLIENT, VSConfig.CLIENT_SPEC);
+
         LOGGER.info("Vanilla Storage loading");
     }
 

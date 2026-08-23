@@ -252,16 +252,13 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
 
     private void rebuild() {
         this.builtFrom = BackpackStripView.revision();
-        // The strip has no sort control and no arrival log of its own: it is a glance at the network, not a
-        // place you reorder it (§9.1). Count order, and an empty arrival map, which the RECENT sort is the
-        // only reader of.
+        // The strip has no sort control: it is a glance at the network, not a place you reorder it (§9.1).
         this.visible = TerminalView.build(
                 BackpackStripView.entries(),
                 this.query,
                 TerminalView.Sort.COUNT,
                 false,
-                this.expanded,
-                java.util.Map.of());
+                this.expanded);
         int maxRow = Math.max(0, (this.visible.size() + this.columns - 1) / this.columns - this.rows);
         this.scrollRow = Math.clamp(this.scrollRow, 0, maxRow);
     }
