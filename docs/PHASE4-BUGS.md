@@ -189,6 +189,80 @@ Row 98, "there is no add by search": the Reserves tab gets its own entry box, an
 one shared constant rather than two independent guesses — the exact mistake the Salvage Bench's headers made
 earlier in this same round.
 
+### `f8f6986` — Hub: nudge a priority, choose a cluster without leaving the tab
+
+*Row 95; the second half of the note about the Hub's UI.*
+
+The Priority ladder could only be reordered by **dragging**, which renumbers every row, so moving one cluster
+from 20 to 25 was not expressible at all. Each row gets a stepper pair writing whichever axes the ladder is
+currently writing — a nudge and a drag that disagreed about what "priority" means would be two ladders in one
+list — in steps of `PRIORITY_STEP`, because a stepper that moved by one would put a row *between* two rungs of the
+ladder it belongs to.
+
+The obvious place for the buttons was the Reserves table's `MINUS_X`/`PLUS_X`, and it is the wrong one: at this
+width those land on top of the mode label. They bracket the two priority numbers instead.
+
+And the other half of *"no need to open the priotiy tab to select a cluster"*: the Filter tab and Groups'
+Assign-by-type both act on whichever cluster was last clicked on the Map or the ladder, and neither said which
+one. Both now **adopt** the ladder's first cluster rather than refusing, name it, and carry arrows that step
+through the same ordered list. A tab whose entire content is "go and come back" has told the player to leave.
+
+### `626e261` — The node screen, rebuilt; a Stock Node can reach a furnace's input
+
+*Row 111; the note "the importer exporter stock and backpack dock should have a better ux and ui especially".*
+
+At a chest's width — 176 pixels — all five controls had to stack in one column, which left the filter list twelve
+pixels a row with no room for an item icon. So a filter entry was a bare line of text and "Iron Ingot", "#logs"
+and "@create" looked like the same kind of thing. The two toggles were *text* that happened to be clickable. The
+list scrolled with the wheel and drew no scrollbar — the same fault the Salvage Bench had in this same round.
+
+The panel is 220 wide and taller, with the controls in two columns under two headers: the left is *when this
+runs*, the right is *where it reaches*. That split is also why the Stock Node's amount shares a row with the face
+setting instead of needing one of its own. Rows are eighteen pixels with the item's own icon, or the `#`/`@` sigil
+where there is no icon, plus stripe, hover, scrollbar and a tooltip naming which of the three kinds of entry it is.
+
+Row 111's other half — "allow input into the top slot also" — needed a real setting. A node reached its container
+from exactly one side, the geometric opposite of its facing, and vanilla maps a furnace's three slots onto three
+faces: **top is the input, a side is the fuel, the bottom is the result.** So a Stock Node beside a furnace could
+only ever reach its fuel slot, whichever way it was turned. `NodeSettings` gains a `TargetFace` — Facing (the old
+behaviour, still the default), Top, Side, Bottom. Faces rather than slot indices deliberately: a slot number
+would work for a vanilla furnace and break for every modded smelter that numbers its slots differently, while
+faces are the contract every container already implements for hoppers.
+
+### `dd0b323` — Config screen names, and the spec catching up
+
+*The note "config item elements have no normaln names just opackage names"; rows 103 and the §4.7 spec.*
+
+They were the raw config keys, because nothing supplied a translation. Every entry, every section and both files
+now have a label and a sentence saying what the setting does. The trap, written up as **API-NOTES §27**: NeoForge
+derives `<modid>.configuration.<leafKey>` from the **leaf** key rather than the path, so `artisanBench.enabled` and
+`salvageBench.enabled` collide, and a value named `automation` collides with a *section* of the same name. Those
+three carry an explicit `.translation()`.
+
+**Row 103 turned out to be a test-plan error, not a bug.** The plan asserted "priority wins over the top-up pass";
+the user rejected that expectation — *"shouldnt top up is topup, topup in combination with priority if 2 different
+clusters have the same item"* — and what they described is exactly what the algorithm already does: the top-up
+pass decides **whether** a cluster is a pass-1 candidate, priority decides **which** candidate wins. No code
+changed. §5.1 now records it, because a wrong expectation produces the same wrong result every round until
+somebody writes down which side was mistaken. §5.1 also stopped naming a config option that does not exist
+(`insertPassOrder`); the real one is `strict.noTopUpPass`.
+
+§4.7 documents the node's new target-face setting.
+
+### `9ad05aa` — `docs/TEXTURES.md`
+
+*The note asking for the full texture list.*
+
+Every block, every face, which slot it fills, and what an artist cannot read off the filenames: everything is
+drawn **undyed** because every face carries `tintindex: 0`; the oriented template's `#top` and `#side` are the
+same file; the monitor's side texture is sampled as a 2-pixel strip so only its outer edge is ever visible; the
+three nodes' fronts are seen from six angles; four terminals and benches are told apart *only* by their fronts.
+Totals stated are 405 block and 11 item textures, which is exactly what the resource folder holds.
+
+It answers the model half too, Backpack Dock first because it was named — a shallow bracket with the pack
+rendered like an item frame's contents, which needs a renderer for a block entity that already exists and no new
+textures — and says which block should stay a cube and why.
+
 ---
 
 ## Not done yet
@@ -200,12 +274,8 @@ re-deciding it.
 
 | Row / note | What is needed | Notes toward it |
 | --- | --- | --- |
-| **95** — "no increase decrease buttons" (Priority ladder) | Per-row `−`/`+` steppers on the Priority tab, writing the active axis in steps of five. | `HubScreen` already has `MINUS_X`, `PLUS_X`, `STEPPER_WIDTH` and a working stepper pair on the Reserves tab (`drawReserves` + `clickReserves`). Copy that shape into `drawLadder` and `clickLadder`. **Watch the row offset**: the ladder starts at `CONTENT_Y + 2`, Reserves now at `CONTENT_Y + RESERVE_HEADER + 2`. |
-| **103** — "shouldnt top up is topup, topup in combination with priority if 2 different clusters have the same item" | A **spec decision**, not a bug. The user is asking for the top-up pass to apply *within* a priority tier rather than being overridden by priority: when two clusters at different priorities both hold the item, priority wins; when two at the *same* priority both hold it, top-up decides between them. Read `routing/InsertPlanner.java` and change the comparator ordering, then update §5.1. A `NodeMath`-style unit test belongs with it. |
-| **111** — Stock Node "allow input into the top slot also, better menu for that" | Two things. The face: `AutomationNodeBlockEntity` reaches the target with `facing.getOpposite()`, which for a furnace gives whichever slot that side maps to; a Stock Node needs to be able to target the *input* slot (UP) as well as fuel. Add a per-node face or slot-role setting. The menu: `NodeScreen` needs the rework described below. |
 | **16** — keybind flagged as conflicting with Jump | **No code change.** The user answered their own row: "flagged as conflict but thats normal behaviour". The expectation in the test plan is wrong, not the mod. Fix the *plan's* Expect column when the plan is next edited, and say so. |
 | **8** — Tuner: "how about an outline instead of particles with a VERY slight hue" | A request. `client/VSReveal.java` is the particle pass. An outline means a render-type pass over the revealed positions rather than particles; scope it before starting — it is bigger than it sounds and the particles work. |
-| Config item elements show package names | The user's note: "config item elements have no normal names just opackage names". Almost certainly the NeoForge config screen reading `ModConfigSpec` entries with no translation keys. Needs `config.vstorage.*` keys in `en_us.json` matching each spec path. |
 
 ### The UI work, which is the user's stated priority
 
@@ -216,19 +286,20 @@ vanilla-looking, not AE2-looking**. Note the repo is an AE2 addon, so its *appea
 what is wanted is its ergonomics — a large scrollable grid, search at the top, icon controls in a column, tabbed
 side panels.
 
-The shared kit for this now exists and is used by two screens (`VSPanel`: `tab`, `row`, `header`, `scrollbar`,
-`clip`, `durabilityBar`, plus the `STRIPE`/`RULE`/`SELECT`/`GOOD`/`WARN`/`DANGER`/`WHOLE` palette). **The
-remaining work is porting the other screens onto it**, in this order of payoff:
+The shared kit for this now exists (`VSPanel`: `tab`, `row`, `header`, `scrollbar`, `clip`, `durabilityBar`,
+plus the `STRIPE`/`RULE`/`SELECT`/`GOOD`/`WARN`/`DANGER`/`WHOLE` palette) and three screens are on it — the
+Salvage Bench and the node screen were rebuilt, and the Hub has tabs, steppers and the cluster picker. **What is
+left is the remaining screens**, in this order of payoff:
 
-1. **`NodeScreen`** (484 lines) — the Import/Export/Stock node screen. The user called out its UX twice
-   ("the importer exporter stock and backpack dock should have a better ux and ui especially"). It has no tabs,
-   no list chrome, and a filter list drawn as bare text.
-2. **`HubScreen`** (~1900 lines) — tabs are done. Still wanted: cluster selection reachable from every tab (the
-   user: "no need to open the priotiy tab to select a cluster" — today `inspected` is set from the Map and
-   Priority tabs only, and Filter/Groups act on it), and every pane's list moved onto `VSPanel.row`/`scrollbar`.
-3. **`TerminalScreen`** (~1100 lines) — the grid itself is fine; the chrome around it (search well, sort/craft
-   button column, empty states) is what needs the kit.
-4. **Backpack Dock** — the user wants it to be a **model with visible contents**, not a cube.
+1. **`HubScreen`**'s lists (~1900 lines). Tabs, steppers and the cluster picker are done. Still wanted: the Map,
+   Flow, Reserves, Groups and Diagnostics panes moved onto `VSPanel.row`/`scrollbar`/`header` — today each draws
+   its own hover fill and none of them draws a scrollbar, which is the fault this round found three times.
+2. **`TerminalScreen`** (~1100 lines) — the grid itself is fine; the chrome around it is what needs the kit: the
+   search well, a proper icon column for sort/craft/stations rather than a row of text buttons, and empty states.
+3. **`PlannerOverlay`** and **`StationOverlay`** (~700 and ~260 lines) — both draw lists over the grid and both
+   predate the kit.
+4. **Backpack Dock as a model with visible contents** — designed in `docs/TEXTURES.md` §4.1, not built. It needs
+   a `BlockEntityRenderer` and no new textures.
 
 ### Features asked for and not started
 
@@ -261,7 +332,15 @@ Then, in order:
 3. **Then `NodeScreen`**, which is the highest-value UI port and the one the user named twice.
 4. **Do not re-run the test plan rows already marked fixed above** until a new build is in the user's hands —
    they run the game, we do not. When the branch is ready for another round, the rows to send back are: 7, 26,
-   27, 31, 46–53, 61–65, 76–82, 85, 86, 98, 99, 101, 114.
+   27, 31, 46–53, 61–65, 76–82, 85, 86, 95, 98, 99, 101, 109–114.
+
+Two rows need their **Expect** column corrected rather than re-running, and both are the plan being wrong rather
+than the mod:
+
+- **Row 16** — "flagged as conflict but thats normal behaviour". The user answered their own row. A key bound to
+  Space *is* a conflict with Jump and vanilla is right to say so; the plan should not expect otherwise.
+- **Row 103** — the plan asserts "priority wins over the top-up pass", which contradicts §5.1 and the code. See
+  the `dd0b323` entry above.
 
 One thing to be careful of, because it has cost three results before: **never run `runData` or `runServerData`
 while a dev client is open.**
