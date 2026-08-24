@@ -263,6 +263,31 @@ It answers the model half too, Backpack Dock first because it was named — a sh
 rendered like an item frame's contents, which needs a renderer for a block entity that already exists and no new
 textures — and says which block should stay a cube and why.
 
+### `e1f1e05` — Wireless Crafting Terminal
+
+_The note “there is no wireless crafting terminal, it should be added”._
+
+The original objection was that the 3×3 had no block to give its contents back to on close. It was already a
+false premise: `NetworkCraftingGrid.returnContents` returns them to the network, then the player, and only then
+the floor — at the player's feet (§5.6). The item is therefore a second `WirelessTerminalItem` variant, linked
+and range-checked exactly like the plain terminal but opening its existing crafting-menu path. It needs a real
+distinct texture before release; the generated item sprite is deliberately marked as a placeholder in
+`docs/TEXTURES.md`.
+
+### Config Card — four stable setups, selected by scroll or use
+
+_The note “config card should store a couple configs … with shift scroll and a menu that opens on item use”._
+
+`62d7ace` introduced `CardSlots`: four numbered positions and a selected index, saved sparsely so blanks stay
+blanks. This continuation wires it through the actual item. Right-clicking in air opens a small chooser; holding
+the card and sneak-scrolling moves the active slot; all ordinary read/write gestures use that slot. The server
+checks both the requested hand and the slot range, so a client cannot alter another held stack or ask for an
+impossible position. A card written before this change reads as slot 1 until its next edit, then migrates.
+
+While connecting it, the new record's `List.copyOf` was found to reject its intentional null blank entries at
+class initialisation. The immutable copy now preserves nulls, so a new blank card can actually be made; this was
+a runtime fault hidden by a compiling codec.
+
 ---
 
 ## Not done yet
@@ -286,19 +311,16 @@ vanilla-looking, not AE2-looking**. Note the repo is an AE2 addon, so its _appea
 what is wanted is its ergonomics — a large scrollable grid, search at the top, icon controls in a column, tabbed
 side panels.
 
-The shared kit for this now exists (`VSPanel`: `tab`, `row`, `header`, `scrollbar`, `clip`, `durabilityBar`,
-plus the `STRIPE`/`RULE`/`SELECT`/`GOOD`/`WARN`/`DANGER`/`WHOLE` palette) and three screens are on it — the
-Salvage Bench and the node screen were rebuilt, and the Hub has tabs, steppers and the cluster picker. **What is
-left is the remaining screens**, in this order of payoff:
+The shared kit now exists (`VSPanel`: `tab`, `row`, `header`, `scrollbar`, `clip`, `durabilityBar`, plus the
+`STRIPE`/`RULE`/`SELECT`/`GOOD`/`WARN`/`DANGER`/`WHOLE` palette). The Salvage Bench and node screen were rebuilt;
+the Hub has tabs, steppers, cluster picking, and all five of its lists now use the shared rows and scrollbars.
+**What is left is the remaining screens**, in this order of payoff:
 
-1. **`HubScreen`**'s lists (~1900 lines). Tabs, steppers and the cluster picker are done. Still wanted: the Map,
-   Flow, Reserves, Groups and Diagnostics panes moved onto `VSPanel.row`/`scrollbar`/`header` — today each draws
-   its own hover fill and none of them draws a scrollbar, which is the fault this round found three times.
-2. **`TerminalScreen`** (~1100 lines) — the grid itself is fine; the chrome around it is what needs the kit: the
+1. **`TerminalScreen`** (~1100 lines) — the grid itself is fine; the chrome around it is what needs the kit: the
    search well, a proper icon column for sort/craft/stations rather than a row of text buttons, and empty states.
-3. **`PlannerOverlay`** and **`StationOverlay`** (~700 and ~260 lines) — both draw lists over the grid and both
+2. **`PlannerOverlay`** and **`StationOverlay`** (~700 and ~260 lines) — both draw lists over the grid and both
    predate the kit.
-4. **Backpack Dock as a model with visible contents** — designed in `docs/TEXTURES.md` §4.1, not built. It needs
+3. **Backpack Dock as a model with visible contents** — designed in `docs/TEXTURES.md` §4.1, not built. It needs
    a `BlockEntityRenderer` and no new textures.
 
 ### Features asked for and not started
@@ -306,11 +328,8 @@ left is the remaining screens**, in this order of payoff:
 | Note                                                                                                                                                                                                            | Size          | First step                                                                                                                                                                                                             |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Cables** — import/export/stock cables per OVERVIEW and any link block to have a cable variant, plus a **wrench** that unlinks and breaks them instantly on right-click (and breaks normally, slowly, by hand) | Large         | Read what OVERVIEW already says about cables before designing; the user says they "were wanted in overview.md".                                                                                                        |
-| **Wireless Crafting Terminal**                                                                                                                                                                                  | Medium        | `WirelessTerminalItem` opens `TerminalMenu` with `crafting = false`. A crafting variant is a second item and `crafting = true`; the grid's "no block to remember it" path already exists (see `TerminalMenu.removed`). |
-| **Config Card holding several configs**, switched with shift-scroll, with a menu on use                                                                                                                         | Medium        | `ConfigCardItem` stores one `NodeSettings` in a data component. Becomes a list plus a selected index; shift-scroll is a client key handler like `VSClientInput`'s existing variant cycling.                            |
 | **Artisan Bench crafting not JEI-compatible**                                                                                                                                                                   | Medium        | `compat/jei/CraftingTransferHandler` covers the terminal's 3×3. The bench's planner needs its own transfer handler.                                                                                                    |
 | **JEI drag + network-item search everywhere an item can be picked**                                                                                                                                             | Medium        | Wanted in every filter editor (node, hub filter, salvage automation, dock). Argues for one shared "item picker" widget in `client/screen/` rather than four.                                                           |
-| **Full block-texture list** — every face of every block, backgrounds included, and which blocks want a model instead of a cube                                                                                  | Documentation | The user asked for this as a deliverable list. Derive from `data/VSModels.java` and `registry/VSBlocks.java`; write it as `docs/TEXTURES.md`.                                                                          |
 
 ---
 
@@ -318,19 +337,22 @@ left is the remaining screens**, in this order of payoff:
 
 ```bash
 cd C:/Users/MSI/OneDrive/Pulpit/VanillaStorage
-git checkout fix/phase4-ui-round4
-git log --oneline main..HEAD     # the seven commits described above
+git status --short --branch      # the round-4 commits are now on the current branch
 ./gradlew build                  # must pass before anything else
 ```
 
-Then, in order:
+With the UI work deferred for now, continue in this order:
 
 1. **Read this file's [Not done yet](#not-done-yet) section**, and `docs/TEST-PLAN.md`'s **USER NOTES** block —
-   that is the user's own backlog and it is the authority on priority. The one-line summary of it is: _the UI
-   matters more than the features_.
-2. **Row 95** is the smallest useful next commit and is fully specified above.
-3. **Then `NodeScreen`**, which is the highest-value UI port and the one the user named twice.
-4. **Do not re-run the test plan rows already marked fixed above** until a new build is in the user's hands —
+   that is the user's own backlog and it is the authority on priority.
+2. **Artisan Bench JEI transfer** is the next self-contained non-UI feature. Its terminal counterpart shows the
+   packet and validation shape; keep the bench's recipe-slot geometry in one adapter rather than guessing from
+   the terminal's 3×3.
+3. **Shared item picker** comes next: JEI drag and network search need the same behaviour in node, Hub filter,
+   Salvage automation and dock configuration. It is a widget, not a per-screen patch.
+4. **Cables and wrench** remain the large design task after those. Read OVERVIEW before starting: every link
+   block may have a cable variant, and the wrench's instant right-click must coexist with ordinary slow breaking.
+5. **Do not re-run the test plan rows already marked fixed above** until a new build is in the user's hands —
    they run the game, we do not. When the branch is ready for another round, the rows to send back are: 7, 26,
    27, 31, 46–53, 61–65, 76–82, 85, 86, 95, 98, 99, 101, 109–114.
 

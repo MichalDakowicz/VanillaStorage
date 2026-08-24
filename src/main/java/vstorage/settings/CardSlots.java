@@ -74,7 +74,11 @@ public record CardSlots(List<NodeSettings> configs, int selected) {
         for (int slot = 0; slot < SLOTS; slot++) {
             padded.add(slot < configs.size() ? configs.get(slot) : null);
         }
-        configs = List.copyOf(java.util.Collections.unmodifiableList(padded));
+        // List.copyOf is normally the right defensive copy, but it deliberately rejects null entries. Here null
+        // is the saved spelling of a blank slot (§4.7), not an accidental value, so preserve the holes while
+        // still making the list immutable. The first version used List.copyOf and made CardSlots.EMPTY throw
+        // during class initialisation — the card could compile perfectly yet no blank card could ever exist.
+        configs = java.util.Collections.unmodifiableList(new ArrayList<>(padded));
         selected = Math.floorMod(selected, SLOTS);
     }
 

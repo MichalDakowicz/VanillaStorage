@@ -33,6 +33,7 @@ import vstorage.network.payload.RecipeTransferPayload;
 import vstorage.network.payload.SalvageActionPayload;
 import vstorage.network.payload.SalvageSyncPayload;
 import vstorage.network.payload.ReserveWarningPayload;
+import vstorage.network.payload.SelectConfigCardSlotPayload;
 import vstorage.network.payload.SetReservePayload;
 import vstorage.network.payload.TerminalActionPayload;
 import vstorage.network.payload.TerminalLayoutPayload;
@@ -60,6 +61,12 @@ public final class VSPayloads {
 
         registrar.playToServer(
                 CycleVariantPayload.TYPE, CycleVariantPayload.STREAM_CODEC, VSPayloads::cycleVariant);
+        // §4.7 — cards are inventory state rather than menus. The server verifies the hand still contains one,
+        // which is the equivalent of a container-id check for a screen that never opens a container.
+        registrar.playToServer(
+                SelectConfigCardSlotPayload.TYPE,
+                SelectConfigCardSlotPayload.STREAM_CODEC,
+                VSPayloads::selectConfigCardSlot);
         registrar.playToServer(
                 TerminalActionPayload.TYPE,
                 TerminalActionPayload.STREAM_CODEC,
@@ -299,6 +306,26 @@ public final class VSPayloads {
         WoodVariant next = state.getValue(NetworkNodeBlock.VARIANT).cycle(payload.steps());
         // UPDATE_ALL so the change reaches clients; the block is unchanged, so the graph sees nothing at all.
         serverPlayer.level().setBlock(pos, state.setValue(NetworkNodeBlock.VARIANT, next), Block.UPDATE_ALL);
+    }
+
+    /** Applies a Config Card slot choice after checking the packet still names a real card in the real hand. */
+    private static void selectConfigCardSlot(SelectConfigCardSlotPayload payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        net.minecraft.world.InteractionHand hand = payload.offHand()
+                ? net.minecraft.world.InteractionHand.OFF_HAND
+                : net.minecraft.world.InteractionHand.MAIN_HAND;
+        net.minecraft.world.item.ItemStack card = player.getItemInHand(hand);
+        if (!(card.getItem() instanceof vstorage.item.ConfigCardItem)
+                || !vstorage.item.ConfigCardItem.select(card, payload.selected())) {
+            return;
+        }
+        player.getInventory().setChanged();
+        player.sendSystemMessage(
+                net.minecraft.network.chat.Component.translatable(
+                        "hint.vstorage.config_card_selected", payload.selected() + 1),
+                true);
     }
 
     private static boolean withinReach(ServerPlayer player, BlockPos pos) {

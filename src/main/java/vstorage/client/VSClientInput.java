@@ -10,9 +10,12 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import vstorage.block.NetworkNodeBlock;
+import vstorage.client.screen.ConfigCardScreen;
 import vstorage.client.screen.ManualScreen;
+import vstorage.item.ConfigCardItem;
 import vstorage.item.StorageManualItem;
 import vstorage.network.payload.CycleVariantPayload;
+import vstorage.network.payload.SelectConfigCardSlotPayload;
 
 /**
  * Sneak-scroll to cycle a placed block's frame material (OVERVIEW §8).
@@ -39,6 +42,10 @@ public final class VSClientInput {
     private static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
         if (event.getItemStack().getItem() instanceof StorageManualItem && event.getLevel().isClientSide()) {
             Minecraft.getInstance().setScreenAndShow(new ManualScreen());
+            return;
+        }
+        if (event.getItemStack().getItem() instanceof ConfigCardItem && event.getLevel().isClientSide()) {
+            Minecraft.getInstance().setScreenAndShow(new ConfigCardScreen(event.getHand(), event.getItemStack()));
         }
     }
 
@@ -53,6 +60,17 @@ public final class VSClientInput {
 
         double scroll = event.getScrollDeltaY();
         if (scroll == 0.0) {
+            return;
+        }
+
+        // A card's selected slot is an inventory gesture, not a block gesture: requiring the player to point at
+        // air would make it fail while they are standing in the very automation room the card is for. It wins
+        // over wood cycling only while a card is in the main hand, where scrolling normally changes hotbar slots.
+        if (player.getMainHandItem().getItem() instanceof ConfigCardItem) {
+            int current = ConfigCardItem.slotsOn(player.getMainHandItem()).selected();
+            int next = Math.floorMod(current + (scroll > 0.0 ? 1 : -1), vstorage.settings.CardSlots.SLOTS);
+            ClientPacketDistributor.sendToServer(new SelectConfigCardSlotPayload(false, next));
+            event.setCanceled(true);
             return;
         }
 

@@ -874,3 +874,11 @@ three and lets the rest derive.
 
 `TranslationChecker` collects every key it could not resolve and logs them together, so a missing label shows up
 in the log rather than only on screen — worth reading after adding a config entry.
+
+## 28. `RightClickItem` retains the exact hand that used the item
+
+`PlayerInteractEvent.RightClickItem` takes `(Player, InteractionHand)` and inherits
+`PlayerInteractEvent#getHand()` and `#getItemStack()`. The hand is not recoverable safely from the stack: a
+player can hold two identical Config Cards, each with different data components. A client-only item screen must
+therefore carry `event.getHand()` into its server request and the server must re-read that hand before changing
+the stack. Verified with `javap` against NeoForge 26.2.0.63's universal jar.

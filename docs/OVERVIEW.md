@@ -205,6 +205,11 @@ Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `max
   slot indices deliberately: a slot number would work for a vanilla furnace and break for every modded smelter
   that numbers its slots differently, while faces are the contract every container already implements for
   hoppers. A container that treats all its faces alike ignores the setting.
+- **Config Card** — carries four independent setups rather than one. Right-click it in the air to choose the
+  active slot, or sneak-scroll while holding it to cycle the four; the active slot is what the usual
+  right-click-on-node gesture reads and writes. Empty slots stay in their numbered places rather than shifting
+  when another one is written or cleared, so a player can reliably learn “my import setup is slot 1.” Cards from
+  before the four-slot version open with their old setup in slot 1.
 
 ### 4.8 Storage Monitor
 
@@ -342,7 +347,7 @@ Three tiers, all without energy — you pay in build, not in batteries.
 | Item | Function |
 | --- | --- |
 | **Tuner** | The *only* handheld, and it holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, and shows conflict markers |
-| **Config Card** | A whole node setup — filter, redstone mode, round-robin, stock amount — stored in a data component. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click reads or writes; sneak always reads |
+| **Config Card** | Four whole node setups — filter, redstone mode, round-robin, stock amount — stored in data components. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click in air chooses a slot; sneak-scroll cycles; right-click reads or writes; sneak always reads |
 | **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
 | **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
 | **Storage Manual** | The guide book (§11) |

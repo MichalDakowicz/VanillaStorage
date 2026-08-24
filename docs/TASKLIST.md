@@ -362,7 +362,7 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
 - [x] 3.2 `Export Node`
 - [x] 3.3 `Stock Node`
 - [x] 3.4 Redstone modes on all nodes (Always/High/Low/Pulse)
-- [x] 3.5 `Config Card` filter template data component
+- [x] 3.5 `Config Card` four-slot template data component
 
 > **3.1–3.5 together, because they are one block.** `AutomationNodeBlock` is parameterised by a `NodeRole`, so
 > the three nodes are one class, one block entity type and one screen; what the role decides is which way items
