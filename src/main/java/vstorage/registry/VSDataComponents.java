@@ -38,6 +38,18 @@ public final class VSDataComponents {
                     .networkSynchronized(NodeSettings.STREAM_CODEC));
 
     /**
+     * OVERVIEW §4.7 — the several setups one Config Card carries, and which is live.
+     *
+     * <p>This is what {@link #NODE_SETTINGS} became when round 4 asked for a card that holds a few setups rather
+     * than one. The old component is still read — see {@code ConfigCardItem#slotsOn} — so a card written before
+     * this existed keeps working; it is simply never written any more.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<vstorage.settings.CardSlots>>
+            CARD_SLOTS = DATA_COMPONENTS.registerComponentType("card_slots", builder -> builder
+                    .persistent(vstorage.settings.CardSlots.CODEC)
+                    .networkSynchronized(vstorage.settings.CardSlots.STREAM_CODEC));
+
+    /**
      * OVERVIEW §4.11, §4.12 — which network a Wireless Terminal is linked to.
      *
      * <p>A hub position rather than a network id, because ids renumber whenever wiring changes and an item cannot

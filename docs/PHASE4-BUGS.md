@@ -12,14 +12,14 @@ code. [Where to pick it up](#where-to-pick-it-up) is the resume instruction.
 
 ## The shape of the round
 
-Nine reports, six root causes. Three of the six were the *same class* of mistake in different places, which is
+Nine reports, six root causes. Three of the six were the _same class_ of mistake in different places, which is
 worth naming up front because it is what to look for next time:
 
-| Pattern | Where it bit |
-| --- | --- |
-| **A grant undone in the tick it was made** | Remote workstations (rows 46, 47, 50). The client half of this feature had already found it and written it up; the server half never got the same treatment. |
-| **A sentinel that overflows when subtracted** | The station feeder (row 53). Identical spelling to the bug round 3 found in the automation nodes, in a file written *after* that fix. |
-| **A coordinate space applied twice** | The Salvage Bench's icons and tabs (row 26). |
+| Pattern                                       | Where it bit                                                                                                                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **A grant undone in the tick it was made**    | Remote workstations (rows 46, 47, 50). The client half of this feature had already found it and written it up; the server half never got the same treatment. |
+| **A sentinel that overflows when subtracted** | The station feeder (row 53). Identical spelling to the bug round 3 found in the automation nodes, in a file written _after_ that fix.                        |
+| **A coordinate space applied twice**          | The Salvage Bench's icons and tabs (row 26).                                                                                                                 |
 
 The other three were a foreign gate nobody could see (row 76), the wrong world (row 64), and a re-mesh call that
 does nothing (row 7).
@@ -32,18 +32,18 @@ Commits are in order. Every one of them builds (`./gradlew build`).
 
 ### `fe4fe60` — Salvage Bench: legibility, and it stops refusing worn gear
 
-*Rows 26, 27, 31; unblocks the rest of lane 2A.*
+_Rows 26, 27, 31; unblocks the rest of lane 2A._
 
 Row 26 reported four faults in one screenshot. Three were the same mistake:
 
 - **"The icons are offset a lot ... they are next to the inventory."** Item icons were drawn with
-  `leftPos`/`topPos` added from inside `extractLabels`, which vanilla has *already* translated by (verified in
+  `leftPos`/`topPos` added from inside `extractLabels`, which vanilla has _already_ translated by (verified in
   `AbstractContainerScreen.extractContents`). At the default GUI position one extra panel offset lands an icon in
   the player inventory. The same double offset put each tab's highlight away from its own label.
 - **"Item names are nonexistent."** There was nowhere to put one — 96-pixel panes.
 - **"The candidates count overlays the salvage uncraft auto row."** Pane headers were positioned as
   `PANES_TOP - 10`, which was inside the tab strip.
-- **"No full durability listed and they should be."** They *were* listed, twenty rows below the visible six:
+- **"No full durability listed and they should be."** They _were_ listed, twenty rows below the visible six:
   §4.14 sorts worst-first and nothing on screen said the pane scrolled.
 
 Rather than patch five offsets, the geometry is now one top-down chain of constants in `SalvageMenu`, and the
@@ -51,15 +51,15 @@ shapes a list needs — tab, row, header, scrollbar, clipped text, durability ba
 every screen shares. **`VSPanel`'s class comment now states the coordinate-space rule**, because it is not
 discoverable from either method signature.
 
-The fifth fault was arithmetic. *"All items that arent netherite show as no recipe"* was two failures sharing one
+The fifth fault was arithmetic. _"All items that arent netherite show as no recipe"_ was two failures sharing one
 message: a netherite pickaxe has a tier step so it always yielded something, while an iron one below about
 two-thirds durability had every scaled material round to zero and was told its recipe did not exist. `NO_RECIPE`
 and `NO_YIELD` are now told apart.
 
-That left row 31, which the user rejected as a *design*: "there should be no case as such". §4.14 gains a **scrap
+That left row 31, which the user rejected as a _design_: "there should be no case as such". §4.14 gains a **scrap
 floor** — when everything rounds to zero, one unit of the cheapest ingredient the item cost more than one of
 comes back, so a spent pickaxe gives a stick. The loss invariant is per-ingredient and strict, so one of two
-sticks is still a loss; picking the *cheapest* is what stops the floor becoming a third of the pickaxe's iron.
+sticks is still a loss; picking the _cheapest_ is what stops the floor becoming a third of the pickaxe's iron.
 The refusal survives only for recipes with no multi-count ingredient (flint and steel), where any return would
 break even — a property of the recipe rather than of durability, which is the part that made it feel arbitrary.
 **Spec updated at §4.14; `SalvageMathTest` gained three tests including a property test that the floor is always
@@ -67,7 +67,7 @@ a loss.**
 
 ### `e5a2baa` — Remote workstations work past arm's length, and bank their XP
 
-*Rows 46, 50, 53. Re-run 47; rows 48 and 49 are worth running for the first time — they were never reachable.*
+_Rows 46, 50, 53. Re-run 47; rows 48 and 49 are worth running for the first time — they were never reachable._
 
 `openStation` grants the reach that keeps a vanilla station menu alive, then calls `player.openMenu`, which
 closes the terminal first, firing `PlayerContainerEvent.Close`, whose handler revoked the grant unconditionally.
@@ -83,7 +83,7 @@ did not look like one bug:
 `StationBankView.onScreenClosing` carries a comment describing this exact hazard on the client side. The server
 side never got it. Closes for our own menus no longer revoke.
 
-"And appears in every block" was the bank being armed on *every* remote open. Only the grindstone awards orbs at
+"And appears in every block" was the bank being armed on _every_ remote open. Only the grindstone awards orbs at
 its own block — a furnace hands its XP straight to the player (`FurnaceResultSlot`), and an anvil or enchanting
 table spends levels rather than making them; all three checked against decompiled sources. Gated on a new
 `vstorage:xp_stations` tag, with an existing non-empty bank as the fallback so nothing can become unclaimable.
@@ -97,10 +97,10 @@ that fix was a named helper carrying a paragraph rather than a corrected subtrac
 
 ### `84d9de3` — A cross-dimensional terminal reads the network's world, not the player's
 
-*Row 64. Re-run 61, 63, 65.*
+_Row 64. Re-run 61, 63, 65._
 
 `AbstractNetworkMenu` set its level from `inventory.player.level()` unconditionally, so from the Nether an Echo
-Anchor terminal looked up an Overworld hub position in the *Nether's* graph. That resolves to no network: an
+Anchor terminal looked up an Overworld hub position in the _Nether's_ graph. That resolves to no network: an
 empty item list and a refused deposit, with the screen working perfectly against the wrong world. §4.11's
 cross-dimension tier had never worked and could not have. `BackpackStrip` already did this properly through
 `WirelessReach.networkLevel`, which is what made the shape of the fix obvious.
@@ -112,7 +112,7 @@ everyone.
 
 ### `dc71603` — The Backpack Terminal Upgrade goes in the tag that lets a slot accept it
 
-*Row 76. Unblocks 77–82, none of which were reachable.*
+_Row 76. Unblocks 77–82, none of which were reachable._
 
 Third round this has survived, because every check reachable from Sophisticated's upgrade API says yes. The log
 from the test session says so in our own instrumentation:
@@ -126,17 +126,17 @@ Upgrade slot gate 1: handler=BackpackWrapper$1 resourceItemIsUpgrade=true isVali
 Core's `UpgradeHandler.isValid` accepts anything implementing `IUpgradeItem`. **Neither Sophisticated module uses
 it unwrapped**: `BackpackWrapper` and `StorageWrapper` each build their upgrade handler as an anonymous subclass
 that ANDs a tag membership onto `isValid` — `sophisticatedbackpacks:upgrade` and `sophisticatedstorage:upgrade`.
-`StorageUpgradeSlot.mayPlace` consults that handler *before* it ever asks `canAddUpgradeTo`, so an item can
+`StorageUpgradeSlot.mayPlace` consults that handler _before_ it ever asks `canAddUpgradeTo`, so an item can
 implement every interface, report no limits, declare no conflicts, be accepted on both sides, and still be
 refused in silence with no message anywhere.
 
 Our upgrade now adds itself to both tags, optionally, so one installed module does not require the other. Written
-up as **API-NOTES §26**, including how it was found: when a foreign gate refuses silently, log *which object*
+up as **API-NOTES §26**, including how it was found: when a foreign gate refuses silently, log _which object_
 refused — the handler's class name was the entire answer.
 
 ### `d3e1307` — Terminal: take one item, drop two sorts, make the help fit
 
-*Rows 85, 86, 101; the user's notes on sorting and search options.*
+_Rows 85, 86, 101; the user's notes on sorting and search options._
 
 - **Row 86, "there is no way to take 1 item":** there was not. §7's list ran stack / half / max stack / to
   inventory, so the smallest amount was half a stack. **Ctrl now takes exactly one.** The other half of the fix
@@ -157,7 +157,7 @@ refused — the handler's class name was the entire answer.
 
 ### `9d881c2` — A facade appears when you apply it; a monitor stops eating a block
 
-*Rows 7 and 114.*
+_Rows 7 and 114._
 
 Row 7, "block fed update after a block update not instant, same with taking out a block": the facade sync handler
 called `setBlocksDirty(pos, state, state)` — honestly the same state twice, because the block's own state has not
@@ -176,13 +176,13 @@ this one".
 
 ### `a5292e6` — Hub: real tabs, unassign, reserves you can add without carrying the item
 
-*Rows 98, 99; the note "the hub has a terrible ui, it should have clear tabs".*
+_Rows 98, 99; the note "the hub has a terrible ui, it should have clear tabs"._
 
 The tabs were seven ordinary vanilla `Button`s, identical whether selected or not. They are drawn now through
 `VSPanel.tab`, whose selected state loses its bottom edge and is continuous with the panel below — vanilla's own
 creative-inventory trick, and the only thing that makes a tab strip readable without colour.
 
-Row 99, "cant unnasign": assigning was three buttons and the only way out of a group was to *delete* the group,
+Row 99, "cant unnasign": assigning was three buttons and the only way out of a group was to _delete_ the group,
 which releases every member. `ClusterSettings.withGroup(NO_GROUP)` had existed all along; the verb was missing.
 
 Row 98, "there is no add by search": the Reserves tab gets its own entry box, and the table starts below it from
@@ -191,33 +191,33 @@ earlier in this same round.
 
 ### `f8f6986` — Hub: nudge a priority, choose a cluster without leaving the tab
 
-*Row 95; the second half of the note about the Hub's UI.*
+_Row 95; the second half of the note about the Hub's UI._
 
 The Priority ladder could only be reordered by **dragging**, which renumbers every row, so moving one cluster
 from 20 to 25 was not expressible at all. Each row gets a stepper pair writing whichever axes the ladder is
 currently writing — a nudge and a drag that disagreed about what "priority" means would be two ladders in one
-list — in steps of `PRIORITY_STEP`, because a stepper that moved by one would put a row *between* two rungs of the
+list — in steps of `PRIORITY_STEP`, because a stepper that moved by one would put a row _between_ two rungs of the
 ladder it belongs to.
 
 The obvious place for the buttons was the Reserves table's `MINUS_X`/`PLUS_X`, and it is the wrong one: at this
 width those land on top of the mode label. They bracket the two priority numbers instead.
 
-And the other half of *"no need to open the priotiy tab to select a cluster"*: the Filter tab and Groups'
+And the other half of _"no need to open the priotiy tab to select a cluster"_: the Filter tab and Groups'
 Assign-by-type both act on whichever cluster was last clicked on the Map or the ladder, and neither said which
 one. Both now **adopt** the ladder's first cluster rather than refusing, name it, and carry arrows that step
 through the same ordered list. A tab whose entire content is "go and come back" has told the player to leave.
 
 ### `626e261` — The node screen, rebuilt; a Stock Node can reach a furnace's input
 
-*Row 111; the note "the importer exporter stock and backpack dock should have a better ux and ui especially".*
+_Row 111; the note "the importer exporter stock and backpack dock should have a better ux and ui especially"._
 
 At a chest's width — 176 pixels — all five controls had to stack in one column, which left the filter list twelve
 pixels a row with no room for an item icon. So a filter entry was a bare line of text and "Iron Ingot", "#logs"
-and "@create" looked like the same kind of thing. The two toggles were *text* that happened to be clickable. The
+and "@create" looked like the same kind of thing. The two toggles were _text_ that happened to be clickable. The
 list scrolled with the wheel and drew no scrollbar — the same fault the Salvage Bench had in this same round.
 
-The panel is 220 wide and taller, with the controls in two columns under two headers: the left is *when this
-runs*, the right is *where it reaches*. That split is also why the Stock Node's amount shares a row with the face
+The panel is 220 wide and taller, with the controls in two columns under two headers: the left is _when this
+runs_, the right is _where it reaches_. That split is also why the Stock Node's amount shares a row with the face
 setting instead of needing one of its own. Rows are eighteen pixels with the item's own icon, or the `#`/`@` sigil
 where there is no icon, plus stripe, hover, scrollbar and a tooltip naming which of the three kinds of entry it is.
 
@@ -231,17 +231,17 @@ faces are the contract every container already implements for hoppers.
 
 ### `dd0b323` — Config screen names, and the spec catching up
 
-*The note "config item elements have no normaln names just opackage names"; rows 103 and the §4.7 spec.*
+_The note "config item elements have no normaln names just opackage names"; rows 103 and the §4.7 spec._
 
 They were the raw config keys, because nothing supplied a translation. Every entry, every section and both files
 now have a label and a sentence saying what the setting does. The trap, written up as **API-NOTES §27**: NeoForge
 derives `<modid>.configuration.<leafKey>` from the **leaf** key rather than the path, so `artisanBench.enabled` and
-`salvageBench.enabled` collide, and a value named `automation` collides with a *section* of the same name. Those
+`salvageBench.enabled` collide, and a value named `automation` collides with a _section_ of the same name. Those
 three carry an explicit `.translation()`.
 
 **Row 103 turned out to be a test-plan error, not a bug.** The plan asserted "priority wins over the top-up pass";
-the user rejected that expectation — *"shouldnt top up is topup, topup in combination with priority if 2 different
-clusters have the same item"* — and what they described is exactly what the algorithm already does: the top-up
+the user rejected that expectation — _"shouldnt top up is topup, topup in combination with priority if 2 different
+clusters have the same item"_ — and what they described is exactly what the algorithm already does: the top-up
 pass decides **whether** a cluster is a pass-1 candidate, priority decides **which** candidate wins. No code
 changed. §5.1 now records it, because a wrong expectation produces the same wrong result every round until
 somebody writes down which side was mistaken. §5.1 also stopped naming a config option that does not exist
@@ -251,12 +251,12 @@ somebody writes down which side was mistaken. §5.1 also stopped naming a config
 
 ### `9ad05aa` — `docs/TEXTURES.md`
 
-*The note asking for the full texture list.*
+_The note asking for the full texture list._
 
 Every block, every face, which slot it fills, and what an artist cannot read off the filenames: everything is
 drawn **undyed** because every face carries `tintindex: 0`; the oriented template's `#top` and `#side` are the
 same file; the monitor's side texture is sampled as a 2-pixel strip so only its outer edge is ever visible; the
-three nodes' fronts are seen from six angles; four terminals and benches are told apart *only* by their fronts.
+three nodes' fronts are seen from six angles; four terminals and benches are told apart _only_ by their fronts.
 Totals stated are 405 block and 11 item textures, which is exactly what the resource folder holds.
 
 It answers the model half too, Backpack Dock first because it was named — a shallow bracket with the pack
@@ -272,17 +272,17 @@ re-deciding it.
 
 ### Defects and small requests
 
-| Row / note | What is needed | Notes toward it |
-| --- | --- | --- |
-| **16** — keybind flagged as conflicting with Jump | **No code change.** The user answered their own row: "flagged as conflict but thats normal behaviour". The expectation in the test plan is wrong, not the mod. Fix the *plan's* Expect column when the plan is next edited, and say so. |
-| **8** — Tuner: "how about an outline instead of particles with a VERY slight hue" | A request. `client/VSReveal.java` is the particle pass. An outline means a render-type pass over the revealed positions rather than particles; scope it before starting — it is bigger than it sounds and the particles work. |
+| Row / note                                                                        | What is needed                                                                                                                                                                                                                          | Notes toward it |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **16** — keybind flagged as conflicting with Jump                                 | **No code change.** The user answered their own row: "flagged as conflict but thats normal behaviour". The expectation in the test plan is wrong, not the mod. Fix the _plan's_ Expect column when the plan is next edited, and say so. |
+| **8** — Tuner: "how about an outline instead of particles with a VERY slight hue" | A request. `client/VSReveal.java` is the particle pass. An outline means a render-type pass over the revealed positions rather than particles; scope it before starting — it is bigger than it sounds and the particles work.           |
 
 ### The UI work, which is the user's stated priority
 
-The user was explicit: *"really try with the ui its the most important part of the mod ... a nice ui will get more
-users than a functional mod"*, and gave a reference — the layout of
+The user was explicit: _"really try with the ui its the most important part of the mod ... a nice ui will get more
+users than a functional mod"_, and gave a reference — the layout of
 [Extended Terminal](https://modrinth.com/mod/extended-terminal) (repo `mc-myo-s-mod/ExtendedTerminal`), **but
-vanilla-looking, not AE2-looking**. Note the repo is an AE2 addon, so its *appearance* is the wrong half to copy;
+vanilla-looking, not AE2-looking**. Note the repo is an AE2 addon, so its _appearance_ is the wrong half to copy;
 what is wanted is its ergonomics — a large scrollable grid, search at the top, icon controls in a column, tabbed
 side panels.
 
@@ -303,14 +303,14 @@ left is the remaining screens**, in this order of payoff:
 
 ### Features asked for and not started
 
-| Note | Size | First step |
-| --- | --- | --- |
-| **Cables** — import/export/stock cables per OVERVIEW, plus a **wrench** that unlinks and breaks them instantly on right-click (and breaks normally, slowly, by hand) | Large | Read what OVERVIEW already says about cables before designing; the user says they "were wanted in overview.md". |
-| **Wireless Crafting Terminal** | Medium | `WirelessTerminalItem` opens `TerminalMenu` with `crafting = false`. A crafting variant is a second item and `crafting = true`; the grid's "no block to remember it" path already exists (see `TerminalMenu.removed`). |
-| **Config Card holding several configs**, switched with shift-scroll, with a menu on use | Medium | `ConfigCardItem` stores one `NodeSettings` in a data component. Becomes a list plus a selected index; shift-scroll is a client key handler like `VSClientInput`'s existing variant cycling. |
-| **Artisan Bench crafting not JEI-compatible** | Medium | `compat/jei/CraftingTransferHandler` covers the terminal's 3×3. The bench's planner needs its own transfer handler. |
-| **JEI drag + network-item search everywhere an item can be picked** | Medium | Wanted in every filter editor (node, hub filter, salvage automation, dock). Argues for one shared "item picker" widget in `client/screen/` rather than four. |
-| **Full block-texture list** — every face of every block, backgrounds included, and which blocks want a model instead of a cube | Documentation | The user asked for this as a deliverable list. Derive from `data/VSModels.java` and `registry/VSBlocks.java`; write it as `docs/TEXTURES.md`. |
+| Note                                                                                                                                                                                                            | Size          | First step                                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cables** — import/export/stock cables per OVERVIEW and any link block to have a cable variant, plus a **wrench** that unlinks and breaks them instantly on right-click (and breaks normally, slowly, by hand) | Large         | Read what OVERVIEW already says about cables before designing; the user says they "were wanted in overview.md".                                                                                                        |
+| **Wireless Crafting Terminal**                                                                                                                                                                                  | Medium        | `WirelessTerminalItem` opens `TerminalMenu` with `crafting = false`. A crafting variant is a second item and `crafting = true`; the grid's "no block to remember it" path already exists (see `TerminalMenu.removed`). |
+| **Config Card holding several configs**, switched with shift-scroll, with a menu on use                                                                                                                         | Medium        | `ConfigCardItem` stores one `NodeSettings` in a data component. Becomes a list plus a selected index; shift-scroll is a client key handler like `VSClientInput`'s existing variant cycling.                            |
+| **Artisan Bench crafting not JEI-compatible**                                                                                                                                                                   | Medium        | `compat/jei/CraftingTransferHandler` covers the terminal's 3×3. The bench's planner needs its own transfer handler.                                                                                                    |
+| **JEI drag + network-item search everywhere an item can be picked**                                                                                                                                             | Medium        | Wanted in every filter editor (node, hub filter, salvage automation, dock). Argues for one shared "item picker" widget in `client/screen/` rather than four.                                                           |
+| **Full block-texture list** — every face of every block, backgrounds included, and which blocks want a model instead of a cube                                                                                  | Documentation | The user asked for this as a deliverable list. Derive from `data/VSModels.java` and `registry/VSBlocks.java`; write it as `docs/TEXTURES.md`.                                                                          |
 
 ---
 
@@ -326,8 +326,8 @@ git log --oneline main..HEAD     # the seven commits described above
 Then, in order:
 
 1. **Read this file's [Not done yet](#not-done-yet) section**, and `docs/TEST-PLAN.md`'s **USER NOTES** block —
-   that is the user's own backlog and it is the authority on priority. The one-line summary of it is: *the UI
-   matters more than the features*.
+   that is the user's own backlog and it is the authority on priority. The one-line summary of it is: _the UI
+   matters more than the features_.
 2. **Row 95** is the smallest useful next commit and is fully specified above.
 3. **Then `NodeScreen`**, which is the highest-value UI port and the one the user named twice.
 4. **Do not re-run the test plan rows already marked fixed above** until a new build is in the user's hands —
@@ -338,7 +338,7 @@ Two rows need their **Expect** column corrected rather than re-running, and both
 than the mod:
 
 - **Row 16** — "flagged as conflict but thats normal behaviour". The user answered their own row. A key bound to
-  Space *is* a conflict with Jump and vanilla is right to say so; the plan should not expect otherwise.
+  Space _is_ a conflict with Jump and vanilla is right to say so; the plan should not expect otherwise.
 - **Row 103** — the plan asserts "priority wins over the top-up pass", which contradicts §5.1 and the code. See
   the `dd0b323` entry above.
 

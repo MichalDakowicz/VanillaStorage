@@ -1,8 +1,8 @@
 # Every texture the mod uses, face by face
 
-Asked for in round 4: *"provide me a list of block texturtes needed for the mod, an ENTIRE list for each and every
+Asked for in round 4: _"provide me a list of block texturtes needed for the mod, an ENTIRE list for each and every
 face that has a texture, if a face has a backround also that, full list and if block should have a model eg
-backpack dock would look very good as a model instead of a block so items could be visible inside"*.
+backpack dock would look very good as a model instead of a block so items could be visible inside"_.
 
 This is the complete inventory. It is derived from `data/VSModels.java`, `cosmetic/WoodVariant.java` and the three
 model templates in `assets/vstorage/models/block/`, not from a list kept by hand — so if a block is added and this
@@ -25,7 +25,7 @@ Three things combine, and only the first is a file:
    or near-greyscale in the parts meant to take colour.** A texture that is already strongly coloured cannot be
    dyed convincingly, and a face with no tint index cannot be dyed at all, which is why our own `tinted_*`
    templates exist rather than vanilla's `cube_all`.
-3. **The facade.** Any block in `vstorage:facadeable` can be told to draw a *donor block's* model instead
+3. **The facade.** Any block in `vstorage:facadeable` can be told to draw a _donor block's_ model instead
    (`client/render/FacadeModel.java`), so its own textures are simply not drawn while a facade is on. That is the
    one case where a face has a "background": the facade is the whole picture, and the Tuner is what reveals what
    is underneath.
@@ -50,31 +50,31 @@ cycles this, and breaking it drops the variant it was set to.
 
 Template `block/tinted_cube_all.json`. Texture slot `#all`. All six faces cull normally.
 
-| Block | Texture stem | Files |
-| --- | --- | --- |
-| Storage Trim | `block/storage_trim` | 15 |
-| Storage Link | `block/storage_link` | 15 |
-| Network Hub | `block/network_hub` | 15 |
-| Tool Link | `block/tool_link` | 15 |
-| Resonator | `block/resonator` | 15 |
-| Beacon Uplink | `block/beacon_uplink` | 15 |
-| Echo Anchor | `block/echo_anchor` | 15 |
+| Block         | Texture stem          | Files |
+| ------------- | --------------------- | ----- |
+| Storage Trim  | `block/storage_trim`  | 15    |
+| Storage Link  | `block/storage_link`  | 15    |
+| Network Hub   | `block/network_hub`   | 15    |
+| Tool Link     | `block/tool_link`     | 15    |
+| Resonator     | `block/resonator`     | 15    |
+| Beacon Uplink | `block/beacon_uplink` | 15    |
+| Echo Anchor   | `block/echo_anchor`   | 15    |
 
 **Why these have no front face**, and it is a design decision rather than an omission: a Resonator's range is a
 sphere, an uplink's beacon can be in any direction, and which neighbour a Tool Link adopted is decided by which
 neighbour has a screen. A front face on any of them would be pointing at one of six possible answers.
 
-*Subtotal: 105 files.*
+_Subtotal: 105 files._
 
 ### 2.2 Oriented cubes — a front, and one texture for everything else
 
 Template `block/tinted_cube_orientable.json`. Three slots, two files:
 
-| Slot | Faces it covers | File |
-| --- | --- | --- |
+| Slot     | Faces it covers         | File                         |
+| -------- | ----------------------- | ---------------------------- |
 | `#front` | north (the facing side) | `<stem>_front_<variant>.png` |
-| `#side` | south, west, east | `<stem>_<variant>.png` |
-| `#top` | up **and down** | `<stem>_<variant>.png` |
+| `#side`  | south, west, east       | `<stem>_<variant>.png`       |
+| `#top`   | up **and down**         | `<stem>_<variant>.png`       |
 
 `particle` is `#front`, so break particles take the front's colours.
 
@@ -82,32 +82,32 @@ Note `#top` and `#side` are the same file: these blocks read as a framed panel w
 separate top would be a third texture that nothing looks at. **If the redraw wants a distinct top, that is a
 template change as well as a file** — the slot already exists, it just points at the side texture.
 
-| Block | Stems | Files | Rotation |
-| --- | --- | --- | --- |
-| Storage Terminal | `storage_terminal`, `storage_terminal_front` | 30 | 4-way (horizontal) |
-| Crafting Terminal | `crafting_terminal`, `crafting_terminal_front` | 30 | 4-way |
-| Artisan Bench | `artisan_bench`, `artisan_bench_front` | 30 | 4-way |
-| Salvage Bench | `salvage_bench`, `salvage_bench_front` | 30 | 4-way |
-| Armory Rack | `armory_rack`, `armory_rack_front` | 30 | 4-way |
-| Backpack Dock | `backpack_dock`, `backpack_dock_front` | 30 | 4-way |
-| Import Node | `import_node`, `import_node_front` | 30 | **6-way** |
-| Export Node | `export_node`, `export_node_front` | 30 | **6-way** |
-| Stock Node | `stock_node`, `stock_node_front` | 30 | **6-way** |
+| Block             | Stems                                          | Files | Rotation           |
+| ----------------- | ---------------------------------------------- | ----- | ------------------ |
+| Storage Terminal  | `storage_terminal`, `storage_terminal_front`   | 30    | 4-way (horizontal) |
+| Crafting Terminal | `crafting_terminal`, `crafting_terminal_front` | 30    | 4-way              |
+| Artisan Bench     | `artisan_bench`, `artisan_bench_front`         | 30    | 4-way              |
+| Salvage Bench     | `salvage_bench`, `salvage_bench_front`         | 30    | 4-way              |
+| Armory Rack       | `armory_rack`, `armory_rack_front`             | 30    | 4-way              |
+| Backpack Dock     | `backpack_dock`, `backpack_dock_front`         | 30    | 4-way              |
+| Import Node       | `import_node`, `import_node_front`             | 30    | **6-way**          |
+| Export Node       | `export_node`, `export_node_front`             | 30    | **6-way**          |
+| Stock Node        | `stock_node`, `stock_node_front`               | 30    | **6-way**          |
 
 The three nodes use vanilla's `ROTATION_FACING`, so their front can point up or down as well. **Their front
 texture has to read at any of six angles**, which the four-way blocks' fronts do not.
 
-*Subtotal: 270 files.*
+_Subtotal: 270 files._
 
 ### 2.3 The Storage Monitor — a thin panel
 
 Template `block/tinted_monitor.json`, a box from `z=14` to `z=16` — two pixels deep, like an item frame.
 
-| Slot | Faces | UV | File |
-| --- | --- | --- | --- |
-| `#front` | north (culled), south | full `0,0,16,16` | `storage_monitor_front_<variant>.png` |
-| `#side` | up, down | `0,0,16,2` / `0,14,16,16` | `storage_monitor_<variant>.png` |
-| `#side` | west, east | `14,0,16,16` / `0,0,2,16` | `storage_monitor_<variant>.png` |
+| Slot     | Faces                 | UV                        | File                                  |
+| -------- | --------------------- | ------------------------- | ------------------------------------- |
+| `#front` | north (culled), south | full `0,0,16,16`          | `storage_monitor_front_<variant>.png` |
+| `#side`  | up, down              | `0,0,16,2` / `0,14,16,16` | `storage_monitor_<variant>.png`       |
+| `#side`  | west, east            | `14,0,16,16` / `0,0,2,16` | `storage_monitor_<variant>.png`       |
 
 The edge faces sample a **2-pixel strip** of the side texture, so only the outer two pixel columns and rows of
 `storage_monitor_<variant>.png` are ever visible. Everything drawn in its middle is wasted; a redraw should treat
@@ -116,18 +116,18 @@ that file as a frame edge rather than as a face.
 **The count and the assigned item are drawn on top at runtime** by `client/render/StorageMonitorRenderer.java` —
 they are not part of the texture, and the front face is the background they sit on. Keep its centre quiet.
 
-*Subtotal: 30 files.*
+_Subtotal: 30 files._
 
 ### 2.4 Grand total
 
-| Group | Files |
-| --- | --- |
-| Plain cubes (7 blocks × 15) | 105 |
-| Oriented cubes (9 blocks × 2 × 15) | 270 |
-| Storage Monitor (2 × 15) | 30 |
-| **Block textures** | **405** |
-| Item textures (below) | 12 |
-| **Everything** | **417** |
+| Group                              | Files   |
+| ---------------------------------- | ------- |
+| Plain cubes (7 blocks × 15)        | 105     |
+| Oriented cubes (9 blocks × 2 × 15) | 270     |
+| Storage Monitor (2 × 15)           | 30      |
+| **Block textures**                 | **405** |
+| Item textures (below)              | 12      |
+| **Everything**                     | **417** |
 
 ---
 
@@ -135,20 +135,20 @@ they are not part of the texture, and the front face is the background they sit 
 
 Flat 16×16 sprites, no variants, no tint.
 
-| Item | File |
-| --- | --- |
-| Storage Chip | `item/storage_chip.png` |
-| Storage Manual | `item/storage_manual.png` |
-| Tuner | `item/tuner.png` |
-| Config Card | `item/config_card.png` |
-| Wireless Terminal | `item/wireless_terminal.png` |
+| Item                       | File                                                                                                                                                                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage Chip               | `item/storage_chip.png`                                                                                                                                                                                                                                     |
+| Storage Manual             | `item/storage_manual.png`                                                                                                                                                                                                                                   |
+| Tuner                      | `item/tuner.png`                                                                                                                                                                                                                                            |
+| Config Card                | `item/config_card.png`                                                                                                                                                                                                                                      |
+| Wireless Terminal          | `item/wireless_terminal.png`                                                                                                                                                                                                                                |
 | Wireless Crafting Terminal | `item/wireless_crafting_terminal.png` — **placeholder**: currently a byte-for-byte copy of the plain terminal's sprite. The two sit in the same hotbar and have to be distinguishable at a glance; this is the one file in the mod that is knowingly wrong. |
-| Backpack Terminal Upgrade | `item/backpack_terminal_upgrade.png` |
-| Sub-recipe Upgrade | `item/sub_recipe_upgrade.png` |
-| Substitution Upgrade | `item/substitution_upgrade.png` |
-| Speed Upgrade | `item/speed_upgrade.png` |
-| Bulk Upgrade | `item/bulk_upgrade.png` |
-| Workstation Upgrade | `item/workstation_upgrade.png` |
+| Backpack Terminal Upgrade  | `item/backpack_terminal_upgrade.png`                                                                                                                                                                                                                        |
+| Sub-recipe Upgrade         | `item/sub_recipe_upgrade.png`                                                                                                                                                                                                                               |
+| Substitution Upgrade       | `item/substitution_upgrade.png`                                                                                                                                                                                                                             |
+| Speed Upgrade              | `item/speed_upgrade.png`                                                                                                                                                                                                                                    |
+| Bulk Upgrade               | `item/bulk_upgrade.png`                                                                                                                                                                                                                                     |
+| Workstation Upgrade        | `item/workstation_upgrade.png`                                                                                                                                                                                                                              |
 
 Every **block** item uses its own oak-variant block model as its inventory icon
 (`registerSimpleItemModel(..., variantModel(name, WoodVariant.DEFAULT))`), so there are no separate block-item
@@ -164,7 +164,7 @@ the order the payoff justifies the work.
 
 ### 4.1 Backpack Dock — asked for by name
 
-> *"backpack dock would look very good as a model instead of a block so items could be visible inside"*
+> _"backpack dock would look very good as a model instead of a block so items could be visible inside"_
 
 A dock holds exactly one container item (§4.9) and its whole purpose is that you can see your pack is in it. As a
 full cube, a wall of docks is indistinguishable from a wall of anything else, and whether a dock is loaded is only
@@ -183,7 +183,7 @@ stack from the block entity rather than asking the network.
 
 ### 4.2 Storage Monitor — already half a model, and the half that is missing shows
 
-It has a thin template and a renderer, and the thing it draws is a number. What it does not draw is the *item* at
+It has a thin template and a renderer, and the thing it draws is a number. What it does not draw is the _item_ at
 a size worth looking at. A recessed frame with the item floating a pixel proud of it — again like an item frame —
 would make a wall of monitors readable from across a room, which is the entire point of the block.
 
@@ -213,7 +213,7 @@ cost a mesh per trim in a base that may have thousands. **Leave it a cube.**
   list alongside twelve woods, so the set has to hold up in three quite different materials; dye is the axis for
   colour, and this axis is texture.
 - **Fronts identify the block.** A Storage Terminal, a Crafting Terminal, an Artisan Bench and a Salvage Bench sit
-  next to one another in a wall and are told apart *only* by their front texture. They should be distinguishable
+  next to one another in a wall and are told apart _only_ by their front texture. They should be distinguishable
   at a glance and at a distance, not by reading a small detail.
 - **The three nodes' fronts are seen from six angles**, including from directly above and below.
 - **The monitor's side texture is a 2-pixel strip.** Only its outer edge is visible.
