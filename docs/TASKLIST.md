@@ -591,9 +591,10 @@ the next. Everything here is in and builds; none of it has been in a game.
       hand — a block facades, a dye recolours, an empty hand toggles the clicked face, sneak strips.
       `NetworkNodeBlock.useItemOn` is final and subclasses override `useNonPaintItemOn`, so a block added later
       cannot silently be unpaintable.
-- [ ] R4.3 **The face screen** (§8.3) — a list of six faces, a **multi-sided** option and a **copy from** control
-      for a whole wall at once. Deferred with the UI round. Clicking the face you mean replaces it for now, so
-      nothing is blocked; multi-sided is the one part that also needs geometry §8.1 does not bake.
+- [~] R4.3 **The face screen** (§8.3) — built in round 5 as R5.5 below: a net of the cube, three copy-from
+      scopes and an undo, opened by the brush with its wheel on *Faces*. **Multi-sided is still not built** and
+      is the reason this is `[~]` rather than `[x]`: §8.1 bakes the overlay on designed faces only, so drawing
+      the marking on every face needs a second model rather than a toggle.
 - [x] R4.4 **Cables** (§4.16). Six forms, each extending its full block's own class so "same wiring, no new
       logic" is true by construction. Arms and cuts are per position rather than blockstate properties — six
       booleans would have cost about 23,000 extra blockstates. Cuts live in the saved graph beside the dyes and
@@ -605,6 +606,43 @@ the next. Everything here is in and builds; none of it has been in a game.
 - [ ] R4.6 **Network-item search** — a searchable list of what the network *holds*, wherever an item can be
       picked. The dragging half is done; what is left is a sync path neither `HubMenu` nor `NodeMenu` has, since
       neither is sent the item list. That packet is the real cost, not the widget. Deferred with the UI round.
+
+## Round 5 — the UI Lab, and the two answers it was waiting on (2026-08-25)
+
+Thirteen proposed screens in `docs/dev/ui/mockup.html`, built. The write-up of what landed, what was decided
+differently and what is deliberately not built is `docs/PHASE5-UI.md`; this is the checklist form of it. R5.1–R5.4
+shipped with the lab; R5.5 and R5.6 are the two the lab could not answer for itself, and they are the ones the
+user answered in that document.
+
+- [x] R5.1 **Terminals as detached tiles** (§7, §4.5). Icon rail, two cards, the scrollbar outside the grid's
+      well, workstation tiles, the status strip, the crafting section's own header and well, Refill, and an
+      eight-row default clamped by `TerminalGeometry.rowsThatFit` so a tall default cannot put the resize grip
+      below the bottom of a small window.
+- [x] R5.2 **The network item picker** (§6, §9.3) — the lab's one wholly new page, in all four places a filter is
+      written. One request per opening, never a subscription (§10).
+- [x] R5.3 **Hub, nodes, benches, rack, card, manual** — two-line ladder rows, diagnostics that lead with the
+      figures, per-row Keep on a Stock Node (a spec change, §4.7), the node's own rate in its title row, and a
+      two-pane manual.
+- [x] R5.4 **Refusals in danger colour** on the Salvage Bench's queue rows (§4.14).
+- [x] R5.5 **The face screen** (§8.3), and the gesture that opens it. The brush gained a **mode** cycled by
+      sneak-scroll — *Wear a block* / *Recolour* / *Faces* — because round 4's gesture set had used every click
+      the brush had and a fifth would have collided with the set that shipped. The screen draws a net of the cube
+      and carries three copy-from scopes; a copy carries **faces only**, because a facade costs the donor block, a
+      dye costs the dye, and a dye is wiring under `colorSegregation` (§3.2). The network scope is **undoable**
+      rather than confirmed, one step deep and not saved.
+      - Fixed on the way past: **sneak-scroll had stopped existing entirely.** §8.2 deleted the frame materials
+        and the whole `MouseScrollingEvent` listener went with them, taking the Config Card's slot cycling —
+        which §4.12 documents — with it. Nobody noticed for a round because the feature it was deleted *for* was
+        also gone. Restored, with a test-plan row that says to check it rather than assume it.
+- [x] R5.6 **Armour and the offhand on a terminal** (§7). The one change in the round that is a new capability
+      rather than a new arrangement of an old one, and taken deliberately: the terminal is the screen you stand
+      at to reorganise. Five slots in one well in a card under the icon rail, sized to fit inside the inventory
+      card's height so the composition — and therefore `rowsThatFit` — is unchanged.
+- [ ] R5.7 **Multi-sided overlays** (§8.1, §8.3). The one control on the lab's face page that is not built. It
+      needs a second baked model, not a toggle; a button that toggled and did nothing would be worse than its
+      absence.
+- [ ] R5.8 **The Sophisticated backpack strip's wide button** (§9.1). Left as the three-icon row it is, at the
+      user's direction. It is the only lab bullet whose cost is entirely inside somebody else's GUI framework.
 
 ## Phase 4 — Reach and integration §14
 - [x] 4.1 `Resonator` — 32-block wireless radius (§4.11)

@@ -987,3 +987,44 @@ The split that works: the map lives in a common class with no client imports (`n
 `network/PaintView`), and a client-only class owns the part that genuinely needs a client — applying the packet
 and marking the chunk section dirty (`client/ClientCableCuts`, `client/ClientPaint`). On a server the common map
 is simply always empty, which is the correct answer there because the server reads its saved copy instead.
+
+## 33. Armour and offhand slots in somebody else's menu
+
+For §7's equipment card on the terminal. All verified against the decompiled `InventoryMenu`, `ArmorSlot` and
+`Inventory`.
+
+- **`net.minecraft.world.inventory.ArmorSlot` is public**, and its constructor is
+  `ArmorSlot(Container inventory, LivingEntity owner, EquipmentSlot slot, int slotIndex, int x, int y,
+  @Nullable Identifier emptyIcon)`. It is the class that enforces `mayPlace` (`itemStack.canEquip(slot, owner)`),
+  the max stack size of one, `canUseSlot`, the *Curse of Binding* check in `mayPickup`, and the `onEquipItem`
+  call in `setByPlayer` that plays the equip sound. Re-implementing any of that is a copy that stops matching.
+- **The container index for an equipment slot is `EquipmentSlot#getIndex(int base)`**, with `base` being
+  `Inventory.INVENTORY_SIZE` (36). `InventoryMenu` writes the literal `39 - i` instead; `Inventory`'s own
+  `EQUIPMENT_SLOT_MAPPING` is built from `getIndex(36)`, so that is the non-drifting spelling. Offhand is
+  `Inventory.SLOT_OFFHAND` (40); body armour is 41 and saddle 42, which is why a hardcoded 36–40 range is a bug
+  waiting for the next mob-equipment change.
+- **The empty-slot sprites are public constants on `InventoryMenu`**: `EMPTY_ARMOR_SLOT_HELMET`,
+  `…_CHESTPLATE`, `…_LEGGINGS`, `…_BOOTS`, `…_SHIELD` (`Identifier`, `container/slot/*`). A slot draws one by
+  overriding `getNoItemIcon()`; `ArmorSlot` takes it as a constructor argument.
+- **There is no `ArmorSlot` for the offhand.** `InventoryMenu` uses an anonymous `Slot` that overrides
+  `setByPlayer` to call `owner.onEquipItem(EquipmentSlot.OFFHAND, …)` and `getNoItemIcon` to return the shield
+  sprite. Copy that shape rather than looking for a class that does not exist.
+- `Inventory#getContainerSize()` is `items.size() + EQUIPMENT_SLOT_MAPPING.size()`, so it already covers armour,
+  offhand, body and saddle — a loop to `getContainerSize()` sees all of them.
+
+## 34. Codec odds and ends confirmed while building the face screen
+
+- **`ByteBufCodecs.idMapper(IntFunction<T> byId, ToIntFunction<T> toId)`** exists and returns
+  `StreamCodec<ByteBuf, T>` — the shortest way to put an enum on the wire. There is a second overload taking an
+  `IdMap<T>`.
+- **`StreamCodec.composite` has a single-field overload** (`composite(codec1, getter1, constructor)`), so a
+  one-field payload does not need a hand-written `StreamCodec`.
+- **`GlobalPos.CODEC` and `GlobalPos.STREAM_CODEC`** are both public, the latter a
+  `StreamCodec<ByteBuf, GlobalPos>` composed of `ResourceKey.streamCodec(Registries.DIMENSION)` and
+  `BlockPos.STREAM_CODEC`. It is what to reach for when an item remembers a position: a bare `BlockPos` on an
+  item is a cross-dimension bug waiting to be found (see §4.11's row 64).
+- **A data attachment with no `serialize(...)` is transient**, which is the right shape for per-player state
+  that must not reach the save file — `AttachmentType.builder(supplier).build()`.
+- **`InputEvent.MouseScrollingEvent`** (NeoForge, game bus, client) carries `getScrollDeltaY()` and is
+  cancellable with `setCanceled(true)`. Cancel it *only* when the gesture applied, or the player's hotbar scroll
+  is stolen everywhere.

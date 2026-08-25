@@ -2,7 +2,8 @@
 
 The design lab (`docs/dev/ui/mockup.html`, published as *Vanilla Storage UI Lab*) is thirteen pages of proposed
 screens with a **kept / changed / questions** note under each. This is the write-up of building it: what landed,
-what was decided differently and why, and what is not built and needs a decision before it can be.
+what was decided differently and why, the two questions it could not answer for itself — both since answered and
+built — and the two things that are still deliberately not built.
 
 The headline idea is not a re-skin. A screen is **several detached tiles rather than one slab**, in vanilla's own
 greys — the borrowed thing is the layout, not the palette.
@@ -93,40 +94,126 @@ is what it did.
 
 ---
 
-## Not built, and what it needs
+## The two questions, answered — and what they turned into
 
-### The Face screen (§8.3) — **needs a decision**
+Both blockers on this round were mine to raise and not mine to decide. They came back answered, and this is what
+was built from the answers.
 
-The lab's `faces` page is a screen that does not exist: the Paint Brush is a gesture set with no UI at all. Two
-things have to be decided before it can be built, and neither is mine to decide:
+### The Face screen (§8.3) — built
 
-1. **How it opens.** The brush's gestures are all taken — brush plus a block facades, plus a dye recolours, empty
-   hand toggles the clicked face, sneak strips. A face screen needs a gesture on a block, and inventing one risks
-   colliding with the set that shipped and was tested in round 4.
-2. **What "every block of this kind on the network" does.** The lab's own question: it could repaint a hundred
-   blocks. Confirm first, or make it undoable? That is a data-loss question, not a layout one.
+**Q1, how it opens: *"shift scroll to change mode from recolor to facade to change face"*.**
 
-The other two copy-from scopes (the next block clicked, every touching block of this kind) are safe and can be
-built as soon as (1) is answered.
+So the brush has a **mode**, cycled by sneak-scroll: *Wear a block* → *Recolour* → *Faces*. This is the better
+shape than the fifth click I could not find a slot for, and for a reason worth writing down: the brush's clicks
+were all spoken for, but its *wheel* was not, and the wheel is a gesture this mod's players have already been
+taught — §4.12's Config Card cycles its slots with it, and §8.2's frame materials used it before they were
+removed. The mode is on the brush's tooltip and on the actionbar as you turn it, so it stays a thing you can see
+rather than a thing to be told, which was the whole argument for the other-hand rule in the first place.
+
+The other hand still supplies the material. What changed for somebody who never touches the wheel is that the
+brush now says what it wanted instead of guessing: a dye in hand while the wheel is on *Wear a block* is a
+sentence, not a spent dye.
+
+**The empty-hand face toggle is gone, and it is the one real loss in the round.** Clicking the face you meant was
+one click and it is now two. What it buys is a screen that can show all six faces at once — which the gesture
+never could — and the only place the copy-from scopes could have lived. Test-plan row 126 was rewritten to match;
+it had never been run, so no recorded result was disturbed, and rows 122 and 124 gained the mode they now need.
+
+**Q2, the network scope: *"repaints only vstorage blocks, is undoable"*.**
+
+Undoable it is. One step deep, faces only, and **not saved** — it survives the screen closing and a walk across
+the base, not a server restart. A copy of more than 4096 blocks paints but records nothing and says so, because
+an undo that silently restores half of a paint is worse than one that admits it cannot.
+
+"Only vstorage blocks" falls out of the scope rule rather than needing a check of its own: every scope is *blocks
+of the same kind as the one you opened the screen on*, and that block is one of ours or the screen would not have
+opened.
+
+The screen itself is the lab's page: a **net of the cube** with the back face on a row of its own, the three
+copy-from scopes, an undo, a strip, and a line saying what the block is wearing.
+
+### Decided differently inside that answer
+
+**A copy carries faces and nothing else — not the facade, not the dye.** The lab's page says "copy this block's
+faces, facade and dye". Two things stop it, and either alone would:
+
+- A facade costs the donor block and a dye costs the dye. A copy that carried them would be a button that
+  quietly spends a hundred items out of your pack, or refuses because it cannot — and its *undo* would have to
+  charge the same items back, or duplicate them. That is a lot of failure modes for a cosmetics gesture.
+- A dye is not purely cosmetic. Under `colorSegregation` it is wiring (§3.2), so a copy that carried it could
+  split a network in half from a screen about appearance. That is a trap, not a feature.
+
+So the facade and the dye stay one-block gestures where the price is visible one block at a time, and the copy
+carries the one edit that is free and cannot rewire anything. §8.3 has been updated to say so.
+
+**Multi-sided is not built rather than built-and-honest.** The lab argues for a toggle that says what it is
+waiting for. §8.1 bakes the overlay on the faces a block is designed with, so "draw it on every face" needs a
+second model; a control that toggles and does nothing is clutter on a screen whose whole job is to be readable at
+a glance. It is `R5.7` in the task list and a paragraph in §8.3 so it cannot be mistaken for an oversight.
+
+**Unloaded blocks are skipped, not loaded.** Reading a block's state is what says what its *default* face mask is,
+so a copy across a large network would otherwise force in every chunk it touched — §10's rule is that nothing
+here is ever the reason a server stalls. The message names how many blocks actually changed.
+
+### A bug found on the way: sneak-scroll had stopped existing
+
+Wiring the wheel up meant restoring `VSClientInput.onMouseScroll`, and it turned out there was nothing to restore
+it *beside*: the whole listener was deleted in "Remove the fifteen frame materials", and the Config Card's slot
+cycling went with it. §4.12 documents that gesture in two places and it had not worked for two rounds. Nobody
+noticed because the feature it was deleted *for* was also gone, so there was no symptom to report — the class
+javadoc even still explained why the Config Card was welcome to the gesture.
+
+It is back, and test-plan row 202 says to check it rather than assume it.
+
+### Armour and offhand slots on a terminal (§7) — built
+
+*"do it"*. Five slots — helmet, chestplate, leggings, boots, offhand — in a narrow card under the icon rail.
+Vanilla's own `ArmorSlot`, so the boots slot still refuses a helmet, Curse of Binding still holds, and the equip
+sound still plays.
+
+**One well of five rather than the lab's two flanking cards**, and the reason is arithmetic rather than taste.
+The right-hand column is already occupied by the scrollbar's card and the workstation tiles, so an "Off" card
+there would sit on top of them. Folded into the left column, the five slots come to exactly 100 pixels against
+the inventory card's 101 — so the composition's height, and therefore `TerminalGeometry.rowsThatFit`, is
+completely unchanged. A header line or a second well for the offhand would have cost the item grid a row at 1080p,
+which is a bad trade for three pixels of separation when vanilla's empty-slot outlines already say which slot is
+which. `TerminalGeometryTest` pins it, so a future change that costs that row fails a test rather than being
+noticed in a screenshot.
+
+The left column is now as wide as the wider of its two tiles, with the rail's tiles pushed to its right-hand edge
+— so the rail still sits exactly three pixels from the mod's card the way it did when it was alone in there. The
+whole composition is ten pixels wider.
+
+It behaves like every other slot on the screen: shift-click deposits into the network, shift-right-click pins,
+and the keep list's **A** and **O** letters protect the five from quick deposit exactly as they always did — that
+part needed no code at all, because `KeepList.keepsSlot` has understood armour and offhand slots since §7 was
+built.
+
+## Still not built
 
 ### The Sophisticated backpack strip (§9.1)
 
-The bullet is "the strip's two actions become one wide button and one icon". The strip's controls are
-`SophisticatedCore`'s own `ButtonBase`/`IconButton`, and a labelled wide button means a different control from a
-third-party GUI framework. Per the working notes, that means reading their source rather than guessing at it —
-and the current three-icon row already fits at every width the strip can be, because the panel has a floor. It is
-the smallest bullet in the lab and the only one whose cost is entirely in somebody else's code.
+*"do as it is now."* The three-icon row stays. It is the only lab bullet whose cost is entirely inside somebody
+else's GUI framework, and the current row already fits at every width the strip can be.
 
-### Armour and offhand slots on a terminal
+### Multi-sided overlays (§8.1)
 
-The lab's inventory block draws Worn and Off cards flanking the nine columns. That is not in any page's
-*changed* list, and it is not a layout change: it would let a player swap armour from a terminal, which is a new
-capability rather than a new arrangement of an old one.
-
----
+Above, and `R5.7`.
 
 ## Testing
 
-Rows **161–193** in `docs/TEST-PLAN.md`, in the Terminal and Hub sections. Everything in this round is layout,
-gestures and timing, which is where almost every real bug in this project has actually been found — the unit
-tests can only prove that `rowsThatFit` is the true inverse of `height`, and they do.
+Rows **161–213** in `docs/TEST-PLAN.md` — the Terminal and Hub sections for the screens, and lane 4's Appearance
+table for the brush and the face screen. Everything in this round is layout, gestures and timing, which is where
+almost every real bug in this project has actually been found.
+
+What the unit tests can carry, they do: `TerminalGeometryTest` proves `rowsThatFit` is the true inverse of
+`height` and now also that the equipment card cannot silently cost the grid a row, and `PaintScopeTest` pins the
+"everything touching" flood fill — a capped fill has exactly the failure modes a person in a world cannot see,
+since painting one block too few in a wall of a hundred looks like success from inside the game.
+
+Three rows to be deliberate about:
+
+- **202** — sneak-scroll with a Config Card. This is the regression above; it needs checking rather than assuming.
+- **207** — face edits survive a world reload, *and* putting every face back leaves nothing behind. The second
+  half is the one that catches a paint map that has stopped pruning itself.
+- **209** — the network copy and its undo. It is the row the whole undo mechanism exists for.

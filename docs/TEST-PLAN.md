@@ -21,7 +21,8 @@ Write in **Result**: `OK`, or _what actually happened_. Leave it blank if you di
 "not run", and that is a real and useful answer. **Do not write `cant check`**: if a row is blocked by an
 earlier failure, write `blocked by <row>` so it comes back next round instead of being explained away.
 
-★ marks a row that has **never been tested**. There are 112 of them, and 42 are lane 4.
+★ marks a row that has **never been tested**. There are 164 of them out of 213 rows — rounds 4 and 5 both
+added more than a sitting's worth, and lane 4 is where most of them are.
 
 ---
 
@@ -272,6 +273,10 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 194 ★ | Press **?** on any screen                                                                    | The manual opens **two-pane**: chapter list on the left, page on the right, at the chapter for that screen. The footer says which screen you came from |        |
 | 195 ★ | Click three different chapters in the list, then use **<** and **>**                          | The list jumps straight to a chapter; the arrows still turn pages within one and roll into the next |        |
 | 196 ★ | Salvage Bench: queue an enchanted tool and a tool that holds items                            | Each refused row's second line is **red**, not amber. The summary beside the button is red too, except the offline notice which stays amber |        |
+| 197 ★ | Open any terminal and look left of the player's inventory                                    | A narrow card under the icon rail with **five slots**: helmet, chestplate, leggings, boots and a shield outline. No header on it |        |
+| 198 ★ | Drag a chestplate from the grid into that card, and drag the worn one out                    | It equips and unequips — the sound plays and it appears on your body. Boots refuse the helmet slot |        |
+| 199 ★ | Shift-click a worn helmet in that card, then turn the keep letter **A** on and press quick deposit | Shift-click deposits it to the network like any other slot. With **A** on, quick deposit leaves all five alone and they carry the amber corner |        |
+| 200 ★ | Resize the grid to 3 rows and to 12, and open a Crafting Terminal                            | The equipment card stays beside the inventory card at every size, and never hangs below it. Row 161's row counts are **unchanged** by it |        |
 
 ## 3B. Hub screen (§6)
 
@@ -327,16 +332,29 @@ the item most likely to be missing from a creative bar you have already set up.
 | 119 ★ | Look at a wall with a Terminal, a Crafting Terminal, an Artisan Bench and a Salvage Bench in it    | All four share one frame and are told apart **only** by the marking on their front. Say plainly whether that reads or not  |        |
 | 120 ★ | Look at the same wall from 8 blocks, then 20                                                       | Still four different blocks at 8. Say where it stops working                                                              |        |
 | 121 ★ | Hold a Terminal, a Hub, a Cable and an Import Node in your hotbar                                  | Four different icons. The Terminal's icon shows its **front**, not a screen on every side                                  |        |
-| 122 ★ | Paint Brush in hand, dye in the other, right-click a trim; then a Hub; then a Terminal             | All three take the dye. **The frame colours and the marking does not** — that is the whole point of the split              |        |
+| 122 ★ | Paint Brush with the wheel on **Recolour**, dye in the other hand, right-click a trim; then a Hub; then a Terminal | All three take the dye. **The frame colours and the marking does not** — that is the whole point of the split              |        |
 | 123 ★ | Right-click a trim with a **dye in hand and no brush**                                             | Nothing happens. Every appearance change needs the brush now, and a Hub clicked with planks **opens** instead of painting  |        |
-| 124 ★ | Brush in hand, oak planks in the other, right-click a Storage Terminal's front                     | Wears oak planks — **and keeps its screen.** A camouflaged terminal must still be usable                                   |        |
+| 124 ★ | Brush with the wheel on **Wear a block**, oak planks in the other hand, right-click a Storage Terminal's front | Wears oak planks — **and keeps its screen.** A camouflaged terminal must still be usable                                   |        |
 | 125 ★ | Sneak-right-click that terminal with the brush                                                     | Facade strips, the plank comes back                                                                                       |        |
-| 126 ★ | Brush in hand, **empty** other hand, right-click a Storage Link's top face; then the same face again | The marking on that face disappears, then comes back. The block stays a solid cube either way                             |        |
+| 126 ★ | Brush with the wheel on **Faces**, right-click a Storage Link, turn **Top** off in the screen, then on again | The marking on that face disappears, then comes back. The block stays a solid cube either way |        |
 | 127 ★ | Hide a face, then **reload the world**                                                             | Still hidden. Hide it, put it back, reload — nothing saved, nothing left behind                                            |        |
 | 128 ★ | Hold a chest and try to facade a trim with it (brush in hand)                                       | Refused with a message. A chest is not a picture and must never be eaten to paint a wall                                   |        |
 | 129 ★ | Break a facaded trim                                                                               | Trim and donor both drop                                                                                                  |        |
 | 130 ★ | Hold the Tuner near facaded wiring                                                                 | Yellow outline on the facaded blocks, copper on the plain ones — unchanged from last round, checked because §8 moved       |        |
 | 131 ★ | Place a Storage Monitor on a wall with a solid block **directly in front of where you stand**       | The screen is still drawn. It used to be culled by that block — the cullface was on the wrong quad                          |        |
+| 201 ★ | Hold the Paint Brush and **sneak-scroll** three times                                               | The actionbar names *Wear a block* → *Recolour* → *Faces* and wraps. The brush's tooltip says the same thing. Scroll back and it goes the other way |        |
+| 202 ★ | Hold a **Config Card** and sneak-scroll                                                             | Its active slot still cycles. This stopped working two rounds ago when the whole listener was deleted with §8.2's frame materials — check it, do not assume |        |
+| 203 ★ | Hold a pickaxe, or nothing, and sneak-scroll                                                        | Your **hotbar selection** changes as normal. The mod only swallows the wheel when it actually used it |        |
+| 204 ★ | Wheel on **Recolour**, oak planks in the other hand, right-click a trim; then swap the hands' contents | Both refuse with a sentence naming what the mode wanted. **Nothing is spent** either time |        |
+| 205 ★ | Wheel on **Faces**, right-click a Storage Link                                                      | A screen opens: a net of the cube with Top / Bottom / North / East / West around it and **South on its own row**, "n of 6 showing", and what the block is wearing |        |
+| 206 ★ | Turn two faces off, press **Done**, walk round the block                                            | Those two markings are gone and the block is still a solid cube. Reopen the screen and it says the same thing |        |
+| 207 ★ | With face edits made, **reload the world**                                                          | Still as you left it. Put every face back the way it started and reload again — nothing saved, nothing left behind |        |
+| 208 ★ | Build a run of eight trims, edit one's faces, then **Copy faces onto → Everything touching**        | All eight take them. The actionbar says how many changed. A trim not touching the run is untouched |        |
+| 209 ★ | On a real network, **Copy faces onto → Everything on this network**, then **Undo last copy**        | Every block of that kind changes, and the undo puts them all back. Press Undo again: "Nothing to undo" |        |
+| 210 ★ | **Copy faces onto → The next block I click**, then click another block of that kind; repeat and click a **different** kind | The screen closes and the brush's tooltip says it is armed. The first click pastes and disarms. The second refuses, says why, and disarms anyway |        |
+| 211 ★ | On a block that is facaded, dyed **and** face-edited, press **Strip everything**                    | All three come off in one press and the donor block is handed back. It is **not** undoable, which is why the donor comes back |        |
+| 212 ★ | Open the face screen on a block that is not on a network and press the network copy                 | "This block is not on a network" — not silence, and not a copy of nothing |        |
+| 213 ★ | Leave the face screen open and have the block broken underneath it (second player, or /setblock)     | The screen closes itself rather than sending edits about a block that is gone |        |
 
 ### Cables (§4.16)
 

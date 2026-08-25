@@ -832,8 +832,8 @@ action (void overflow, exclusion, clearing a group) confirms first.
 Vanilla 16× sprite work, standard container screens, and every ergonomic detail Tom's is missing.
 
 **The screen is several detached tiles, not one panel** *(round 5)*. The mod's own card, the player's inventory
-card, an icon rail down the left and the scrollbar's card with the workstation tiles under it each carry their
-own vanilla frame, and each ends where its own content ends:
+card, an icon rail down the left with the equipment card under it, and the scrollbar's card with the workstation
+tiles under it each carry their own vanilla frame, and each ends where its own content ends:
 
 - **Two cards, not one slab.** One panel meant one width governed both halves — a nine-wide grid gave the
   inventory a strip with fourteen pixels of nothing in it, a sixteen-wide grid gave it a hundred and forty.
@@ -852,6 +852,14 @@ own vanilla frame, and each ends where its own content ends:
 - **A status strip** under the grid: how many of the network's item types you are looking at, and chips for the
   conditions that change what the grid means — a filter is on, part of the network is unreachable, a bench is
   present.
+- **Armour and the offhand**, in a narrow card under the icon rail — the one change in the round that is a new
+  capability rather than a new arrangement of an old one. A terminal could not swap armour before. It earns the
+  exception because the terminal is the screen you stand at to reorganise, and "close the terminal, open the
+  inventory, drag the chestplate, reopen the terminal" is four steps for the thing the screen in front of you is
+  already about. Five slots in one well, labelled by vanilla's own empty-slot outlines rather than by a header:
+  the card has to fit inside the inventory card's height or the whole composition grows and the item grid loses
+  a row. Shift-clicking one deposits it into the network like any other slot, and the keep list's **A** and
+  **O** letters protect them from quick deposit exactly as they always did.
 - The **resize grip** moved to the mod card's bottom-right corner, since the scrollbar it used to sit under is
   no longer there.
 
@@ -971,8 +979,12 @@ axis: more choices, no scrolling, and they already worked on every block. Two co
 
 - **An existing world's blocks change appearance once, on load**, falling back to the base coat. Nothing breaks;
   they were only ever a texture.
-- **Sneak-scroll becomes free again**, which the Config Card (§4.12) is already using. Two features competing for
-  one gesture was going to be a problem shortly regardless.
+- **Sneak-scroll becomes free again**, which the Config Card (§4.12) is already using and which §8.3's Paint
+  Brush took up in round 5. Two features competing for one gesture was going to be a problem shortly regardless;
+  three of them share it now, and they share it by *which item is in your main hand*, which is the only
+  disambiguation a player can see. **The removal took the whole listener with it and nobody noticed for a
+  round** — the Config Card's cycling is documented in §4.12 and had simply stopped existing. Round 5 put it
+  back.
 
 Dyes stay. Sixteen colours multiplied over one base coat is the cheap axis, and it survives the split untouched.
 
@@ -983,15 +995,27 @@ Appearance is one item's job now, and it is not the Tuner's. *(Round 4: the Tune
 which is round 3's request taken literally: *"changing color and texture should be done while using a tool, not by
 hand, it's hard to do anything with a block in your hand"*.
 
-What happens is decided by the player's **other hand**, not by a modifier, because a modifier is a thing to be
-told and a hand is a thing to be seen:
+**Sneak-scroll while holding the brush chooses what a click does.** *(Round 5.)* Round 4 shipped a brush whose
+gestures were decided entirely by the other hand, which was the right rule and used every click the brush had —
+and §8.3's face screen needed one more. So the fifth gesture is not a click at all: it is the wheel, the same
+input §4.12's Config Card uses for its slots. The mode is on the brush's tooltip and on the actionbar as you
+scroll, so it is still a thing you can see rather than a thing to be told.
 
-| Other hand | Right-click one of our blocks |
-| --- | --- |
-| A block | Wear that block's appearance as a facade |
-| A dye | Recolour it (§8.2 — dyes stay) |
-| Empty | Show or hide the overlay on the **face you clicked** |
-| — | **Sneak**-right-click strips the facade; the donor pops out |
+| Mode | Right-click one of our blocks | Other hand |
+| --- | --- | --- |
+| **Wear a block** *(default)* | Wear that block's appearance as a facade | The donor block; it is spent |
+| **Recolour** | Recolour it (§8.2 — dyes stay) | The dye; it is spent |
+| **Faces** | Open the **face screen** for that block | — |
+| any | **Sneak**-right-click strips the facade; the donor pops out | — |
+| any | With a copy armed from the face screen: paste its faces here | — |
+
+The other hand still supplies the material, because a dye or a donor is a thing you have to be holding either
+way. What changed for a player who never touches the wheel is that the brush now says what it wanted instead of
+guessing: a dye in hand while the wheel is on *Wear a block* is a sentence, not a spent dye.
+
+**The empty-hand face toggle is gone**, and it is the one real loss in the change: clicking the face you meant
+was one click and it is now two. What it buys is a screen that can show all six faces at once — which the
+gesture never could — and the only place the copy-from scopes could have lived.
 
 Facadeable: cables and trims, Storage and Tool Links, the three nodes, terminal back faces, the hub and the
 wireless blocks — and every cable form of those (§4.16). Not the Storage Monitor: it is a two-pixel plate whose
@@ -1009,12 +1033,38 @@ the donor supports it. A whole storage wall can read as plain oak planks.
 one *(round 4: "hide the overlay")*. Drawing nothing at all was the alternative and it was rejected: it looks
 like a hole in a wall and it stops the block being a full cube for lighting.
 
-**The face screen is not built yet, and clicking a face is what replaces it for now.** The screen §8.3 has
-described since round 4's decisions — a list of six faces, a **multi-sided** option, and a **copy from** control
-for setting a wall of terminals at once — is the one part of this feature that is UI work, and it is deferred with
-the rest of the UI round. Clicking the face you mean is fewer steps than opening a list of six and finding it, so
-nothing is blocked; what is missing is doing a whole wall at once, and multi-sided, which §8.1 explains needs
-geometry this arrangement does not bake.
+**The face screen** *(round 5)*. Opened by the brush with its wheel on *Faces*. It draws a **net of the cube**
+rather than a list of six rows — six named rows are six things to read and a net is one glance — with the back
+face on a row of its own, since a net cannot show it. Turning a face off applies immediately; there is no OK
+button, because the block is right there behind the screen.
+
+It also carries **copy faces onto**, in three scopes:
+
+| Scope | What it reaches |
+| --- | --- |
+| The next block I click | Arms the brush. The next of our blocks you right-click gets these faces. |
+| Everything touching | Every block of the same kind reachable through touching blocks of that kind. |
+| Everything on this network | Every block of the same kind on the same network (§6). |
+
+**A copy carries the faces and nothing else** — not the facade, not the dye. Two reasons, and either alone
+would settle it. A facade costs the donor block and a dye costs the dye, so a copy that carried them would be a
+button that quietly spends a hundred items out of your pack, or refuses because it cannot; and a dye is not
+purely cosmetic, since under `colorSegregation` it is wiring (§3.2), so a cosmetics screen that copied it could
+split a network in half. The facade and the dye stay one-block gestures where the price is visible one block at
+a time.
+
+**The network scope is undoable rather than confirmed.** It can repaint a hundred blocks, and a confirmation
+dialogue asks a player to predict what a hundred blocks will look like where an undo lets them look. The undo is
+one step deep, faces only, and is **not saved** — it survives the screen closing and a walk across the base, not
+a server restart. A copy larger than 4096 blocks paints but records nothing, and says so.
+
+**Unloaded blocks are skipped, not loaded.** Reading a block's state is what says what its *default* face mask
+is, and forcing chunks in to answer that would make a cosmetics button the most expensive thing in the mod on a
+large base (§10). The message names how many blocks actually changed.
+
+**Multi-sided is not built.** §8.1 bakes the overlay on designed faces only, so "draw the marking on every face"
+needs a second model rather than a toggle. A control that toggled and did nothing would be worse than its
+absence; it is listed here so it is not mistaken for an oversight.
 
 ### 8.4 Facades never hide the network from you
 
