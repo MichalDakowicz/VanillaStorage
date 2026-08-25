@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vstorage:block/network_hub_oak"
+    "model": "vstorage:block/network_hub"
   }
 }

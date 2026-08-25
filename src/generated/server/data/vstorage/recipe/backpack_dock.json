@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "#minecraft:planks",
+    "K": "vstorage:storage_chip",
+    "L": "minecraft:leather"
+  },
+  "pattern": [
+    "LFL",
+    "FCF",
+    " K "
+  ],
+  "result": {
+    "id": "vstorage:backpack_dock"
+  }
+}

@@ -14,7 +14,6 @@ import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 import vstorage.VanillaStorage;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.registry.VSBlocks;
 import vstorage.registry.VSDataComponents;
 import vstorage.registry.VSItems;
@@ -38,26 +37,16 @@ import vstorage.salvage.UncraftRecipe;
  */
 public class VSRecipes extends RecipeProvider {
     /**
-     * The frame material each variant is built from. Four of these plus a chest and a chip is a terminal, so the
-     * mapping has to name something you can actually hold: planks for the woods, and the obvious block or ingot
-     * for the three mineral frames.
+     * The frame every one of these blocks is built from: any planks.
+     *
+     * <p>This used to be a map of fifteen materials to fifteen ingredients, and every recipe below was
+     * generated fifteen times so that the wood you used decided the block's frame material. §8.2 removed the
+     * frame materials, so what is left is one recipe per block and an ingredient that takes whatever wood the
+     * player happens to have — which is the more vanilla answer anyway, and the reason it can be a tag now is
+     * exactly that the result no longer has to remember which plank went in.</p>
      */
-    private static final Map<WoodVariant, ItemLike> FRAME_MATERIALS = Map.ofEntries(
-            Map.entry(WoodVariant.OAK, Items.OAK_PLANKS),
-            Map.entry(WoodVariant.SPRUCE, Items.SPRUCE_PLANKS),
-            Map.entry(WoodVariant.BIRCH, Items.BIRCH_PLANKS),
-            Map.entry(WoodVariant.JUNGLE, Items.JUNGLE_PLANKS),
-            Map.entry(WoodVariant.ACACIA, Items.ACACIA_PLANKS),
-            Map.entry(WoodVariant.DARK_OAK, Items.DARK_OAK_PLANKS),
-            Map.entry(WoodVariant.MANGROVE, Items.MANGROVE_PLANKS),
-            Map.entry(WoodVariant.CHERRY, Items.CHERRY_PLANKS),
-            Map.entry(WoodVariant.PALE_OAK, Items.PALE_OAK_PLANKS),
-            Map.entry(WoodVariant.BAMBOO, Items.BAMBOO_PLANKS),
-            Map.entry(WoodVariant.CRIMSON, Items.CRIMSON_PLANKS),
-            Map.entry(WoodVariant.WARPED, Items.WARPED_PLANKS),
-            Map.entry(WoodVariant.STONE, Items.STONE),
-            Map.entry(WoodVariant.DEEPSLATE, Items.DEEPSLATE),
-            Map.entry(WoodVariant.COPPER, Items.COPPER_INGOT));
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> FRAME =
+            net.minecraft.tags.ItemTags.PLANKS;
 
     /**
      * Vanilla's one upgrade chain, netherite over diamond (§4.15).
@@ -159,7 +148,7 @@ public class VSRecipes extends RecipeProvider {
                 .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
                 .save(this.output);
 
-        FRAME_MATERIALS.forEach(this::terminal);
+        this.terminal();
         // §4.6, §12 — the bench: a Crafting Terminal, an iron block and two chips. The one recipe in the mod
         // that consumes another of our blocks and does not carry its wood variant forward, because the bench is
         // metal and has no frame material of its own.
@@ -259,35 +248,25 @@ public class VSRecipes extends RecipeProvider {
                 .save(this.output.withConditions(
                         new net.neoforged.neoforge.common.conditions.ModLoadedCondition("sophisticatedcore")));
 
-        FRAME_MATERIALS.forEach(this::craftingTerminal);
-        FRAME_MATERIALS.forEach(this::armoryRack);
-        FRAME_MATERIALS.forEach(this::backpackDock);
-        FRAME_MATERIALS.forEach(this::monitor);
+        this.craftingTerminal();
+        this.armoryRack();
+        this.backpackDock();
+        this.monitor();
     }
 
     /**
      * One terminal recipe per frame material, its result carrying the matching wood variant so that building a
      * cherry terminal is a matter of using cherry planks rather than of configuring anything afterwards.
      */
-    private void terminal(WoodVariant variant, ItemLike frame) {
-        ItemStackTemplate result = new ItemStackTemplate(
-                VSBlocks.STORAGE_TERMINAL.get().asItem(),
-                DataComponentPatch.builder()
-                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
-                        .build());
-
-        this.shaped(RecipeCategory.REDSTONE, result)
-                .define('F', frame)
+    private void terminal() {
+        this.shaped(RecipeCategory.REDSTONE, VSBlocks.STORAGE_TERMINAL.get())
+                .define('F', FRAME)
                 .define('C', Items.CHEST)
                 .define('K', VSItems.STORAGE_CHIP.get())
                 .pattern("FCF")
                 .pattern("FKF")
                 .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
-                // Not save(output, String): that overload defaults to the minecraft namespace, which would file
-                // fifteen of our recipes under data/minecraft/.
-                .save(this.output, ResourceKey.create(
-                        Registries.RECIPE,
-                        VanillaStorage.id("storage_terminal_" + variant.getSerializedName())));
+                .save(this.output);
     }
 
     /**
@@ -313,66 +292,43 @@ public class VSRecipes extends RecipeProvider {
      * would have to pick a variant for you. Naming the material is the same rule the terminal's own recipe
      * already uses — "variant follows the wood used" — so the answer is predictable rather than arbitrary.
      */
-    private void craftingTerminal(WoodVariant variant, ItemLike frame) {
-        ItemStackTemplate result = new ItemStackTemplate(
-                VSBlocks.CRAFTING_TERMINAL.get().asItem(),
-                DataComponentPatch.builder()
-                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
-                        .build());
-
-        this.shapeless(RecipeCategory.REDSTONE, result)
+    private void craftingTerminal() {
+        this.shapeless(RecipeCategory.REDSTONE, VSBlocks.CRAFTING_TERMINAL.get())
                 .requires(VSBlocks.STORAGE_TERMINAL.get())
                 .requires(Items.CRAFTING_TABLE)
-                .requires(frame)
                 .unlockedBy("has_terminal", this.has(VSBlocks.STORAGE_TERMINAL.get()))
-                .save(this.output, ResourceKey.create(
-                        Registries.RECIPE,
-                        VanillaStorage.id("crafting_terminal_" + variant.getSerializedName())));
+                .save(this.output);
     }
 
     /**
-     * One Armory Rack per frame material (§4.13).
+     * The Armory Rack (§4.13).
      *
      * <p>Iron nuggets rather than ingots, and no Storage Chip: a rack is furniture, not network hardware. It
      * works as a plain gear cabinet with no network at all, and pricing it as if it were part of the network
      * would make players postpone the one block that fixes their tool problem.
      */
-    private void armoryRack(WoodVariant variant, ItemLike frame) {
-        ItemStackTemplate result = new ItemStackTemplate(
-                VSBlocks.ARMORY_RACK.get().asItem(),
-                DataComponentPatch.builder()
-                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
-                        .build());
-
-        this.shaped(RecipeCategory.DECORATIONS, result)
-                .define('F', frame)
+    private void armoryRack() {
+        this.shaped(RecipeCategory.DECORATIONS, VSBlocks.ARMORY_RACK.get())
+                .define('F', FRAME)
                 .define('N', Items.IRON_NUGGET)
                 .define('C', Items.CHEST)
                 .pattern("FNF")
                 .pattern("NCN")
                 .pattern("FNF")
                 .unlockedBy("has_chest", this.has(Items.CHEST))
-                .save(this.output, ResourceKey.create(
-                        Registries.RECIPE,
-                        VanillaStorage.id("armory_rack_" + variant.getSerializedName())));
+                .save(this.output);
     }
 
     /**
-     * One Backpack Dock per frame material (§4.9, §12).
+     * The Backpack Dock (§4.9, §12).
      *
      * <p>Leather and a chest, because that is what a dock is: a hook for somebody's bag and a way to reach into
      * it. The chip is what puts it on the network — unlike the rack, a dock with no network is a shelf with one
      * backpack on it, so the chip is honestly part of the price.
      */
-    private void backpackDock(WoodVariant variant, ItemLike frame) {
-        ItemStackTemplate result = new ItemStackTemplate(
-                VSBlocks.BACKPACK_DOCK.get().asItem(),
-                DataComponentPatch.builder()
-                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
-                        .build());
-
-        this.shaped(RecipeCategory.DECORATIONS, result)
-                .define('F', frame)
+    private void backpackDock() {
+        this.shaped(RecipeCategory.DECORATIONS, VSBlocks.BACKPACK_DOCK.get())
+                .define('F', FRAME)
                 .define('L', Items.LEATHER)
                 .define('C', Items.CHEST)
                 .define('K', VSItems.STORAGE_CHIP.get())
@@ -380,34 +336,24 @@ public class VSRecipes extends RecipeProvider {
                 .pattern("FCF")
                 .pattern(" K ")
                 .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
-                .save(this.output, ResourceKey.create(
-                        Registries.RECIPE,
-                        VanillaStorage.id("backpack_dock_" + variant.getSerializedName())));
+                .save(this.output);
     }
 
     /**
-     * One Storage Monitor per frame material (§4.8).
+     * The Storage Monitor (§4.8).
      *
      * <p>Cheap on purpose: a monitor is a label, and a label you hesitate to build is a label you do not build.
      * The chip is what puts it on the network; the glass pane is the face you read.
      */
-    private void monitor(WoodVariant variant, ItemLike frame) {
-        ItemStackTemplate result = new ItemStackTemplate(
-                VSBlocks.STORAGE_MONITOR.get().asItem(),
-                DataComponentPatch.builder()
-                        .set(VSDataComponents.WOOD_VARIANT.get(), variant)
-                        .build());
-
-        this.shaped(RecipeCategory.REDSTONE, result)
-                .define('F', frame)
+    private void monitor() {
+        this.shaped(RecipeCategory.REDSTONE, VSBlocks.STORAGE_MONITOR.get())
+                .define('F', FRAME)
                 .define('G', Items.GLASS_PANE)
                 .define('K', VSItems.STORAGE_CHIP.get())
                 .pattern("FGF")
                 .pattern("FKF")
                 .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
-                .save(this.output, ResourceKey.create(
-                        Registries.RECIPE,
-                        VanillaStorage.id("storage_monitor_" + variant.getSerializedName())));
+                .save(this.output);
     }
 
     /**

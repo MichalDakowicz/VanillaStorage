@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "F": "#minecraft:planks",
+    "G": "minecraft:glass_pane",
+    "K": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "FGF",
+    "FKF"
+  ],
+  "result": {
+    "id": "vstorage:storage_monitor"
+  }
+}

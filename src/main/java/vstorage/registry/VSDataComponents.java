@@ -5,7 +5,6 @@ import net.minecraft.core.registries.Registries;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import vstorage.VanillaStorage;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.settings.NodeSettings;
 import vstorage.wireless.WirelessLink;
 
@@ -18,12 +17,6 @@ import vstorage.wireless.WirelessLink;
 public final class VSDataComponents {
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, VanillaStorage.MOD_ID);
-
-    /** OVERVIEW §8 — the frame material of a block or its item form. Absent means {@link WoodVariant#DEFAULT}. */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<WoodVariant>> WOOD_VARIANT =
-            DATA_COMPONENTS.registerComponentType("wood_variant", builder -> builder
-                    .persistent(WoodVariant.CODEC)
-                    .networkSynchronized(WoodVariant.STREAM_CODEC));
 
     /**
      * OVERVIEW §4.7 — a Config Card's payload: one automation node's whole setup.

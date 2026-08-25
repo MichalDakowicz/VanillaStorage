@@ -18,7 +18,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import vstorage.cosmetic.TrimColor;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.network.NetworkGraphData;
 import vstorage.network.graph.NodeKind;
 import vstorage.registry.VSDataComponents;
@@ -39,8 +38,11 @@ import vstorage.registry.VSDataComponents;
  * </ul>
  */
 public abstract class NetworkNodeBlock extends Block {
-    /** OVERVIEW §8 — the frame material. On the blockstate so a trim can render without a block entity. */
-    public static final EnumProperty<WoodVariant> VARIANT = EnumProperty.create("variant", WoodVariant.class);
+    // OVERVIEW §8 — the frame material used to be a blockstate property here, one of fifteen. It is gone:
+    // §8.2 replaced the fifteen materials with one base coat, because they were a second appearance system
+    // competing with facades and facades win on every axis — more choices, no scrolling, and they already
+    // worked on every block. An existing world's blocks fall back to the base coat on load, which is the whole
+    // of the migration: they were only ever a texture.
 
     /**
      * OVERVIEW §8, §3.2 — the dye. Also on the blockstate, and for a second reason beyond colour: with
@@ -63,12 +65,9 @@ public abstract class NetworkNodeBlock extends Block {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(VARIANT, COLOR);
+        builder.add(COLOR);
     }
 
-    // ------------------------------------------------------------- the variant
-
-    /** The frame material a placement should use, taken from the item that was placed. */
     /**
      * Wears a donor block's appearance (§8).
      *
@@ -139,23 +138,6 @@ public abstract class NetworkNodeBlock extends Block {
     private static boolean isValidDonor(BlockItem donor) {
         Block block = donor.getBlock();
         return !(block instanceof NetworkNodeBlock) && !block.defaultBlockState().hasBlockEntity();
-    }
-
-    protected static WoodVariant variantOf(ItemStack stack) {
-        return stack.getOrDefault(VSDataComponents.WOOD_VARIANT.get(), WoodVariant.DEFAULT);
-    }
-
-    @Override
-    public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return this.defaultBlockState().setValue(VARIANT, variantOf(context.getItemInHand()));
-    }
-
-    @Override
-    public ItemStack getCloneItemStack(
-            LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
-        ItemStack stack = super.getCloneItemStack(level, pos, state, includeData, player);
-        stack.set(VSDataComponents.WOOD_VARIANT.get(), state.getValue(VARIANT));
-        return stack;
     }
 
     // -------------------------------------------------------- graph bookkeeping

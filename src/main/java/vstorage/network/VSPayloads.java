@@ -12,7 +12,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import java.util.Optional;
 import vstorage.block.NetworkNodeBlock;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.menu.HubMenu;
 import vstorage.menu.NodeMenu;
 import vstorage.menu.SalvageMenu;
@@ -21,7 +20,6 @@ import vstorage.network.payload.ClusterSettingsPayload;
 import vstorage.network.payload.CraftPlanPayload;
 import vstorage.network.payload.CraftQueryPayload;
 import vstorage.network.payload.CraftStartPayload;
-import vstorage.network.payload.CycleVariantPayload;
 import vstorage.network.payload.FlowQueryPayload;
 import vstorage.network.payload.FlowResultPayload;
 import vstorage.network.payload.GroupEditPayload;
@@ -59,8 +57,6 @@ public final class VSPayloads {
     private static void onRegisterPayloadHandlers(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(VERSION);
 
-        registrar.playToServer(
-                CycleVariantPayload.TYPE, CycleVariantPayload.STREAM_CODEC, VSPayloads::cycleVariant);
         // §4.7 — cards are inventory state rather than menus. The server verifies the hand still contains one,
         // which is the equivalent of a container-id check for a screen that never opens a container.
         registrar.playToServer(
@@ -278,35 +274,6 @@ public final class VSPayloads {
         return Optional.of(type.cast(open));
     }
 
-    /**
-     * Retextures a placed block one step along the variant list (OVERVIEW §8).
-     *
-     * <p>Everything a client could lie about is re-checked here: that the chunk is loaded, that the block really is
-     * ours, and that the player is close enough to have been looking at it. Being cosmetic is not a reason to
-     * trust the packet — it is a reason for the failure to be silent rather than a kick.
-     */
-    private static void cycleVariant(CycleVariantPayload payload, IPayloadContext context) {
-        Player player = context.player();
-        if (!(player instanceof ServerPlayer serverPlayer)) {
-            return;
-        }
-
-        BlockPos pos = payload.pos();
-        if (!serverPlayer.level().isLoaded(pos) || !withinReach(serverPlayer, pos)) {
-            return;
-        }
-
-        // Gated on the property rather than the class, to match the client gesture: the Armory Rack carries
-        // VARIANT without being a NetworkNodeBlock (§4.13).
-        BlockState state = serverPlayer.level().getBlockState(pos);
-        if (!state.hasProperty(NetworkNodeBlock.VARIANT)) {
-            return;
-        }
-
-        WoodVariant next = state.getValue(NetworkNodeBlock.VARIANT).cycle(payload.steps());
-        // UPDATE_ALL so the change reaches clients; the block is unchanged, so the graph sees nothing at all.
-        serverPlayer.level().setBlock(pos, state.setValue(NetworkNodeBlock.VARIANT, next), Block.UPDATE_ALL);
-    }
 
     /** Applies a Config Card slot choice after checking the packet still names a real card in the real hand. */
     private static void selectConfigCardSlot(SelectConfigCardSlotPayload payload, IPayloadContext context) {

@@ -11,7 +11,6 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.data.loot.BlockLootSubProvider;
-import vstorage.loot.CopyWoodVariantFunction;
 import vstorage.registry.VSBlocks;
 
 /**
@@ -19,8 +18,8 @@ import vstorage.registry.VSBlocks;
  *
  * <p>Every block drops itself, which is the only sane answer for storage infrastructure: losing a hub to a
  * mis-swing would be a punishment with no lesson in it. The one thing worth spelling out is
- * {@link CopyWoodVariantFunction} — without it a cherry trim would drop as oak, and the fifteen-material system
- * (OVERVIEW §8) would quietly stop working the first time anyone rearranged a wall.
+ * that there is nothing left worth spelling out: the frame-material copy this used to need went with the
+ * fifteen materials themselves (§8.2), so every block simply drops itself.
  */
 public class VSBlockLoot extends BlockLootSubProvider {
     private static final List<Block> BLOCKS = List.of(
@@ -75,8 +74,7 @@ public class VSBlockLoot extends BlockLootSubProvider {
                                 block,
                                 LootPool.lootPool()
                                         .setRolls(ConstantValue.exactly(1.0F))
-                                        .add(LootItem.lootTableItem(block)
-                                                .apply(CopyWoodVariantFunction.copyWoodVariant())))));
+                                        .add(LootItem.lootTableItem(block)))));
     }
 
     @Override

@@ -1,49 +1,7 @@
 {
   "variants": {
-    "variant=acacia": {
-      "model": "vstorage:block/beacon_uplink_acacia"
-    },
-    "variant=bamboo": {
-      "model": "vstorage:block/beacon_uplink_bamboo"
-    },
-    "variant=birch": {
-      "model": "vstorage:block/beacon_uplink_birch"
-    },
-    "variant=cherry": {
-      "model": "vstorage:block/beacon_uplink_cherry"
-    },
-    "variant=copper": {
-      "model": "vstorage:block/beacon_uplink_copper"
-    },
-    "variant=crimson": {
-      "model": "vstorage:block/beacon_uplink_crimson"
-    },
-    "variant=dark_oak": {
-      "model": "vstorage:block/beacon_uplink_dark_oak"
-    },
-    "variant=deepslate": {
-      "model": "vstorage:block/beacon_uplink_deepslate"
-    },
-    "variant=jungle": {
-      "model": "vstorage:block/beacon_uplink_jungle"
-    },
-    "variant=mangrove": {
-      "model": "vstorage:block/beacon_uplink_mangrove"
-    },
-    "variant=oak": {
-      "model": "vstorage:block/beacon_uplink_oak"
-    },
-    "variant=pale_oak": {
-      "model": "vstorage:block/beacon_uplink_pale_oak"
-    },
-    "variant=spruce": {
-      "model": "vstorage:block/beacon_uplink_spruce"
-    },
-    "variant=stone": {
-      "model": "vstorage:block/beacon_uplink_stone"
-    },
-    "variant=warped": {
-      "model": "vstorage:block/beacon_uplink_warped"
+    "": {
+      "model": "vstorage:block/beacon_uplink"
     }
   }
 }

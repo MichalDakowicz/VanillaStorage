@@ -1,8 +1,0 @@
-{
-  "parent": "vstorage:block/tinted_cube_orientable",
-  "textures": {
-    "front": "vstorage:block/armory_rack_front_bamboo",
-    "side": "vstorage:block/armory_rack_bamboo",
-    "top": "vstorage:block/armory_rack_bamboo"
-  }
-}

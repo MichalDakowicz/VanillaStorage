@@ -1,6 +1,0 @@
-{
-  "parent": "vstorage:block/tinted_cube_all",
-  "textures": {
-    "all": "vstorage:block/beacon_uplink_deepslate"
-  }
-}

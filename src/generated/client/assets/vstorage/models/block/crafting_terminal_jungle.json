@@ -1,8 +1,0 @@
-{
-  "parent": "vstorage:block/tinted_cube_orientable",
-  "textures": {
-    "front": "vstorage:block/crafting_terminal_front_jungle",
-    "side": "vstorage:block/crafting_terminal_jungle",
-    "top": "vstorage:block/crafting_terminal_jungle"
-  }
-}

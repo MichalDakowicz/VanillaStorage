@@ -4,14 +4,27 @@ Asked for in round 4: _"provide me a list of block texturtes needed for the mod,
 face that has a texture, if a face has a backround also that, full list and if block should have a model eg
 backpack dock would look very good as a model instead of a block so items could be visible inside"_.
 
-This is the complete inventory. It is derived from `data/VSModels.java`, `cosmetic/WoodVariant.java` and the three
-model templates in `assets/vstorage/models/block/`, not from a list kept by hand — so if a block is added and this
-file is not updated, the file is what is wrong.
+This is the complete inventory. It is derived from `data/VSModels.java` and the three model templates in
+`assets/vstorage/models/block/`, not from a list kept by hand — so if a block is added and this file is not
+updated, the file is what is wrong.
 
-**Every texture here already exists.** Nothing below is a missing file; the list is for redrawing the set, which
-is what §8's art direction will eventually need. Where a face's appearance is decided by something other than a
-PNG — a tint, a cull, an overlay drawn at runtime — that is said in the notes, because those are the parts an
-artist cannot see from the file names.
+## Where this stands right now
+
+**The fifteen frame materials are gone** (§8.2), and with them fourteen fifteenths of the textures:
+
+| | Then | Now | Next |
+| --- | --- | --- | --- |
+| Block textures | 405 | **27** | ~14 |
+| Models | 255 | **17** | 17 |
+| Recipes | ~90 | **30** | 30 |
+
+The 27 are the old oak set, kept as an interim so the game still draws something while the **base coat** lands.
+§8.1 is the destination: one shared background plus one transparent overlay per role, which takes 27 to about 14
+and makes a new block cost one file instead of thirty. Until that lands, every block still owns its whole
+appearance — the tables below describe what is on disk today, not what §8.1 asks for.
+
+**One file is knowingly wrong:** `item/wireless_crafting_terminal.png` is a byte-for-byte copy of the plain
+terminal's sprite. The two sit in the same hotbar and have to be distinguishable.
 
 ---
 
@@ -30,17 +43,11 @@ Three things combine, and only the first is a file:
    one case where a face has a "background": the facade is the whole picture, and the Tuner is what reveals what
    is underneath.
 
-### The fifteen frame materials
+### There is one of each
 
-Every block texture below exists **fifteen times**, once per `WoodVariant`, with the variant appended:
-
-```
-oak  spruce  birch  jungle  acacia  dark_oak  mangrove  cherry  pale_oak  bamboo
-crimson  warped  stone  deepslate  copper
-```
-
-So `storage_trim` means fifteen files, `storage_trim_oak.png` … `storage_trim_copper.png`. Sneak-scrolling a block
-cycles this, and breaking it drops the variant it was set to.
+There used to be fifteen of every texture below, one per frame material, cycled by sneak-scrolling a placed
+block. §8.2 removed the materials, the gesture and the blockstate property together, so `storage_trim` now means
+exactly one file: `storage_trim.png`. Appearance is facades and dyes.
 
 ---
 
@@ -52,19 +59,19 @@ Template `block/tinted_cube_all.json`. Texture slot `#all`. All six faces cull n
 
 | Block         | Texture stem          | Files |
 | ------------- | --------------------- | ----- |
-| Storage Trim  | `block/storage_trim`  | 15    |
-| Storage Link  | `block/storage_link`  | 15    |
-| Network Hub   | `block/network_hub`   | 15    |
-| Tool Link     | `block/tool_link`     | 15    |
-| Resonator     | `block/resonator`     | 15    |
-| Beacon Uplink | `block/beacon_uplink` | 15    |
-| Echo Anchor   | `block/echo_anchor`   | 15    |
+| Storage Trim  | `block/storage_trim`  | 1     |
+| Storage Link  | `block/storage_link`  | 1     |
+| Network Hub   | `block/network_hub`   | 1     |
+| Tool Link     | `block/tool_link`     | 1     |
+| Resonator     | `block/resonator`     | 1     |
+| Beacon Uplink | `block/beacon_uplink` | 1     |
+| Echo Anchor   | `block/echo_anchor`   | 1     |
 
 **Why these have no front face**, and it is a design decision rather than an omission: a Resonator's range is a
 sphere, an uplink's beacon can be in any direction, and which neighbour a Tool Link adopted is decided by which
 neighbour has a screen. A front face on any of them would be pointing at one of six possible answers.
 
-_Subtotal: 105 files._
+_Subtotal: 7 files._
 
 ### 2.2 Oriented cubes — a front, and one texture for everything else
 
@@ -72,9 +79,9 @@ Template `block/tinted_cube_orientable.json`. Three slots, two files:
 
 | Slot     | Faces it covers         | File                         |
 | -------- | ----------------------- | ---------------------------- |
-| `#front` | north (the facing side) | `<stem>_front_<variant>.png` |
-| `#side`  | south, west, east       | `<stem>_<variant>.png`       |
-| `#top`   | up **and down**         | `<stem>_<variant>.png`       |
+| `#front` | north (the facing side) | `<stem>_front.png` |
+| `#side`  | south, west, east       | `<stem>.png`       |
+| `#top`   | up **and down**         | `<stem>.png`       |
 
 `particle` is `#front`, so break particles take the front's colours.
 
@@ -84,20 +91,20 @@ template change as well as a file** — the slot already exists, it just points 
 
 | Block             | Stems                                          | Files | Rotation           |
 | ----------------- | ---------------------------------------------- | ----- | ------------------ |
-| Storage Terminal  | `storage_terminal`, `storage_terminal_front`   | 30    | 4-way (horizontal) |
-| Crafting Terminal | `crafting_terminal`, `crafting_terminal_front` | 30    | 4-way              |
-| Artisan Bench     | `artisan_bench`, `artisan_bench_front`         | 30    | 4-way              |
-| Salvage Bench     | `salvage_bench`, `salvage_bench_front`         | 30    | 4-way              |
-| Armory Rack       | `armory_rack`, `armory_rack_front`             | 30    | 4-way              |
-| Backpack Dock     | `backpack_dock`, `backpack_dock_front`         | 30    | 4-way              |
-| Import Node       | `import_node`, `import_node_front`             | 30    | **6-way**          |
-| Export Node       | `export_node`, `export_node_front`             | 30    | **6-way**          |
-| Stock Node        | `stock_node`, `stock_node_front`               | 30    | **6-way**          |
+| Storage Terminal  | `storage_terminal`, `storage_terminal_front`   | 2     | 4-way (horizontal) |
+| Crafting Terminal | `crafting_terminal`, `crafting_terminal_front` | 2     | 4-way              |
+| Artisan Bench     | `artisan_bench`, `artisan_bench_front`         | 2     | 4-way              |
+| Salvage Bench     | `salvage_bench`, `salvage_bench_front`         | 2     | 4-way              |
+| Armory Rack       | `armory_rack`, `armory_rack_front`             | 2     | 4-way              |
+| Backpack Dock     | `backpack_dock`, `backpack_dock_front`         | 2     | 4-way              |
+| Import Node       | `import_node`, `import_node_front`             | 2     | **6-way**          |
+| Export Node       | `export_node`, `export_node_front`             | 2     | **6-way**          |
+| Stock Node        | `stock_node`, `stock_node_front`               | 2     | **6-way**          |
 
 The three nodes use vanilla's `ROTATION_FACING`, so their front can point up or down as well. **Their front
 texture has to read at any of six angles**, which the four-way blocks' fronts do not.
 
-_Subtotal: 270 files._
+_Subtotal: 18 files._
 
 ### 2.3 The Storage Monitor — a thin panel
 
@@ -105,29 +112,29 @@ Template `block/tinted_monitor.json`, a box from `z=14` to `z=16` — two pixels
 
 | Slot     | Faces                 | UV                        | File                                  |
 | -------- | --------------------- | ------------------------- | ------------------------------------- |
-| `#front` | north (culled), south | full `0,0,16,16`          | `storage_monitor_front_<variant>.png` |
-| `#side`  | up, down              | `0,0,16,2` / `0,14,16,16` | `storage_monitor_<variant>.png`       |
-| `#side`  | west, east            | `14,0,16,16` / `0,0,2,16` | `storage_monitor_<variant>.png`       |
+| `#front` | north (culled), south | full `0,0,16,16`          | `storage_monitor_front.png` |
+| `#side`  | up, down              | `0,0,16,2` / `0,14,16,16` | `storage_monitor.png`       |
+| `#side`  | west, east            | `14,0,16,16` / `0,0,2,16` | `storage_monitor.png`       |
 
 The edge faces sample a **2-pixel strip** of the side texture, so only the outer two pixel columns and rows of
-`storage_monitor_<variant>.png` are ever visible. Everything drawn in its middle is wasted; a redraw should treat
+`storage_monitor.png` are ever visible. Everything drawn in its middle is wasted; a redraw should treat
 that file as a frame edge rather than as a face.
 
 **The count and the assigned item are drawn on top at runtime** by `client/render/StorageMonitorRenderer.java` —
 they are not part of the texture, and the front face is the background they sit on. Keep its centre quiet.
 
-_Subtotal: 30 files._
+_Subtotal: 2 files._
 
 ### 2.4 Grand total
 
 | Group                              | Files   |
 | ---------------------------------- | ------- |
-| Plain cubes (7 blocks × 15)        | 105     |
-| Oriented cubes (9 blocks × 2 × 15) | 270     |
-| Storage Monitor (2 × 15)           | 30      |
-| **Block textures**                 | **405** |
+| Plain cubes (7 blocks)             | 7       |
+| Oriented cubes (9 blocks × 2)      | 18      |
+| Storage Monitor                    | 2       |
+| **Block textures**                 | **27**  |
 | Item textures (below)              | 12      |
-| **Everything**                     | **417** |
+| **Everything**                     | **39**  |
 
 ---
 
@@ -215,9 +222,6 @@ cost a mesh per trim in a base that may have thousands. **Leave it a cube.**
 
 - **Draw undyed.** Every face is tinted at render time; a saturated texture cannot be dyed. Greys with a hint of
   the material's hue is the right register — look at how vanilla's own `white_wool` behaves under a banner tint.
-- **The fifteen variants are frame materials, not colour swatches.** `stone`, `deepslate` and `copper` are in the
-  list alongside twelve woods, so the set has to hold up in three quite different materials; dye is the axis for
-  colour, and this axis is texture.
 - **Fronts identify the block.** A Storage Terminal, a Crafting Terminal, an Artisan Bench and a Salvage Bench sit
   next to one another in a wall and are told apart _only_ by their front texture. They should be distinguishable
   at a glance and at a distance, not by reading a small detail.

@@ -25,7 +25,6 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 import vstorage.block.entity.BackpackDockBlockEntity;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.dock.DockStock;
 import vstorage.item.ConfigCardItem;
 import vstorage.network.NetworkGraphData;
@@ -57,30 +56,23 @@ import vstorage.settings.NodeSettings;
 public class BackpackDockBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    /** §8 — docks are named in the wood families, like the terminal and the rack. */
-    public static final EnumProperty<WoodVariant> VARIANT = NetworkNodeBlock.VARIANT;
 
     public BackpackDockBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.defaultBlockState()
-                .setValue(FACING, Direction.NORTH)
-                .setValue(VARIANT, WoodVariant.DEFAULT));
+                .setValue(FACING, Direction.NORTH));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(FACING, VARIANT);
+        builder.add(FACING);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return this.defaultBlockState()
-                .setValue(FACING, context.getHorizontalDirection().getOpposite())
-                .setValue(
-                        VARIANT,
-                        context.getItemInHand()
-                                .getOrDefault(VSDataComponents.WOOD_VARIANT.get(), WoodVariant.DEFAULT));
+                .setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
 
     @Override
@@ -230,7 +222,6 @@ public class BackpackDockBlock extends Block implements EntityBlock {
     public ItemStack getCloneItemStack(
             LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
         ItemStack stack = super.getCloneItemStack(level, pos, state, includeData, player);
-        stack.set(VSDataComponents.WOOD_VARIANT.get(), state.getValue(VARIANT));
         return stack;
     }
 }

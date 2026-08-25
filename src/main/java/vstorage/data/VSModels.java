@@ -21,7 +21,6 @@ import vstorage.block.ArmoryRackBlock;
 import vstorage.block.NetworkNodeBlock;
 import vstorage.block.StorageMonitorBlock;
 import vstorage.block.StorageTerminalBlock;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.registry.VSBlocks;
 import vstorage.registry.VSItems;
 
@@ -46,9 +45,9 @@ public class VSModels extends ModelProvider {
 
     @Override
     protected void registerModels(BlockModelGenerators blockModels, ItemModelGenerators itemModels) {
-        this.cubePerVariant(blockModels, VSBlocks.STORAGE_TRIM.get());
-        this.cubePerVariant(blockModels, VSBlocks.STORAGE_LINK.get());
-        this.cubePerVariant(blockModels, VSBlocks.NETWORK_HUB.get());
+        this.cube(blockModels, VSBlocks.STORAGE_TRIM.get());
+        this.cube(blockModels, VSBlocks.STORAGE_LINK.get());
+        this.cube(blockModels, VSBlocks.NETWORK_HUB.get());
         this.terminal(blockModels);
         // §4.5 — same shape as the terminal, its own front texture so the two are told apart in a wall.
         this.orientable(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), StorageTerminalBlock.FACING);
@@ -66,10 +65,10 @@ public class VSModels extends ModelProvider {
         // making a promise about direction that the mechanic does not keep.
         // §4.10 — a plain cube as well, and for the same kind of reason: which neighbour it adopted is decided
         // by which neighbour has a screen, so a front face would be pointing at one of six possible answers.
-        this.cubePerVariant(blockModels, VSBlocks.TOOL_LINK.get());
-        this.cubePerVariant(blockModels, VSBlocks.RESONATOR.get());
-        this.cubePerVariant(blockModels, VSBlocks.BEACON_UPLINK.get());
-        this.cubePerVariant(blockModels, VSBlocks.ECHO_ANCHOR.get());
+        this.cube(blockModels, VSBlocks.TOOL_LINK.get());
+        this.cube(blockModels, VSBlocks.RESONATOR.get());
+        this.cube(blockModels, VSBlocks.BEACON_UPLINK.get());
+        this.cube(blockModels, VSBlocks.ECHO_ANCHOR.get());
         this.monitor(blockModels);
         // §4.7 — the nodes are six-way, so the rotation dispatch is vanilla's own ROTATION_FACING rather than
         // the four-way one the terminal uses. Same fifteen models each; four more rotations of them.
@@ -77,39 +76,39 @@ public class VSModels extends ModelProvider {
         this.sixWay(blockModels, VSBlocks.EXPORT_NODE.get());
         this.sixWay(blockModels, VSBlocks.STOCK_NODE.get());
 
-        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_TRIM.get(), variantModel("storage_trim", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_LINK.get(), variantModel("storage_link", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(VSBlocks.NETWORK_HUB.get(), variantModel("network_hub", WoodVariant.DEFAULT));
+        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_TRIM.get(), blockModel("storage_trim"));
+        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_LINK.get(), blockModel("storage_link"));
+        blockModels.registerSimpleItemModel(VSBlocks.NETWORK_HUB.get(), blockModel("network_hub"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.STORAGE_TERMINAL.get(), variantModel("storage_terminal", WoodVariant.DEFAULT));
+                VSBlocks.STORAGE_TERMINAL.get(), blockModel("storage_terminal"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.CRAFTING_TERMINAL.get(), variantModel("crafting_terminal", WoodVariant.DEFAULT));
+                VSBlocks.CRAFTING_TERMINAL.get(), blockModel("crafting_terminal"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.ARMORY_RACK.get(), variantModel("armory_rack", WoodVariant.DEFAULT));
+                VSBlocks.ARMORY_RACK.get(), blockModel("armory_rack"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.BACKPACK_DOCK.get(), variantModel("backpack_dock", WoodVariant.DEFAULT));
+                VSBlocks.BACKPACK_DOCK.get(), blockModel("backpack_dock"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.STORAGE_MONITOR.get(), variantModel("storage_monitor", WoodVariant.DEFAULT));
+                VSBlocks.STORAGE_MONITOR.get(), blockModel("storage_monitor"));
 
         blockModels.registerSimpleItemModel(
-                VSBlocks.IMPORT_NODE.get(), variantModel("import_node", WoodVariant.DEFAULT));
+                VSBlocks.IMPORT_NODE.get(), blockModel("import_node"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.EXPORT_NODE.get(), variantModel("export_node", WoodVariant.DEFAULT));
+                VSBlocks.EXPORT_NODE.get(), blockModel("export_node"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.STOCK_NODE.get(), variantModel("stock_node", WoodVariant.DEFAULT));
+                VSBlocks.STOCK_NODE.get(), blockModel("stock_node"));
 
         blockModels.registerSimpleItemModel(
-                VSBlocks.ARTISAN_BENCH.get(), variantModel("artisan_bench", WoodVariant.DEFAULT));
+                VSBlocks.ARTISAN_BENCH.get(), blockModel("artisan_bench"));
 
         blockModels.registerSimpleItemModel(
-                VSBlocks.SALVAGE_BENCH.get(), variantModel("salvage_bench", WoodVariant.DEFAULT));
+                VSBlocks.SALVAGE_BENCH.get(), blockModel("salvage_bench"));
 
-        blockModels.registerSimpleItemModel(VSBlocks.TOOL_LINK.get(), variantModel("tool_link", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(VSBlocks.RESONATOR.get(), variantModel("resonator", WoodVariant.DEFAULT));
+        blockModels.registerSimpleItemModel(VSBlocks.TOOL_LINK.get(), blockModel("tool_link"));
+        blockModels.registerSimpleItemModel(VSBlocks.RESONATOR.get(), blockModel("resonator"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.BEACON_UPLINK.get(), variantModel("beacon_uplink", WoodVariant.DEFAULT));
+                VSBlocks.BEACON_UPLINK.get(), blockModel("beacon_uplink"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.ECHO_ANCHOR.get(), variantModel("echo_anchor", WoodVariant.DEFAULT));
+                VSBlocks.ECHO_ANCHOR.get(), blockModel("echo_anchor"));
 
         for (vstorage.crafting.CraftingUpgrade upgrade : vstorage.crafting.CraftingUpgrade.all()) {
             itemModels.generateFlatItem(VSItems.upgrade(upgrade).get(), ModelTemplates.FLAT_ITEM);
@@ -153,36 +152,34 @@ public class VSModels extends ModelProvider {
             TextureSlot.FRONT,
             TextureSlot.SIDE);
 
-    /** A plain cube whose every face is the variant's texture: the trim, the link and the hub. */
-    private void cubePerVariant(BlockModelGenerators blockModels, Block block) {
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(
-                                createCube(variant, block, blockModels)))));
+    /**
+     * A plain cube: the pipe, the trim, the link and the hub.
+     *
+     * <p>One model, where there used to be fifteen. §8.2 removed the frame materials, so there is nothing left
+     * for the blockstate to dispatch on and the block is a single model with a single texture — which is the
+     * whole point of the change: the model count and the texture count fell together.
+     */
+    private void cube(BlockModelGenerators blockModels, Block block) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                block, BlockModelGenerators.plainVariant(createCube(block, blockModels))));
     }
 
-    /**
-     * The terminal is oriented, so its state dispatches on the variant for the model and then rotates that model
-     * for the facing. Splitting it that way keeps it fifteen models instead of sixty.
-     */
+    /** The terminal is oriented: one model, rotated by its facing. */
     private void terminal(BlockModelGenerators blockModels) {
         this.orientable(blockModels, VSBlocks.STORAGE_TERMINAL.get(), StorageTerminalBlock.FACING);
     }
 
     /**
-     * A block with a front face: variant chooses the model, facing rotates it.
+     * A block with a front face: one model, rotated by its facing.
      *
-     * <p>Splitting the two dispatches is what keeps an oriented block at fifteen models rather than sixty —
-     * the rotation is a transform on the state, not four more files.
+     * <p>The dispatch used to be two-level — variant for the model, facing for the rotation — which was what
+     * kept an oriented block at fifteen models rather than sixty. With the variants gone it is one model and one
+     * rotation, and the comment is kept only to say why the shape is simpler than it was.
      */
     private void orientable(
-            BlockModelGenerators blockModels,
-            Block block,
-            net.minecraft.world.level.block.state.properties.EnumProperty<Direction> facing) {
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(
-                                createOrientable(variant, block, blockModels))))
+            BlockModelGenerators blockModels, Block block, net.minecraft.world.level.block.state.properties.EnumProperty<Direction> facing) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block, BlockModelGenerators.plainVariant(createOrientable(block, blockModels)))
                 .with(PropertyDispatch.modify(facing)
                         .select(Direction.NORTH, BlockModelGenerators.NOP)
                         .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
@@ -193,31 +190,26 @@ public class VSModels extends ModelProvider {
     /**
      * A block with a front face that may point in any of six directions (§4.7).
      *
-     * <p>The same variant-then-rotate split as {@link #orientable}, with vanilla's {@code ROTATION_FACING}
-     * doing the second half — reusing it rather than writing out six mutators means an up-facing node is
-     * rotated exactly the way an observer or a dispenser is, which is what makes it look placed rather than
-     * hand-turned.
+     * <p>Vanilla's own {@code ROTATION_FACING} rather than the four-way dispatch above, which is the only
+     * difference between the nodes and the terminals here.
      */
     private void sixWay(BlockModelGenerators blockModels, Block block) {
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(
-                                createOrientable(variant, block, blockModels))))
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block, BlockModelGenerators.plainVariant(createOrientable(block, blockModels)))
                 .with(BlockModelGenerators.ROTATION_FACING));
     }
 
     /** The monitor is two pixels deep and always faces the room, so it gets its own thin template. */
     private void monitor(BlockModelGenerators blockModels) {
         Block block = VSBlocks.STORAGE_MONITOR.get();
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(TINTED_MONITOR.createWithSuffix(
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(TINTED_MONITOR.create(
                                 block,
-                                "_" + variant.getSerializedName(),
                                 new TextureMapping()
-                                        .put(TextureSlot.FRONT, TextureMapping.getBlockTexture(block, "_front" + suffix(variant)))
-                                        .put(TextureSlot.SIDE, TextureMapping.getBlockTexture(block, suffix(variant))),
-                                blockModels.modelOutput))))
+                                        .put(TextureSlot.FRONT, TextureMapping.getBlockTexture(block, "_front"))
+                                        .put(TextureSlot.SIDE, TextureMapping.getBlockTexture(block)),
+                                blockModels.modelOutput)))
                 .with(PropertyDispatch.modify(StorageMonitorBlock.FACING)
                         .select(Direction.NORTH, BlockModelGenerators.NOP)
                         .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
@@ -225,31 +217,25 @@ public class VSModels extends ModelProvider {
                         .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
     }
 
-    private static Identifier createCube(WoodVariant variant, Block block, BlockModelGenerators blockModels) {
-        return TINTED_CUBE_ALL.createWithSuffix(
+    private static Identifier createCube(Block block, BlockModelGenerators blockModels) {
+        return TINTED_CUBE_ALL.create(
                 block,
-                "_" + variant.getSerializedName(),
-                new TextureMapping().put(TextureSlot.ALL, TextureMapping.getBlockTexture(block, suffix(variant))),
+                new TextureMapping().put(TextureSlot.ALL, TextureMapping.getBlockTexture(block)),
                 blockModels.modelOutput);
     }
 
-    private static Identifier createOrientable(WoodVariant variant, Block block, BlockModelGenerators blockModels) {
-        return TINTED_CUBE_ORIENTABLE.createWithSuffix(
+    private static Identifier createOrientable(Block block, BlockModelGenerators blockModels) {
+        return TINTED_CUBE_ORIENTABLE.create(
                 block,
-                "_" + variant.getSerializedName(),
                 new TextureMapping()
-                        .put(TextureSlot.TOP, TextureMapping.getBlockTexture(block, suffix(variant)))
-                        .put(TextureSlot.SIDE, TextureMapping.getBlockTexture(block, suffix(variant)))
-                        .put(TextureSlot.FRONT, TextureMapping.getBlockTexture(block, "_front" + suffix(variant))),
+                        .put(TextureSlot.TOP, TextureMapping.getBlockTexture(block))
+                        .put(TextureSlot.SIDE, TextureMapping.getBlockTexture(block))
+                        .put(TextureSlot.FRONT, TextureMapping.getBlockTexture(block, "_front")),
                 blockModels.modelOutput);
     }
 
-    private static String suffix(WoodVariant variant) {
-        return "_" + variant.getSerializedName();
-    }
-
-    private static Identifier variantModel(String name, WoodVariant variant) {
-        return VanillaStorage.id("block/" + name + suffix(variant));
+    private static Identifier blockModel(String name) {
+        return VanillaStorage.id("block/" + name);
     }
 
     // Taken from the registers rather than listed by hand: a block added later cannot then silently ship with

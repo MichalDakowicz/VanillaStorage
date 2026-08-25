@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vstorage:block/armory_rack_oak"
+    "model": "vstorage:block/armory_rack"
   }
 }
