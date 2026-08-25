@@ -82,6 +82,10 @@ public class VanillaStorageClient {
     private static void onRegisterRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         // OVERVIEW §4.8 — the monitor draws its item and its count on its own face.
         event.registerBlockEntityRenderer(VSBlockEntities.STORAGE_MONITOR.get(), StorageMonitorRenderer::new);
+        // §4.9 — the pack a dock is holding, drawn on its front. Round 4 asked for it: a wall of docks is meant
+        // to be a kit room, and as plain cubes they were indistinguishable from each other and from empty.
+        event.registerBlockEntityRenderer(
+                VSBlockEntities.BACKPACK_DOCK.get(), vstorage.client.render.BackpackDockRenderer::new);
     }
 
     private static void onRegisterScreens(RegisterMenuScreensEvent event) {

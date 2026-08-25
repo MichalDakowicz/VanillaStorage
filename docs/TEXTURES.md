@@ -170,7 +170,13 @@ A dock holds exactly one container item (§4.9) and its whole purpose is that yo
 full cube, a wall of docks is indistinguishable from a wall of anything else, and whether a dock is loaded is only
 answerable by clicking it.
 
-**Proposed shape:** a shallow bracket — a back plate against the wall and two short arms — with the docked item
+**Half of this is now built.** The pack is rendered on the dock's front face by
+`client/render/BackpackDockRenderer.java` — two thirds size, flattened, hanging just proud of the texture — which
+is the part a player asked to see and which needed no new art. It also needed the dock's block entity to start
+syncing what it holds; `setChanged` marks a chunk for saving and tells no client, which is the same mistake the
+facade sync made in the same round.
+
+**What is still proposed:** a shallow bracket — a back plate against the wall and two short arms — with the docked item
 rendered as a **held item entity** between them, the way an item frame renders its contents. That needs:
 
 - a new model `block/backpack_dock_frame_<variant>.json`, per variant, from a new template;
