@@ -1,12 +1,17 @@
 # Round 4 — what the test plan found, what changed, and what is left
 
-Branch: `fix/phase4-ui-round4`. Base: `main`. The round's results are the **Result** column of
-`docs/TEST-PLAN.md`, banked in commit `01870c3` before any code moved, together with the **USER NOTES** section
-the user wrote at the bottom of that file.
+Branch: `codex/phase4-config-card`. Base: `main` (which already carries the first eleven commits of the round).
+The round's results are the **Result** column of `docs/TEST-PLAN.md`, banked in commit `01870c3` before any code
+moved, together with the **USER NOTES** section the user wrote at the bottom of that file.
 
 **This round is not finished.** The write-up below is split so that is unambiguous: everything under
-[Fixed](#fixed) is committed and compiles; everything under [Not done yet](#not-done-yet) has a plan and no
-code. [Where to pick it up](#where-to-pick-it-up) is the resume instruction.
+[Fixed](#fixed) is committed and compiles; [Decisions](#decisions-the-user-has-made) records what has been
+settled and is now merely work; everything under [Not done yet](#not-done-yet) has a plan and no code.
+[Where to pick it up](#where-to-pick-it-up) is the resume instruction.
+
+The GUI mockups the last round of decisions was taken against are published at
+<https://claude.ai/code/artifact/f569a30e-d6bc-487a-851a-bfb66fadcf04> — worth reopening before touching a
+screen, because the base-coat diagram and the paint-brush layout are drawn there rather than described.
 
 ---
 
@@ -288,6 +293,214 @@ While connecting it, the new record's `List.copyOf` was found to reject its inte
 class initialisation. The immutable copy now preserves nulls, so a new blank card can actually be made; this was
 a runtime fault hidden by a compiling codec.
 
+### `5cbd738` — JEI can see the crafting planner
+
+_The note "crafting in the artisian bench still isnt compatible with jei"._
+
+The planner **is** the bench's crafting interface (§4.6) and JEI could not see a row of it.
+`TerminalScreen.hoveredCell` — the one thing JEI asks, because the item grid is not made of slots — answered from
+the grid unconditionally, including while the planner was drawn over the top. So pressing R on "12 iron ingots
+missing" looked up whatever grid cell was hidden behind the panel: the wrong recipe, with nothing to say it was
+wrong.
+
+Whatever is drawn on top now owns the answer, and the planner returns its row's rectangle with the item, because
+a lookup with no area gets highlighted somewhere else entirely. The Workstations view answers with nothing — its
+rows are blocks at coordinates, and a recipe lookup on "Furnace at 12, 64, -8" would be telling JEI about
+something the row does not mean. `PlannerOverlay.hovered` already existed and its javadoc already said "for JEI";
+nothing called it from there.
+
+### `65ac702` — Dragging an item out of JEI into a filter
+
+_The dragging half of "everywhere where an item can be selected allow dragging from jei and searching with a list
+of items in the network"._
+
+Every filter was written by clicking an item in your own inventory, which cannot reach an item you are not
+carrying — and for a filter that is the ordinary case. Three screens take drops now: the node filter, the Hub's
+Filter and Reserves tabs, and the Salvage Bench's Automation tab, through a two-method interface in the client
+package that names nothing of JEI's, so `compat/jei` stays the only place that knows a recipe viewer exists.
+
+Each zone does exactly what that screen's inventory click does, toggle included. Items only, because JEI drags
+fluids through the same handler. And a zone appears only where there is somewhere to put the item — a highlight
+that accepts a drop and silently does nothing is worse than no highlight.
+
+### `2a82df2` — A Backpack Dock you can read
+
+_The note "backpack dock would look very good as a model instead of a block so items could be visible inside"._
+
+§4.9's point is that a wall of docks is a kit room, and as plain cubes every dock looked identical to every other
+and to empty. The pack hangs on the front face now, two thirds size and flattened so it reads as hanging on the
+block rather than as a second block stuck to it.
+
+It needed the dock to start telling clients what it holds, which it never did: `setChanged` marks a chunk for
+saving and tells nobody, so a docked pack would have appeared only when something else forced a block update in
+that section. Same mistake the facade sync made earlier in this round, named in both places because neither is
+visible from the other.
+
+Renderer half only. The bracket silhouette is still `docs/TEXTURES.md` §4.1.
+
+### `3d3fcca` — The Tuner draws an outline
+
+_Row 8: "works good but how about an outline instead of particles with a VERY sligh hue"._
+
+One particle outside the centre of every exposed face reads as a swarm hovering around each block rather than as
+a shape — and for a chest wall it was one swarm per chest, so the thing the Tuner is most for (where does this
+cluster end?) was the hardest thing to make out. Particles now trace the **silhouette** of each group: a row of
+six chests is one long box, a wall is one rectangle. §4.2 has called it "a faint particle outline of cluster
+bounds" since the first draft.
+
+That needs the whole group known before anything is drawn, so the pass gathers first and draws second — which
+also lets a facaded trim be drawn in its own colour while being tested against the whole run it sits in, since a
+facade in the middle of a run is interior and a box around it would claim it was the end of something.
+
+Still particles rather than a drawn wireframe, deliberately: a line pass means holding a vertex buffer open
+across 26.2's submit-based pipeline, the part of the game that has changed most between versions, and this class
+has already once been reported as revealing nothing at all.
+
+The silhouette rule moved to `cosmetic/OutlineMath` — no Minecraft in it — with a test asking what the render
+pass never can: a lone block draws twelve edges, two side by side lose the four they share, the middle of a run
+of three keeps four, and a fully enclosed block draws nothing. That last case is where the old code drew six
+particles into solid rock.
+
+### `add6871`, `954a0d6` — The last lists on the shared chrome
+
+_The note about the UI generally._
+
+The terminal's grid scrollbar was hand-rolled, and worse, drew a full-height knob when there was nothing to
+scroll — which looks like a scrollbar you could drag. It goes through `VSPanel.scrollbar` now and disappears when
+the grid fits. The sort button gained a tooltip saying that shift reverses: round 4 asked for a-z and z-a
+ordering and the mod already had both, behind a modifier nobody was told about. Same shape of fix as the withdraw
+gestures on the cell tooltips — the feature existed and was invisible.
+
+`PlannerOverlay` and `StationOverlay` were the last two lists predating the kit. The planner gets the stripe and
+a scrollbar; the stripe earns its place there more than anywhere, because a plan is a tree drawn as indented rows
+of similar length and the eye loses its line halfway across. The Workstations view gets stripe, hover, scrollbar
+and clipped labels — the hover mattering most, since every row opens a station somewhere else in the world and
+nothing said which row the cursor was about to open.
+
+### `2b7f7db` — Mirrored priority
+
+_The note "priority auto reverse value import/export toggle (so if import is 10 export is -10)"._
+
+A fourth position on the axis button the Priority tab already has, rather than a checkbox beside it: that button
+answers "which number does this ladder write", and mirrored is another answer to the same question.
+
+The argument for it is the user's own, and it is the clearest statement anywhere of why §5.2 keeps the two
+priorities independent: _"if you have a cluster that holds a set item and it overflows, why take items from the
+correct to store cluster if it would be better to empty the overflow first"_. The cluster you most want a stack
+to land in is the one you least want it taken out of. Expressing that used to take two passes over the same
+ladder with the axis flipped in between.
+
+Mirrored around **zero**, not the ladder's middle: zero is a fixed point and the sign carries the meaning, while
+the middle moves whenever a cluster is added. The axis now owns writing and nudging rather than exposing two
+`writes*` booleans, because mirrored is the first axis where the two numbers are not the same number — a caller
+that tested the booleans and assigned one value to both would have silently turned mirrored into linked. The
+derived number draws in copper, because a number that changes when you edit a different number, drawn identically
+to one that does not, is the screen keeping a secret.
+
+### `7579433` — The spec catches up with four decisions
+
+No code. §4.16 is new and restores **pipes**; §1's non-goal is qualified rather than deleted; §8 is rewritten
+around one base coat. See [Decisions](#decisions-the-user-has-made) for what was settled and why.
+
+### `63aaacf` — The fifteen frame materials are gone
+
+_The note "remove scroll type changeing, replace with trimming fully". 889 files, −8830 lines._
+
+Gone: the `WoodVariant` enum, the blockstate property on fifteen blocks, the `wood_variant` data component,
+`CopyWoodVariantFunction` and the whole loot-function registry it was the only member of, `CycleVariantPayload`
+and its server handler, and the sneak-scroll gesture in `VSClientInput`.
+
+```
+block textures  405 -> 27
+block models    255 -> 17
+recipes          ~90 -> 30
+```
+
+The models collapse because there is nothing left for a blockstate to dispatch on: an oriented block was fifteen
+models and a rotation, and is now one model and a rotation.
+
+The recipes collapse for a subtler reason worth keeping. Each of the five per-material recipes existed fifteen
+times because the wood you used decided the result's frame material, and a shapeless ingredient matches an item
+rather than its components — so a recipe with one terminal in it could not tell a cherry terminal from an oak one
+and had to be told which to make. With no material to carry, the frame becomes `#minecraft:planks` and takes
+whatever wood you have, which is the more vanilla answer anyway. **The Crafting Terminal recipe is now exactly
+what §12 always sketched** — a terminal and a crafting table — having lost the extra plank it only ever needed for
+that disambiguation.
+
+The 27 textures are the old oak set, kept as the interim look while the base coat lands. `docs/TEXTURES.md` states
+the new counts and says plainly that they are an interim rather than the destination.
+
+One side effect worth having: sneak-scroll is a free gesture again, and the Config Card is already using it.
+
+---
+
+## Decisions the user has made
+
+Everything in this section is settled. It is recorded here so that picking any of it up does not mean
+re-litigating it, and so the reasoning survives the conversation it was decided in.
+
+### Cables were planned all along
+
+The premise this document doubted in `4f28a43` was right and the doubt was wrong. The user: _"so if cables werent
+in overview that was somewhere lost along the way, they were initially planed"_. They are restored as **§4.16
+Pipes** rather than treated as new scope.
+
+| Question | Decision |
+| --- | --- |
+| What is a pipe? | A Storage Trim that is thin instead of a full cube. Same wiring, same network, **no new logic** — the network is still adjacency (§3.3), still no channels or bandwidth. |
+| Pipes and trims together? | **Freely mixed.** One network. Trims stay the full-block option you facade into a wall; pipes are the ones you want to see. |
+| Which blocks get a pipe form? | _"all functionall block have a pipe variant … but not blocks like the terminal, hub, just the linking blocks or with export/import utility"_ — so Trim, Storage Link, Import, Export, Stock and Tool Link. Not the hub, either terminal, the benches, the rack, the monitor or the wireless blocks: those are things you stand at. |
+| Facades? | _"also facaded versions of all pipes needed"_ — every pipe form takes one, and a facaded pipe draws the donor block whole. |
+
+### The wrench is the Tuner, and it configures topology only
+
+_"i only want it as a tool to config the pipe linking, cant really do that without a tool logicaly"_, and
+separately _"make it be the wrench for pipes"_ — so **no new wrench item**. The Tuner keeps revealing the network
+and gains the job; the Paint Brush takes the "hold the Tuner to paint" job off it, which leaves both items doing
+one nameable thing.
+
+**§1's non-goal is qualified, not deleted.** The table forbade "wrench-walking to configure anything"; it now
+forbids configuring *settings*, with pipe topology as the one stated exception. The distinction is real and worth
+keeping stated: _"these two runs must not join"_ is not a sentence the Hub's list of clusters can express, because
+the answer is a place and neither run is a cluster.
+
+- Right-click a pipe's face cuts the link to that neighbour; right-click it again restores it.
+- **No restore-all-six gesture**, at the user's explicit request: _"no restore all six, it will be annoying
+  because sometimes you need to be shifting to access the pipe"_. Sneak is how you reach a pipe you are standing
+  on, so sneak cannot also mean something else here.
+- Cutting really splits the network when that face was the only path (§3.3). Each half then needs its own hub, and
+  the existing hubless and two-hub states already say so.
+- An import, export or stock pipe keeps its target from placement, as the block form does, so the Tuner never
+  re-points one. Cutting and targeting are different jobs and only the first needs a tool.
+
+### One base coat, and faces on top of it
+
+_"one is enough an initial texture for this mod, which i will pick based on the finished crafting recipies, and
+the rest variants will be from facading"_.
+
+§8.1: one shared background for the whole mod, plus one transparent 16×16 overlay per **role** — terminal,
+crafting, import, export, stock, bench, salvage, rack, dock, monitor, link, hub. A decorated face draws two quads
+at the same coordinates, which is what vanilla does for a lit furnace's front.
+
+- **405 → about 14 textures**, and a new block costs **one** file instead of thirty.
+- A facade replaces the base coat and **leaves the overlay**, so a terminal disguised as oak planks still has its
+  screen. Today a facade has to hide the whole texture.
+- A pipe is one overlay and a slim model, not a texture set — which is most of why pipes got cheap between the
+  doubt in `4f28a43` and now.
+- The user picks the actual base texture once the recipes are final, so the plumbing can land against a
+  placeholder and nothing is blocked on drawing.
+
+### Hiding a face means hiding the overlay
+
+_"hide the overlay"_. The base coat stays, so the block is still a block — just an anonymous one. Drawing nothing
+at all was the alternative and was rejected: it reads as a hole in a wall, and it stops the block being a full
+cube for lighting.
+
+### Mirrored priority mirrors around zero
+
+_"around 0, and to the system it makes sense when you think about it"_ — with the routing argument quoted in the
+`2b7f7db` entry above. Shipped.
+
 ---
 
 ## Not done yet
@@ -301,76 +514,53 @@ re-deciding it.
 | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | **16** — keybind flagged as conflicting with Jump                                 | **No code change.** The user answered their own row: "flagged as conflict but thats normal behaviour". The expectation in the test plan is wrong, not the mod. Fix the _plan's_ Expect column when the plan is next edited, and say so. |
 
-### The UI work, which is the user's stated priority
+### The build order, and why it is this order
+
+Three of the four decisions above change each other, so the sequence is not arbitrary:
+
+| # | Work | Size | Why here |
+| --- | --- | --- | --- |
+| 1 | **Base coat and overlays** (§8.1) | Large | Everything else depends on it. Splitting the texture into background plus role overlay is what makes "hide a face" mean anything and what makes a pipe one overlay rather than a texture set. New model templates and a datagen pass; can land against placeholder overlays, so nothing waits on art. |
+| 2 | **Paint Brush** (§8.3) | Medium | Needs the overlays to exist before "hide this face" is expressible. New item, plus the face screen drawn in the review artifact. Takes the "hold the Tuner to paint" gate off the Tuner. |
+| 3 | **Pipes** (§4.16) | Large | Six blocks — Pipe, Link Pipe, Import/Export/Stock Pipe, Tool Pipe — plus six cut-state booleans read by the connectivity walk, plus the Tuner gesture. Cheap on the base coat and expensive without it, which is the whole argument for doing 1 first. |
+| 4 | **Network-item search** | Medium | The dragging half is done (`65ac702`). What is left is a searchable list of what the network *holds*, which needs a sync path neither `HubMenu` nor `NodeMenu` has — neither is sent the item list. That packet is the real cost, not the widget. |
+| 5 | **Backpack Dock bracket** | Small | `docs/TEXTURES.md` §4.1. The renderer is done (`2a82df2`) so the pack is already visible; what is left is the block's own silhouette — a template, a model and a collision shape. One model now rather than fifteen, since the variants went. |
+
+### Notes toward the base coat, so the next session does not re-derive them
+
+- The three templates in `assets/vstorage/models/block/` — `tinted_cube_all`, `tinted_cube_orientable`,
+  `tinted_monitor` — are where the second quad goes. Each decorated face needs the overlay drawn a hair proud of
+  the base coat at the same coordinates; vanilla's lit-furnace front is the reference.
+- **Every face already carries `tintindex: 0`** and that must survive, or dyes stop working. The overlay probably
+  wants *no* tint index, so a dyed block tints its frame and not its screen — worth checking against a dyed
+  terminal before committing to it.
+- `VSModels` is already down to four generator methods with no variant dispatch, which is the shape this change
+  wants. The texture mapping is the only part that grows: `#all` becomes `#base` plus `#overlay`.
+- The 27 interim textures are the old oak set. Ten of them are `_front` files that become the overlays almost
+  directly; the other seventeen collapse into the single base coat.
+
+### The UI work — mostly done, and what is left of it
 
 The user was explicit: _"really try with the ui its the most important part of the mod ... a nice ui will get more
 users than a functional mod"_, and gave a reference — the layout of
 [Extended Terminal](https://modrinth.com/mod/extended-terminal) (repo `mc-myo-s-mod/ExtendedTerminal`), **but
-vanilla-looking, not AE2-looking**. Note the repo is an AE2 addon, so its _appearance_ is the wrong half to copy;
-what is wanted is its ergonomics — a large scrollable grid, search at the top, icon controls in a column, tabbed
-side panels.
+vanilla-looking, not AE2-looking**. The repo is an AE2 addon, so its _appearance_ is the wrong half to copy; what
+is wanted is its ergonomics — a large scrollable grid, search at the top, icon controls in a column, tabbed side
+panels.
 
-The shared kit now exists (`VSPanel`: `tab`, `row`, `header`, `scrollbar`, `clip`, `durabilityBar`, plus the
-`STRIPE`/`RULE`/`SELECT`/`GOOD`/`WARN`/`DANGER`/`WHOLE` palette). The Salvage Bench and node screen were rebuilt;
-the Hub has tabs, steppers, cluster picking, and all five of its lists now use the shared rows and scrollbars.
-**What is left is the remaining screens**, in this order of payoff:
+`VSPanel` is now the shared kit (`tab`, `row`, `header`, `scrollbar`, `clip`, `durabilityBar`, plus the
+`STRIPE`/`RULE`/`SELECT`/`GOOD`/`WARN`/`DANGER`/`WHOLE` palette) and **every list in the mod is on it**: the
+Salvage Bench and node screen were rebuilt, the Hub has tabs, steppers, cluster picking and five shared lists, and
+the terminal's grid plus both overlays followed in `add6871` and `954a0d6`.
 
-1. **`TerminalScreen`** (~1100 lines) — the grid itself is fine; the chrome around it is what needs the kit: the
-   search well, a proper icon column for sort/craft/stations rather than a row of text buttons, and empty states.
-2. **`PlannerOverlay`** and **`StationOverlay`** (~700 and ~260 lines) — both draw lists over the grid and both
-   predate the kit.
-3. **The Backpack Dock's bracket silhouette** — `docs/TEXTURES.md` §4.1. Its renderer is done (`2a82df2`), so
-   the pack is already visible; what is left is the block's own shape, which needs a new template, fifteen models
-   and a collision-shape change.
+What is left is a judgement call rather than a gap, and it needs the user's eye before the work:
 
-### Features asked for and not started
-
-| Note                                                                                                                                                                                                            | Size          | First step                                                                                                                                                                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cables** and a **wrench** — see the section below. **Blocked on a decision, not on work.** | Large | The premise does not hold: the overview does not want cables, and it names a wrench as a hard non-goal. |
-| **Network-item search everywhere an item can be picked**                                                                                                                                                        | Medium        | The **dragging** half is done (`65ac702`). What is left is a searchable list of what the network actually holds, which needs a sync path neither `HubMenu` nor `NodeMenu` has — neither is sent the item list. That packet is the real cost here, not the widget. |
-
-### Cables and the wrench — a decision, not a task
-
-The note reads: *"add CABLES as were wanted in overwiew.md with inport and export and stock cables, and add a
-wrench that could unlink and break them instant with a right click, normanlly breakable too but needs time"*.
-
-**The overview does not want either of these, and it says so twice.** This was checked before designing anything,
-which is what the note asked for:
-
-- **Cables are not in `OVERVIEW.md` at all.** Not as a feature, not as a roadmap item, not as a non-goal. The
-  nearest thing to them is the non-goals table's *"Machines, processing chains, multiblocks — that is AE2/RS
-  territory"*.
-- **The wrench is a hard non-goal, by name.** The §1 table lists *"Wrench-walking to configure anything"* with the
-  reason *"All tuning happens in one screen (§6)"*, and pillar 4 is *"One configuration surface — the Hub screen,
-  visual and clickable, **never a handheld wrench**"*. §6 repeats it: *"No wrench, no walking, no per-block
-  screens."*
-
-So this is the third case in the round of "the spec says X and the report wants not-X", and unlike rows 16 and
-103 the report is asking for the *spec* to change rather than pointing out that it already agreed. That is the
-user's call to make, and it is worth making with two things in front of it:
-
-**There is a reading that breaks nothing.** The mod's cables already exist — a Storage Trim *is* wiring, and the
-network is built from adjacency, so a "cable" would need no new logic at all. It would be a **slimmer shape** for
-wiring and for the three node roles, so a run across a room reads as a line rather than as a row of full blocks.
-Nothing about that touches the non-goals: no energy, no channels, no bandwidth, no processing. And the wrench as
-asked for **configures nothing** — it unlinks and breaks — so it misses the letter of the non-goal, which is
-specifically about wrench-walking to *configure*. It still grazes pillar 4's spirit, and "instant break with a
-right-click" is a second way to remove a block that the pickaxe already removes.
-
-**The cost is mostly art and datagen, not logic.** A connected cable needs six boolean connection states, which
-as whole blockstates is 64 combinations × 15 frame materials = 960 models. The way out is a multipart blockstate —
-one core plus six arms, seven models per material, 105 in total — plus new collision shapes and a new template.
-That is a bigger art and datagen job than anything else left on this list, for a change that is visual rather
-than functional.
-
-**A cheaper thing that may be what was actually wanted:** the user's complaint about trims elsewhere is that a
-run of them reads as a wall. If the goal is "wiring should look like wiring", a thin *non-connected* variant — one
-model per material, no blockstate explosion — gets most of that for a twentieth of the work, and can be tried
-first.
-
-None of this is refused. It is the one item on the list that should not be started until somebody says which of
-the three it is.
+- **The terminal's control row is still text buttons** where the reference has an icon column. Doing it means
+  drawing icons, which is the same art conversation as the base coat — so it is worth waiting for that rather
+  than drawing a set that then has to match a new frame.
+- **The two rebuilt screens have never been in a game.** The mockups in the review artifact are the closest
+  anybody has looked at them. The row that most needs a real look is the second line of every list row, where a
+  name, a count, a source and a bar all had to fit.
 
 ---
 
@@ -382,20 +572,16 @@ git status --short --branch      # the round-4 commits are now on the current br
 ./gradlew build                  # must pass before anything else
 ```
 
-With the UI work deferred for now, continue in this order:
+Then, in order:
 
-1. **Read this file's [Not done yet](#not-done-yet) section**, and `docs/TEST-PLAN.md`'s **USER NOTES** block —
-   that is the user's own backlog and it is the authority on priority.
-2. **Artisan Bench JEI transfer** is the next self-contained non-UI feature. Its terminal counterpart shows the
-   packet and validation shape; keep the bench's recipe-slot geometry in one adapter rather than guessing from
-   the terminal's 3×3.
-3. **Shared item picker** comes next: JEI drag and network search need the same behaviour in node, Hub filter,
-   Salvage automation and dock configuration. It is a widget, not a per-screen patch.
-4. **Cables and wrench** remain the large design task after those. Read OVERVIEW before starting: every link
-   block may have a cable variant, and the wrench's instant right-click must coexist with ordinary slow breaking.
-5. **Do not re-run the test plan rows already marked fixed above** until a new build is in the user's hands —
-   they run the game, we do not. When the branch is ready for another round, the rows to send back are: 7, 26,
-   27, 31, 46–53, 61–65, 76–82, 85, 86, 95, 98, 99, 101, 109–114.
+1. **Read [Decisions](#decisions-the-user-has-made) first.** Nothing in it is open. Re-opening a settled question
+   costs the user a second answer to a question they already gave.
+2. **Base coat and overlays** is step 1 of the build order above, and the notes toward it are there so this does
+   not start from scratch. It can ship against placeholder overlays.
+3. **Then the Paint Brush, then pipes.** The order matters — see the table.
+4. **Do not re-run the test plan rows already marked fixed** until a new build is in the user's hands: they run
+   the game, we do not. When the branch is ready, the rows to send back are 7, 26, 27, 31, 46–53, 61–65, 76–82,
+   85, 86, 95, 98, 99, 101, 109–114.
 
 Two rows need their **Expect** column corrected rather than re-running, and both are the plan being wrong rather
 than the mod:
@@ -408,8 +594,11 @@ than the mod:
 **New rows the next round needs**, for work that had no row because the feature did not exist: the Config Card's
 four slots, its sneak-scroll and its picker; the Wireless Crafting Terminal, including that closing it returns the
 grid; R and U over a crafting-planner row; a JEI drag into each of the three filters that now take one; a Stock
-Node set to Top against a furnace; and a Backpack Dock with and without a pack in it, **including after a
-reload** — the standing rule about every block that holds items.
+Node set to Top against a furnace; a Backpack Dock with and without a pack in it, **including after a reload** —
+the standing rule about every block that holds items; the Priority tab's axis set to **Mirrored**, checking both
+that a drag writes 10/−10 and that a stepper nudge re-derives rather than drifting; the Tuner's outline around a
+chest wall and around a single block; and a placed block **from a world saved before `63aaacf`**, which is the one
+migration this round has — it should keep working and simply look different.
 
 One thing to be careful of, because it has cost three results before: **never run `runData` or `runServerData`
 while a dev client is open.**
