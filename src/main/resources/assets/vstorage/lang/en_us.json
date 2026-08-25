@@ -188,6 +188,7 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.config_card.slot_written_tip": "This setup is used when the card writes a node.",
   "gui.vstorage.search.hint": "Search… @mod #tag $tip *ench >64 >50% !not",
   "gui.vstorage.sort": "%s %s",
+  "gui.vstorage.sort.tooltip": "Click to change the order. Shift-click to reverse it.",
   "gui.vstorage.sort.name": "Name",
   "gui.vstorage.sort.count": "Count",
   "gui.vstorage.sort.mod": "Mod",

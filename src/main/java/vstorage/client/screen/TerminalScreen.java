@@ -212,6 +212,11 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
         this.sortButton = Button.builder(this.sortLabel(), button -> this.cycleSort())
                 .bounds(this.leftPos + this.menu.imageWidth() - 68, this.topPos + 14, 60, 16)
+                // One button, two axes, and the second one is invisible without this: the arrow on the label
+                // says which way the sort runs but nothing says how to change it. Round 4 asked for a-z and z-a
+                // and the mod already had them — behind a modifier nobody was told about.
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.sort.tooltip")))
                 .build();
         this.addRenderableWidget(this.sortButton);
 
@@ -638,13 +643,23 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         int x = this.leftPos + this.menu.imageWidth() - SCROLLBAR_WIDTH - 6;
         int y = this.topPos + TerminalMenu.GRID_TOP;
         int height = this.menu.gridRows() * TerminalMenu.CELL;
-        VSPanel.inset(graphics, x, y, SCROLLBAR_WIDTH, height);
 
-        int max = this.maxScrollRow();
-        int knobHeight = max == 0 ? height : Math.max(12, height / (max + this.menu.gridRows()));
-        int travel = height - knobHeight;
-        int offset = max == 0 ? 0 : Math.round((float) this.scrollRow / max * travel);
-        graphics.fill(x + 1, y + offset + 1, x + SCROLLBAR_WIDTH - 1, y + offset + knobHeight - 1, 0xFFDBDBDB);
+        // Through VSPanel.scrollbar, so the grid's bar is the same object as every list's in the mod. It also
+        // *disappears* when there is nothing to scroll, which the hand-rolled version did not: it drew a
+        // full-height knob instead, which looks like a scrollbar you could drag and is the same lie a list with
+        // no bar at all tells the other way round.
+        //
+        // The gutter is eight wide and the shared bar is six, so it is centred in the well rather than stretched
+        // to fill it — a resize changes the gutter's position, never its width.
+        int rows = Math.ceilDiv(this.visible.size(), this.menu.gridColumns());
+        VSPanel.scrollbar(
+                graphics,
+                x + (SCROLLBAR_WIDTH - VSPanel.SCROLLBAR_WIDTH) / 2,
+                y,
+                height,
+                rows,
+                this.menu.gridRows(),
+                this.scrollRow);
     }
 
     /**
