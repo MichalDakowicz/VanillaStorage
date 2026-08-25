@@ -149,7 +149,13 @@ public final class VSPayloads {
         registrar.playToClient(
                 CosmeticSyncPayload.TYPE,
                 CosmeticSyncPayload.STREAM_CODEC,
-                (payload, context) -> vstorage.client.CosmeticStore.apply(payload));
+                (payload, context) -> vstorage.client.ClientPaint.apply(payload));
+        // §4.16 — kept a separate id from the paint above rather than folded into it, because a cut is topology
+        // and paint is appearance. See ClientCableCuts for why that distinction is worth two packets.
+        registrar.playToClient(
+                vstorage.network.payload.CableCutPayload.TYPE,
+                vstorage.network.payload.CableCutPayload.STREAM_CODEC,
+                (payload, context) -> vstorage.client.ClientCableCuts.apply(payload));
         // The keep list travels both ways under one id, so it is registered once, bidirectionally: the same
         // type registered twice is a hard error, and two ids for one record would be two things to keep in
         // step for no gain.

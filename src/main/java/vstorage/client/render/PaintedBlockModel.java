@@ -14,9 +14,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
-import vstorage.client.CosmeticStore;
 import vstorage.cosmetic.CosmeticState;
+import vstorage.cosmetic.FaceMask;
 import vstorage.cosmetic.FaceOverlay;
+import vstorage.network.PaintView;
 
 /**
  * Draws one of our blocks as it has been painted (OVERVIEW §8).
@@ -37,10 +38,11 @@ import vstorage.cosmetic.FaceOverlay;
  *       because the alternative is six booleans on every blockstate in the mod.</li>
  * </ul>
  *
- * <p>{@link #createGeometryKey} answers with the donor, the state and the mask together, so the chunk mesher can
- * cache and reuse geometry exactly as it would for a real block — a wall of facaded trims is no more expensive to
- * build than the wall it is pretending to be. <b>The mask has to be in that key.</b> Without it two blocks of the
- * same state and donor with different faces hidden would share one mesh, and the second one to be built would win.
+ * <p>{@link #createGeometryKey} answers with the donor, the state and both masks together, so the chunk mesher
+ * can cache and reuse geometry exactly as it would for a real block — a wall of facaded trims is no more expensive
+ * to build than the wall it is pretending to be. <b>Both masks have to be in that key.</b> Without them two blocks
+ * of the same state and donor with different faces hidden, or two cables reaching different ways, would share one
+ * mesh and the second one to be built would win.
  */
 public class PaintedBlockModel implements BlockStateModel {
     private final BlockStateModel original;
@@ -58,10 +60,11 @@ public class PaintedBlockModel implements BlockStateModel {
      */
     private final Map<PartKey, FaceOverlayPart> filtered = new ConcurrentHashMap<>();
 
-    private record PartKey(BlockStateModelPart part, FaceOverlayPart.Mode mode, int mask) {}
+    private record PartKey(
+            BlockStateModelPart part, FaceOverlayPart.Mode mode, int faceMask, int armMask) {}
 
     /** What the mesher may cache this block's geometry under. */
-    private record PaintKey(BlockState state, @Nullable BlockState donor, int mask) {}
+    private record PaintKey(BlockState state, @Nullable BlockState donor, int faceMask, int armMask) {}
 
     public PaintedBlockModel(BlockStateModel original) {
         this.original = original;
@@ -78,9 +81,34 @@ public class PaintedBlockModel implements BlockStateModel {
         return model instanceof PaintedBlockModel ? null : model;
     }
 
-    private FaceOverlayPart filter(BlockStateModelPart part, FaceOverlayPart.Mode mode, int mask) {
+    private FaceOverlayPart filter(
+            BlockStateModelPart part, FaceOverlayPart.Mode mode, int faceMask, int armMask) {
         return this.filtered.computeIfAbsent(
-                new PartKey(part, mode, mask), key -> new FaceOverlayPart(key.part(), key.mode(), key.mask()));
+                new PartKey(part, mode, faceMask, armMask),
+                key -> new FaceOverlayPart(key.part(), key.mode(), key.faceMask(), key.armMask()));
+    }
+
+    /**
+     * Which of this block's cable arms are drawn (§4.16).
+     *
+     * <p>{@link vstorage.cosmetic.FaceMask#ALL} for everything that is not a cable, which is also the value that
+     * skips arm classification entirely — a full-cube block has no arm quads, so asking would be work with a
+     * known answer. {@code CableModel} is the one override.
+     */
+    protected int armMask(BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        return FaceMask.ALL;
+    }
+
+    /**
+     * Whether a facade on this block leaves its role overlay showing (§8.1).
+     *
+     * <p>True for the full blocks, and that is the whole point of the base-coat split: a terminal disguised as
+     * oak planks still has its screen. False for a cable, because §4.16 says the other thing — <em>"a facaded
+     * cable draws the donor block whole — a cable you hid is hidden"</em> — and it has to, since a cable's overlay
+     * is on a core six pixels wide that a full-cube donor would bury anyway.
+     */
+    protected boolean keepsOverlayUnderFacade() {
+        return true;
     }
 
     @Override
@@ -90,15 +118,16 @@ public class PaintedBlockModel implements BlockStateModel {
             BlockState state,
             RandomSource random,
             List<BlockStateModelPart> output) {
-        CosmeticState paint = CosmeticStore.get(pos.asLong());
-        int mask = paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state);
+        CosmeticState paint = PaintView.get(pos.asLong());
+        int faceMask = paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state);
         BlockStateModel donorModel = this.donorModel(paint == null ? null : paint.donor());
+        int armMask = donorModel == null ? this.armMask(level, pos, state) : FaceMask.ALL;
 
-        if (donorModel == null && mask == FaceOverlay.defaultMask(state)) {
-            // Nothing hidden and nothing disguised: the honest model, straight through. The comparison is
-            // against the block's *default* rather than against "all six", because the model was baked with
-            // exactly the faces the block is designed with — so an unpainted block has nothing to subtract, and
-            // that is the case every block in every chunk is in.
+        if (donorModel == null && faceMask == FaceOverlay.defaultMask(state) && armMask == FaceMask.ALL) {
+            // Nothing hidden, nothing disguised, nothing to leave out: the honest model, straight through. The
+            // face comparison is against the block's *default* rather than against "all six", because the model
+            // was baked with exactly the faces the block is designed with — so an unpainted block has nothing to
+            // subtract, and that is the case every block in every chunk is in.
             this.original.collectParts(level, pos, state, random, output);
             return;
         }
@@ -108,7 +137,11 @@ public class PaintedBlockModel implements BlockStateModel {
 
         if (donorModel == null) {
             for (BlockStateModelPart part : mine) {
-                output.add(this.filter(part, FaceOverlayPart.Mode.WITH_BASE, mask));
+                FaceOverlayPart filtered = this.filter(
+                        part, FaceOverlayPart.Mode.WITH_BASE, faceMask, armMask);
+                if (!filtered.isEmpty()) {
+                    output.add(filtered);
+                }
             }
             return;
         }
@@ -117,8 +150,12 @@ public class PaintedBlockModel implements BlockStateModel {
         // overlay. Empty parts are left out rather than added: a facaded trim has no overlay at all, and a part
         // with no quads in it is a list the mesher would walk for nothing.
         donorModel.collectParts(level, pos, paint.donor(), random, output);
+        if (!this.keepsOverlayUnderFacade()) {
+            return;
+        }
         for (BlockStateModelPart part : mine) {
-            FaceOverlayPart overlay = this.filter(part, FaceOverlayPart.Mode.OVERLAY_ONLY, mask);
+            FaceOverlayPart overlay =
+                    this.filter(part, FaceOverlayPart.Mode.OVERLAY_ONLY, faceMask, FaceMask.ALL);
             if (!overlay.isEmpty()) {
                 output.add(overlay);
             }
@@ -128,16 +165,18 @@ public class PaintedBlockModel implements BlockStateModel {
     @Override
     public @Nullable Object createGeometryKey(
             BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
-        CosmeticState paint = CosmeticStore.get(pos.asLong());
+        CosmeticState paint = PaintView.get(pos.asLong());
+        BlockState donor = paint == null ? null : paint.donor();
         return new PaintKey(
                 state,
-                paint == null ? null : paint.donor(),
-                paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state));
+                donor,
+                paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state),
+                donor == null ? this.armMask(level, pos, state) : FaceMask.ALL);
     }
 
     @Override
     public Material.Baked particleMaterial(BlockAndTintGetter level, BlockPos pos, BlockState state) {
-        BlockState donor = CosmeticStore.facade(pos.asLong());
+        BlockState donor = PaintView.facade(pos.asLong());
         BlockStateModel model = this.donorModel(donor);
         // Break and step particles follow the disguise too: a trim that looks like oak should splinter.
         return model == null
@@ -147,7 +186,7 @@ public class PaintedBlockModel implements BlockStateModel {
 
     @Override
     public @BakedQuad.MaterialFlags int materialFlags(BlockAndTintGetter level, BlockPos pos, BlockState state) {
-        BlockState donor = CosmeticStore.facade(pos.asLong());
+        BlockState donor = PaintView.facade(pos.asLong());
         BlockStateModel model = this.donorModel(donor);
         return model == null
                 ? this.original.materialFlags(level, pos, state)

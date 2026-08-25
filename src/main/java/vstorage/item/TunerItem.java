@@ -1,6 +1,7 @@
 package vstorage.item;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,18 +12,28 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import vstorage.block.CableBlock;
+import vstorage.cosmetic.FaceMask;
+import vstorage.cosmetic.FaceOverlay;
 import vstorage.network.NetworkGraphData;
 import vstorage.registry.VSTags;
 
 /**
  * Tuner — the only handheld, and it holds no settings (OVERVIEW §4.12).
  *
- * <p>Everything configurable about a network lives in the Hub screen (§6), so this item exists to do the one
- * thing a screen cannot: point at a specific block in the world. Right now that means container exclusion
- * (§3.1) — marking a chest as "not part of any cluster", which is also the only per-container state the mod
- * saves. Its other jobs, revealing facades and outlining cluster bounds while held, are rendering work rather
- * than state.
+ * <p>Everything configurable about a network lives in the Hub screen (§6), so this item exists to do the two
+ * things a screen cannot, both of which are "point at a specific block in the world":
+ *
+ * <ul>
+ *   <li><b>Container exclusion</b> (§3.1) — marking a chest as "not part of any cluster".</li>
+ *   <li><b>Cutting a cable's connections</b> (§4.16) — the one thing in the mod a handheld configures, and the
+ *       reason §1's non-goal against wrench-walking is qualified rather than absolute.</li>
+ * </ul>
+ *
+ * <p>Its other jobs, revealing facades and outlining cluster bounds while held, are rendering work rather than
+ * state. It no longer paints anything: §8.3 moved that to the Paint Brush, so each item does one nameable job.
  *
  * <p>Excluding a container does not just remove it from routing: it stops propagating adjacency, so an excluded
  * chest in the middle of a wall splits the wall into two clusters. That is the point — it is how you carve a
@@ -43,6 +54,10 @@ public class TunerItem extends Item {
 
         BlockPos pos = context.getClickedPos();
         BlockState state = level.getBlockState(pos);
+
+        if (state.getBlock() instanceof CableBlock) {
+            return toggleCut(level, pos, serverPlayer, context);
+        }
 
         if (state.is(VSTags.Blocks.BLACKLISTED_CONTAINERS)) {
             say(serverPlayer, "hint.vstorage.tuner_container_blacklisted");
@@ -67,6 +82,63 @@ public class TunerItem extends Item {
                 nowExcluded ? 0.8F : 1.2F);
 
         return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /**
+     * Cuts or restores one of a cable's connections (OVERVIEW §4.16).
+     *
+     * <p>This is the one thing in the mod a handheld tool configures, and §1's non-goal is qualified rather than
+     * deleted to allow it: what is being configured is a <em>place</em>. "These two runs must not join" is not a
+     * sentence the Hub's list of clusters can express, because the answer is a position and neither run is a
+     * cluster.
+     *
+     * <p><b>There is no restore-all-six gesture</b>, at the user's explicit request in round 4: <em>"no restore
+     * all six, it will be annoying because sometimes you need to be shifting to access the pipe"</em>. Sneak is
+     * how you reach a cable you are standing on top of, so sneak cannot also mean something else here — which is
+     * also why this gesture is a plain right-click and cares nothing about the modifier.
+     */
+    private static InteractionResult toggleCut(
+            ServerLevel level, BlockPos pos, ServerPlayer player, UseOnContext context) {
+        Direction face = clickedSide(pos, context);
+        NetworkGraphData data = NetworkGraphData.get(level);
+        boolean wasCut = FaceMask.shows(data.cutMaskAt(pos.asLong()), FaceOverlay.index(face));
+        data.setCut(level, pos, face, !wasCut);
+
+        say(player, wasCut ? "hint.vstorage.cable_restored" : "hint.vstorage.cable_cut");
+        level.playSound(
+                null,
+                pos,
+                wasCut ? SoundEvents.COPPER_BULB_TURN_ON : SoundEvents.COPPER_BULB_TURN_OFF,
+                SoundSource.BLOCKS,
+                0.6F,
+                wasCut ? 1.2F : 0.8F);
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /**
+     * Which of a cable's six sides the click meant.
+     *
+     * <p>Not simply the clicked face, and this is the part that decides whether the gesture feels right. A cable
+     * is a core with arms, so clicking the <em>side</em> of an arm reports a face perpendicular to the arm you
+     * were obviously aiming at — clicking the top of the north arm reports UP. So: if the hit point lies beyond
+     * the core in some direction, that direction is the answer; otherwise the click landed on the core and the
+     * clicked face is the answer.
+     *
+     * <p>Both halves are needed. Cutting is aiming at an arm, and restoring cannot be — the arm is not drawn any
+     * more — so restoring is always a click on the core face pointing that way.
+     */
+    private static Direction clickedSide(BlockPos pos, UseOnContext context) {
+        Vec3 offset = context.getClickLocation().subtract(Vec3.atCenterOf(pos));
+        double armStart = (CableBlock.CORE_MAX - 8.0) / 16.0;
+        for (Direction direction : Direction.values()) {
+            double along = offset.x * direction.getStepX()
+                    + offset.y * direction.getStepY()
+                    + offset.z * direction.getStepZ();
+            if (along > armStart + 1.0E-4) {
+                return direction;
+            }
+        }
+        return context.getClickedFace();
     }
 
     /**

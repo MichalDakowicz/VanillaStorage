@@ -29,7 +29,11 @@ public final class VSModelSwap {
     private static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
         Map<BlockState, BlockStateModel> models = event.getBakingResult().blockStateModels();
         for (BlockState state : models.keySet().toArray(BlockState[]::new)) {
-            if (isPaintable(state.getBlock())) {
+            if (state.getBlock() instanceof vstorage.block.CableBlock) {
+                // §4.16 — a cable is painted exactly as its block form is and additionally chooses its arms, so
+                // the cable wrapper is the painted one with two answers overridden.
+                models.computeIfPresent(state, (ignored, baked) -> new CableModel(baked));
+            } else if (isPaintable(state.getBlock())) {
                 models.computeIfPresent(state, (ignored, baked) -> new PaintedBlockModel(baked));
             }
         }

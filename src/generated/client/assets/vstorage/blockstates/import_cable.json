@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "vstorage:block/import_cable",
+      "x": 90
+    },
+    "facing=east": {
+      "model": "vstorage:block/import_cable",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "vstorage:block/import_cable"
+    },
+    "facing=south": {
+      "model": "vstorage:block/import_cable",
+      "y": 180
+    },
+    "facing=up": {
+      "model": "vstorage:block/import_cable",
+      "x": 270
+    },
+    "facing=west": {
+      "model": "vstorage:block/import_cable",
+      "y": 270
+    }
+  }
+}

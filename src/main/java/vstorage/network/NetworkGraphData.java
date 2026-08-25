@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.LongStream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -36,6 +37,7 @@ import vstorage.network.graph.NodeKind;
 import vstorage.cosmetic.CosmeticState;
 import vstorage.cosmetic.FaceMask;
 import vstorage.cosmetic.FaceOverlay;
+import vstorage.network.payload.CableCutPayload;
 import vstorage.network.payload.CosmeticSyncPayload;
 import vstorage.network.graph.RateWindow;
 import vstorage.network.graph.PackedPos;
@@ -120,6 +122,18 @@ public class NetworkGraphData extends SavedData {
      */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<CosmeticState> paint =
             new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+
+    /**
+     * Cut cable faces by position (§4.16).
+     *
+     * <p>Saved beside the dyes, and for exactly the same reason: with a cut in the middle of a run, connectivity
+     * depends on it, and connectivity that had to read blockstates would be wrong for every chunk that happens to
+     * be unloaded. A cut is also the one thing about a cable that nothing can re-derive — it is a decision.
+     *
+     * <p>Sparse. A cable with nothing cut is absent, which is every cable in almost every base.
+     */
+    private final it.unimi.dsi.fastutil.longs.Long2ByteMap cableCuts =
+            new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
     /**
      * Experience banked by each Tool Link (§4.10). A link with none is simply absent.
      *
@@ -244,6 +258,10 @@ public class NetworkGraphData extends SavedData {
                                 .listOf()
                                 .optionalFieldOf("facades", List.of())
                                 .forGetter(NetworkGraphData::paintEntries),
+                        CutEntry.CODEC
+                                .listOf()
+                                .optionalFieldOf("cable_cuts", List.of())
+                                .forGetter(NetworkGraphData::cutEntries),
                         XpEntry.CODEC
                                 .listOf()
                                 .optionalFieldOf("xp_banks", List.of())
@@ -252,8 +270,8 @@ public class NetworkGraphData extends SavedData {
                                 .listOf()
                                 .optionalFieldOf("station_feeds", List.of())
                                 .forGetter(NetworkGraphData::feedEntries))
-                .apply(instance, (groups, excluded, settings, colors, paint, xp, feeds) ->
-                        load(level, groups, excluded, settings, colors, paint, xp, feeds)));
+                .apply(instance, (groups, excluded, settings, colors, paint, cuts, xp, feeds) ->
+                        load(level, groups, excluded, settings, colors, paint, cuts, xp, feeds)));
     }
 
     /** One dye and every position wearing it. */
@@ -309,6 +327,22 @@ public class NetworkGraphData extends SavedData {
         return entries;
     }
 
+    /** One cable and the faces a Tuner has cut on it (§4.16). */
+    private record CutEntry(long pos, int faces) {
+        static final Codec<CutEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.LONG.fieldOf("pos").forGetter(CutEntry::pos),
+                        Codec.INT.fieldOf("faces").forGetter(CutEntry::faces))
+                .apply(instance, CutEntry::new));
+    }
+
+    private List<CutEntry> cutEntries() {
+        List<CutEntry> entries = new ArrayList<>(this.cableCuts.size());
+        for (Long2ByteMap.Entry entry : this.cableCuts.long2ByteEntrySet()) {
+            entries.add(new CutEntry(entry.getLongKey(), FaceMask.clamp(entry.getByteValue())));
+        }
+        return entries;
+    }
+
     /** One Tool Link and the experience it is holding (§4.10). */
     private record XpEntry(long pos, int points) {
         static final Codec<XpEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -353,6 +387,7 @@ public class NetworkGraphData extends SavedData {
             NetworkSettings.Saved settings,
             List<ColorGroup> colors,
             List<PaintEntry> paint,
+            List<CutEntry> cuts,
             List<XpEntry> xp,
             List<FeedEntry> feeds) {
         NetworkGraphData data = new NetworkGraphData(level);
@@ -376,6 +411,15 @@ public class NetworkGraphData extends SavedData {
             CosmeticState state = new CosmeticState(entry.donor().orElse(null), entry.faceMask());
             if (!state.isBlank()) {
                 data.paint.put(entry.pos(), state);
+            }
+        }
+        // Before the wiring would have been wrong for the dyes and is wrong here too — except that place()
+        // consults the rule as each position joins, so the cuts have to be in place first or a cut run would
+        // load as one network and be split only by the next edit anybody made. See the ordering note above.
+        for (CutEntry entry : cuts) {
+            int mask = FaceMask.clamp(entry.faces());
+            if (mask != FaceMask.NONE) {
+                data.cableCuts.put(entry.pos(), (byte) mask);
             }
         }
         for (XpEntry entry : xp) {
@@ -572,10 +616,110 @@ public class NetworkGraphData extends SavedData {
      * before anybody thought about colours keeps working exactly as it did.
      */
     private boolean connects(long a, long b) {
+        // §4.16 — a cut comes first, and unconditionally: colour segregation is a config option that ships off,
+        // and a cut is a thing a player did on purpose with a tool.
+        if (this.isCut(a, b) || this.isCut(b, a)) {
+            return false;
+        }
         if (!VSConfig.SERVER.colorSegregation.get()) {
             return true;
         }
         return this.colorAt(a).connectsTo(this.colorAt(b));
+    }
+
+    /**
+     * Whether {@code from} has cut the face it shares with {@code to} (§4.16).
+     *
+     * <p>Asked in both directions by {@link #connects}, because the gesture stores a cut on the cable that was
+     * clicked and the cut belongs to the <em>join</em>. Storing it on both sides was the alternative and it is
+     * worse: two entries that have to be kept in step, and a removal that has to remember to clean up its
+     * neighbour.
+     */
+    private boolean isCut(long from, long to) {
+        int mask = this.cutMaskAt(from);
+        if (mask == FaceMask.NONE) {
+            return false;
+        }
+        int dx = PackedPos.x(to) - PackedPos.x(from);
+        int dy = PackedPos.y(to) - PackedPos.y(from);
+        int dz = PackedPos.z(to) - PackedPos.z(from);
+        // getNearest rather than an exact lookup, and only ever called on face-sharing positions: the graph's
+        // adjacency is faces only, so exactly one delta is +-1 and the "nearest" direction is the exact one.
+        Direction direction = Direction.getNearest(dx, dy, dz, null);
+        return direction != null && FaceMask.shows(mask, FaceOverlay.index(direction));
+    }
+
+    /** The faces cut on the cable at {@code pos}, or {@link FaceMask#NONE}. */
+    public int cutMaskAt(long pos) {
+        return FaceMask.clamp(this.cableCuts.get(pos));
+    }
+
+    /**
+     * Cuts or restores one face of a cable, splitting or merging the network as a result (§4.16).
+     *
+     * <p>Goes through {@link #recolour} rather than only writing the map, and the name is the only wrong thing
+     * about that: what it does is re-seat the position in the index so the adjacency rule is consulted again,
+     * which is exactly what a cut needs. A cut that only wrote the map would leave two halves sharing one network
+     * id until something else happened to touch them, and the hubless warning that is supposed to appear on the
+     * far half would not.
+     *
+     * @return the mask after the change
+     */
+    public int setCut(ServerLevel level, BlockPos pos, Direction face, boolean cut) {
+        long packed = pos.asLong();
+        int before = this.cutMaskAt(packed);
+        int after = cut
+                ? FaceMask.with(before, FaceOverlay.index(face))
+                : FaceMask.without(before, FaceOverlay.index(face));
+        if (after == before) {
+            return before;
+        }
+
+        if (after == FaceMask.NONE) {
+            this.cableCuts.remove(packed);
+        } else {
+            this.cableCuts.put(packed, (byte) after);
+        }
+        this.setDirty();
+        this.recolour(pos);
+        // The neighbour has to be re-seated too. A cut severs a join, and the position on the other side of it
+        // keeps its own component id until something asks the rule about it again; without this, cutting the only
+        // path between two halves leaves the far half still reporting the near half's network.
+        BlockPos neighbor = pos.relative(face);
+        if (this.wiring.contains(neighbor.asLong())) {
+            this.recolour(neighbor);
+        }
+
+        PacketDistributor.sendToPlayersTrackingChunk(
+                level,
+                new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4),
+                new CableCutPayload(List.of(new CableCutPayload.Entry(packed, after))));
+        return after;
+    }
+
+    /** Forgets every cut at a position, for a cable that has been broken. */
+    public void forgetCuts(ServerLevel level, BlockPos pos) {
+        long packed = pos.asLong();
+        if (this.cableCuts.remove(packed) == 0) {
+            return;
+        }
+        this.setDirty();
+        PacketDistributor.sendToPlayersTrackingChunk(
+                level,
+                new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4),
+                new CableCutPayload(List.of(new CableCutPayload.Entry(packed, FaceMask.NONE))));
+    }
+
+    /** Every cut in one chunk, for a player who has just started watching it. */
+    public List<CableCutPayload.Entry> cutsIn(net.minecraft.world.level.ChunkPos chunk) {
+        List<CableCutPayload.Entry> entries = new ArrayList<>();
+        for (Long2ByteMap.Entry entry : this.cableCuts.long2ByteEntrySet()) {
+            long packed = entry.getLongKey();
+            if (PackedPos.x(packed) >> 4 == chunk.x() && PackedPos.z(packed) >> 4 == chunk.z()) {
+                entries.add(new CableCutPayload.Entry(packed, FaceMask.clamp(entry.getByteValue())));
+            }
+        }
+        return entries;
     }
 
     /** The donor a position is disguised as, or {@code null}. */

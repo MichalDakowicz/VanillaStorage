@@ -77,7 +77,17 @@ public class VSBlockTags extends BlockTagsProvider {
                         key(VSBlocks.TOOL_LINK.get()),
                         key(VSBlocks.RESONATOR.get()),
                         key(VSBlocks.BEACON_UPLINK.get()),
-                        key(VSBlocks.ECHO_ANCHOR.get()));
+                        key(VSBlocks.ECHO_ANCHOR.get()),
+                        // §4.16 — every cable form, and this is not optional: they are all
+                        // requiresCorrectToolForDrops like the blocks they are the thin form of, and a block
+                        // that requires the correct tool while belonging to no mineable tag has no correct
+                        // tool. That combination takes an age to break and drops nothing.
+                        key(VSBlocks.CABLE.get()),
+                        key(VSBlocks.LINK_CABLE.get()),
+                        key(VSBlocks.TOOL_CABLE.get()),
+                        key(VSBlocks.IMPORT_CABLE.get()),
+                        key(VSBlocks.EXPORT_CABLE.get()),
+                        key(VSBlocks.STOCK_CABLE.get()));
 
         // The terminal and the rack are wooden frames and always were mineable by hand; the axe is simply the
         // fast way.

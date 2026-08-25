@@ -31,9 +31,14 @@ import vstorage.salvage.UncraftRecipe;
  *       family reads as one set rather than a pile of unrelated blocks (§4.12).</li>
  * </ul>
  *
- * <p>The terminal is the one recipe whose <em>material decides the frame</em> (§12), so it is fifteen recipes
- * whose result carries a wood-variant component. Everything else is crafted plain and cycled in world with a
- * sneak-scroll (§8), because a copper trim has no wood in its recipe to take a hint from.
+ * <p>Nothing here carries a frame material any more. §8.2 removed the fifteen wood variants, and with them the
+ * reason the terminal's recipe existed fifteen times: a shapeless ingredient matches an item rather than its
+ * components, so a recipe with one terminal in it could not tell a cherry terminal from an oak one and had to be
+ * told which to make. With no material to carry, the frame is {@code #minecraft:planks} and takes whatever wood
+ * the player has.
+ *
+ * <p>§4.16's cables convert with the blocks they are the thin form of, one for one in both directions — see
+ * {@link #cableForm} for why the ratio is not "thin uses less material".
  */
 public class VSRecipes extends RecipeProvider {
     /**
@@ -71,6 +76,43 @@ public class VSRecipes extends RecipeProvider {
         super(registries, output);
     }
 
+
+    /**
+     * §4.16 — a block and its cable form convert into each other, one for one, both ways.
+     *
+     * <p>One for one rather than "a trim makes four cables", and that is worth stating because thin obviously
+     * uses less material. Two reasons. A cable is <em>the same wiring</em> (§4.16), so pricing it below a trim
+     * would say it is worse. And any other ratio makes the pair a loop worth running: three cables back to a
+     * trim and out again to four would be a copper duplicator, and a mod whose non-goals include "no machines"
+     * should not ship one by accident.
+     */
+    private void cableForm(net.minecraft.world.level.block.Block block, net.minecraft.world.level.block.Block cable) {
+        this.shapeless(RecipeCategory.REDSTONE, cable)
+                .requires(block)
+                .unlockedBy("has_block", this.has(block))
+                .save(this.output, recipeKey(cable, "from_block"));
+        this.shapeless(RecipeCategory.REDSTONE, block)
+                .requires(cable)
+                .unlockedBy("has_cable", this.has(cable))
+                .save(this.output, recipeKey(block, "from_cable"));
+    }
+
+    /**
+     * A recipe id of the form {@code vstorage:<result>_from_<source>}.
+     *
+     * <p>Needed because the cable pair is the only place in this file where one result has two recipes: the
+     * default id is the result's own name, so a trim made from a cable and a trim made from copper would collide
+     * and the second would silently replace the first.
+     */
+    private static ResourceKey<net.minecraft.world.item.crafting.Recipe<?>> recipeKey(
+            ItemLike result, String suffix) {
+        String name = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                        .getKey(result.asItem())
+                        .getPath()
+                + "_" + suffix;
+        return ResourceKey.create(Registries.RECIPE, VanillaStorage.id(name));
+    }
+
     @Override
     protected void buildRecipes() {
         this.shapeless(RecipeCategory.MISC, VSItems.STORAGE_CHIP.get())
@@ -106,6 +148,14 @@ public class VSRecipes extends RecipeProvider {
                 .pattern("CN ")
                 .unlockedBy("has_copper", this.has(Items.COPPER_INGOT))
                 .save(this.output);
+
+        // §4.16 — the six cable forms, each convertible with the block it is the thin form of.
+        this.cableForm(VSBlocks.STORAGE_TRIM.get(), VSBlocks.CABLE.get());
+        this.cableForm(VSBlocks.STORAGE_LINK.get(), VSBlocks.LINK_CABLE.get());
+        this.cableForm(VSBlocks.TOOL_LINK.get(), VSBlocks.TOOL_CABLE.get());
+        this.cableForm(VSBlocks.IMPORT_NODE.get(), VSBlocks.IMPORT_CABLE.get());
+        this.cableForm(VSBlocks.EXPORT_NODE.get(), VSBlocks.EXPORT_CABLE.get());
+        this.cableForm(VSBlocks.STOCK_NODE.get(), VSBlocks.STOCK_CABLE.get());
 
         this.shapeless(RecipeCategory.REDSTONE, VSBlocks.STORAGE_LINK.get())
                 // 26.2 made copper a weathering collection, so the recipe has to name the unoxidised block.

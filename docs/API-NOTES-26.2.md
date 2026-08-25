@@ -940,3 +940,47 @@ Two facts that make §8.3's hidden faces possible without touching the blockstat
 
 Note `net.minecraft.util.TriState`: NeoForge's `TriState` is under the *Minecraft* package in 26.2, not
 `net.neoforged.neoforge.common.util`.
+
+## 31. A block with a position-dependent shape must say `hasDynamicShape()`
+
+Verified in `BlockBehaviour.java`. `BlockStateBase.initCache()` builds a `Cache` **unless** the block says
+otherwise, and the cache is computed against an *empty* world:
+
+```java
+if (!this.getBlock().hasDynamicShape()) {
+    this.cache = new BlockBehaviour.BlockStateBase.Cache(this.asState());
+}
+// ...
+this.collisionShape = block.getCollisionShape(state, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty());
+```
+
+and every later read goes through it:
+
+```java
+public VoxelShape getCollisionShape(BlockGetter level, BlockPos pos) {
+    return this.cache != null ? this.cache.collisionShape : this.getCollisionShape(level, pos, CollisionContext.empty());
+}
+```
+
+So overriding `getShape` to read the neighbours — which is what §4.16's cables do — is not enough on its own:
+without `hasDynamicShape()` returning true, every cable in the world collides as whatever the shape happens to be
+with no neighbours at all (for us, a bare six-pixel core with no arms), forever, and **nothing logs**. The visual
+would be right and the collision would not, which is close to the hardest kind of report to interpret.
+
+`isCollisionShapeFullBlock`, `isFaceSturdy` and `propagatesSkylightDown` come off the same cache, so the same flag
+governs whether a slim block can be walked on, torches placed on it, and light let through.
+
+## 32. Client-side per-position state that a *shape* reads cannot live in a client-only class
+
+Not an API fact so much as a crash waiting to happen, found while wiring §4.16's cut mask.
+
+`Block.getShape(state, BlockGetter, pos, ctx)` is called from both sides, and the `BlockGetter` is frequently
+neither a `ServerLevel` nor a `ClientLevel` — a chunk snapshot handed to a collision or light pass has no level
+behind it at all. So the fallback branch of "read the server's copy, else the client's mirror" is reachable on a
+**dedicated server**, and if the mirror's class imports `net.minecraft.client.Minecraft` that branch is a
+`NoClassDefFoundError` on the first collision check that arrives through one.
+
+The split that works: the map lives in a common class with no client imports (`network/CableCutView`,
+`network/PaintView`), and a client-only class owns the part that genuinely needs a client — applying the packet
+and marking the chunk section dirty (`client/ClientCableCuts`, `client/ClientPaint`). On a server the common map
+is simply always empty, which is the correct answer there because the server reads its saved copy instead.

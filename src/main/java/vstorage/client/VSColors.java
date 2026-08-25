@@ -69,6 +69,16 @@ public final class VSColors {
                 VSBlocks.STORAGE_MONITOR.get(),
                 VSBlocks.IMPORT_NODE.get(),
                 VSBlocks.EXPORT_NODE.get(),
-                VSBlocks.STOCK_NODE.get());
+                VSBlocks.STOCK_NODE.get(),
+                // §4.16 — the cables take the dye too, and they are the form it shows on best: a run across a
+                // room is a coloured line, where a dyed trim in a wall is a coloured wall. Leaving them out
+                // would not be a missing feature so much as a silent one — they carry NetworkNodeBlock.COLOR
+                // like everything above, so the property would be there and simply never drawn.
+                VSBlocks.CABLE.get(),
+                VSBlocks.LINK_CABLE.get(),
+                VSBlocks.TOOL_CABLE.get(),
+                VSBlocks.IMPORT_CABLE.get(),
+                VSBlocks.EXPORT_CABLE.get(),
+                VSBlocks.STOCK_CABLE.get());
     }
 }

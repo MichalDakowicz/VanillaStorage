@@ -17,6 +17,7 @@ import vstorage.block.NetworkNodeBlock;
 import vstorage.block.StorageLinkBlock;
 import vstorage.cosmetic.OutlineMath;
 import vstorage.item.TunerItem;
+import vstorage.network.PaintView;
 
 /**
  * What the Tuner reveals while you hold it (OVERVIEW §4.12, §8, §4.2).
@@ -142,7 +143,7 @@ public final class VSReveal {
             }
 
             long packed = pos.asLong();
-            if (CosmeticStore.facade(packed) != null) {
+            if (PaintView.facade(packed) != null) {
                 facaded.add(packed);
             } else {
                 wiring.add(packed);

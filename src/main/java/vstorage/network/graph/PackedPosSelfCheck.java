@@ -63,17 +63,17 @@ public final class PackedPosSelfCheck {
             throw new IllegalStateException(
                     "PackedPos yields " + count + " neighbours, Direction has " + Direction.values().length);
         }
+        // In Direction.get3DDataValue order, not merely as a set. §8.1's face masks and §4.16's cut masks are
+        // both six-bit sets indexed by that value, and anything that walks PackedPos.neighbors and indexes a
+        // mask by the loop counter is relying on the two agreeing. A reordering here would misattribute cuts to
+        // the wrong faces and would look like nothing at all until somebody cut a cable.
         for (Direction direction : Direction.values()) {
             long expected = BlockPos.offset(origin, direction);
-            boolean found = false;
-            for (long neighbor : neighbors) {
-                if (neighbor == expected) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                throw new IllegalStateException("PackedPos.neighbors is missing " + direction);
+            long actual = neighbors[direction.get3DDataValue()];
+            if (actual != expected) {
+                throw new IllegalStateException("PackedPos.neighbors[" + direction.get3DDataValue() + "] is "
+                        + PackedPos.toShortString(actual) + " but " + direction + " of "
+                        + PackedPos.toShortString(origin) + " is " + PackedPos.toShortString(expected));
             }
         }
     }

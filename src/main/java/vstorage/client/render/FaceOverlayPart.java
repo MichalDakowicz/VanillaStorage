@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 import vstorage.cosmetic.FaceMask;
 import vstorage.cosmetic.FaceOverlay;
@@ -13,9 +14,10 @@ import vstorage.cosmetic.FaceOverlay;
 /**
  * One baked part with some of its quads taken out (OVERVIEW §8.1, §8.3).
  *
- * <p>Two things §8 promises are both subtraction, which is why they are one class: a face can be hidden, and a
- * facade replaces the base coat <em>while leaving the overlay</em>. Neither adds a quad, so neither needs a model
- * of its own — both are one filter over the quads the block already baked.
+ * <p>Three things are all subtraction, which is why they are one class: a face can be hidden (§8.3), a facade
+ * replaces the base coat <em>while leaving the overlay</em> (§8.1), and a cable draws only the arms it actually
+ * reaches on (§4.16). None of them adds a quad, so none needs a model of its own — each is one filter over the
+ * quads the block already baked.
  *
  * <p>The alternative was six booleans on the blockstate, which multiplies every block in the mod by 64 and, with
  * a facing and a dye already on there, puts the node blocks past six thousand states each. The one thing that
@@ -37,19 +39,30 @@ public final class FaceOverlayPart implements BlockStateModelPart {
         OVERLAY_ONLY
     }
 
+    /**
+     * How far from the block centre a cable's core reaches, in block units.
+     *
+     * <p>Mirrors {@code CableBlock.CORE_MAX} and the templates' {@code 11}. A quad is part of an arm when every
+     * one of its vertices is at least this far out along one axis <em>and</em> at least one of them is further —
+     * the second half is what keeps the core's own outward face, which sits exactly on this plane, out of the arm.
+     */
+    private static final double CORE_EDGE = 3.0 / 16.0;
+
+    private static final double EPSILON = 1.0E-4;
+
     private final BlockStateModelPart original;
     private final List<BakedQuad>[] byDirection;
     private final List<BakedQuad> unculled;
 
     @SuppressWarnings("unchecked")
-    public FaceOverlayPart(BlockStateModelPart original, Mode mode, int mask) {
+    public FaceOverlayPart(BlockStateModelPart original, Mode mode, int faceMask, int armMask) {
         this.original = original;
         this.byDirection = new List[Direction.values().length];
         for (Direction direction : Direction.values()) {
             this.byDirection[direction.get3DDataValue()] =
-                    filter(original.getQuads(direction), mode, mask);
+                    filter(original.getQuads(direction), mode, faceMask, armMask);
         }
-        this.unculled = filter(original.getQuads(null), mode, mask);
+        this.unculled = filter(original.getQuads(null), mode, faceMask, armMask);
     }
 
     /**
@@ -70,19 +83,56 @@ public final class FaceOverlayPart implements BlockStateModelPart {
                 .startsWith("block/" + FaceMask.OVERLAY_TEXTURE_FOLDER + "/");
     }
 
-    private static List<BakedQuad> filter(List<BakedQuad> quads, Mode mode, int mask) {
+    /**
+     * Which of a cable's arms a base-coat quad belongs to, or {@code null} for the core (§4.16).
+     *
+     * <p>By position rather than by any marker in the model, because there is nowhere in a model file to put one.
+     * The arms are the only geometry in the mod that reaches past {@link #CORE_EDGE} from the centre, so the test
+     * is exact for a cable and can never match anything on a full-cube block: a full cube's faces all have a
+     * vertex at the far side of the block, so the minimum is always negative.
+     *
+     * <p>Positions are measured from the block centre, which is what makes one threshold serve all six
+     * directions — and what makes this correct for the three automation cables, whose whole model is rotated by
+     * the blockstate. A rotation about the centre maps arms onto arms.
+     */
+    private static @Nullable Direction armOf(BakedQuad quad) {
+        for (Direction direction : Direction.values()) {
+            double min = Double.MAX_VALUE;
+            double max = -Double.MAX_VALUE;
+            for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
+                Vector3fc position = quad.position(vertex);
+                double along = (position.x() - 0.5) * direction.getStepX()
+                        + (position.y() - 0.5) * direction.getStepY()
+                        + (position.z() - 0.5) * direction.getStepZ();
+                min = Math.min(min, along);
+                max = Math.max(max, along);
+            }
+            if (min >= CORE_EDGE - EPSILON && max > CORE_EDGE + EPSILON) {
+                return direction;
+            }
+        }
+        return null;
+    }
+
+    private static List<BakedQuad> filter(List<BakedQuad> quads, Mode mode, int faceMask, int armMask) {
         List<BakedQuad> kept = new ArrayList<>(quads.size());
         for (BakedQuad quad : quads) {
-            boolean overlay = isOverlay(quad);
-            if (overlay) {
+            if (isOverlay(quad)) {
                 // An overlay quad with no direction cannot be attributed to a face, so it is not something the
                 // mask can speak about; our templates never produce one, and dropping it silently would be a
                 // decoration that vanished for a reason nobody could find.
                 Direction direction = quad.direction();
-                if (direction != null && !FaceMask.shows(mask, FaceOverlay.index(direction))) {
+                if (direction != null && !FaceMask.shows(faceMask, FaceOverlay.index(direction))) {
                     continue;
                 }
-            } else if (mode == Mode.OVERLAY_ONLY) {
+                kept.add(quad);
+                continue;
+            }
+            if (mode == Mode.OVERLAY_ONLY) {
+                continue;
+            }
+            Direction arm = armMask == FaceMask.ALL ? null : armOf(quad);
+            if (arm != null && !FaceMask.shows(armMask, FaceOverlay.index(arm))) {
                 continue;
             }
             kept.add(quad);

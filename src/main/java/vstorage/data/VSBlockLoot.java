@@ -55,7 +55,16 @@ public class VSBlockLoot extends BlockLootSubProvider {
             // travels (§4.7), and a node item that silently carried one would make two ways to do it.
             VSBlocks.IMPORT_NODE.get(),
             VSBlocks.EXPORT_NODE.get(),
-            VSBlocks.STOCK_NODE.get());
+            VSBlocks.STOCK_NODE.get(),
+            // §4.16 — a cable drops itself, cuts and all thrown away with the block. A cable item that carried
+            // its cut faces would make "which of these six is the one I cut" a question about an item in a
+            // hotbar, and the answer would be invisible there.
+            VSBlocks.CABLE.get(),
+            VSBlocks.LINK_CABLE.get(),
+            VSBlocks.TOOL_CABLE.get(),
+            VSBlocks.IMPORT_CABLE.get(),
+            VSBlocks.EXPORT_CABLE.get(),
+            VSBlocks.STOCK_CABLE.get());
 
     public VSBlockLoot(HolderLookup.Provider registries) {
         super(Set.of(), FeatureFlags.VANILLA_SET, registries);

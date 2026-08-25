@@ -19,6 +19,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import org.jspecify.annotations.Nullable;
 import vstorage.VanillaStorage;
 import vstorage.block.ArmoryRackBlock;
 import vstorage.cosmetic.FaceMask;
@@ -109,6 +110,17 @@ public class VSModels extends ModelProvider {
         this.sixWay(blockModels, VSBlocks.EXPORT_NODE.get(), "export");
         this.sixWay(blockModels, VSBlocks.STOCK_NODE.get(), "stock");
 
+        // §4.16 — the slim forms. Same overlays as the blocks they are the thin form of: a Link Cable is a
+        // Storage Link, so it wears the link's marking, and nothing about a cable needs art of its own. Which
+        // arms are drawn is decided per position at mesh time (CableModel), so there is nothing here for a
+        // blockstate to dispatch on beyond the facing the three automation cables already had.
+        this.cable(blockModels, VSBlocks.CABLE.get(), null);
+        this.cable(blockModels, VSBlocks.LINK_CABLE.get(), "link");
+        this.cable(blockModels, VSBlocks.TOOL_CABLE.get(), "tool_link");
+        this.sixWayCable(blockModels, VSBlocks.IMPORT_CABLE.get(), "import");
+        this.sixWayCable(blockModels, VSBlocks.EXPORT_CABLE.get(), "export");
+        this.sixWayCable(blockModels, VSBlocks.STOCK_CABLE.get(), "stock");
+
         // Every icon is the placed model. That works because a block is baked with the overlay it was designed
         // with rather than with all six: an oriented block's overlay is on its model's north face, which is the
         // face vanilla's own block/block gui transform turns towards you — the same reason a furnace icon shows
@@ -135,6 +147,12 @@ public class VSModels extends ModelProvider {
         blockModels.registerSimpleItemModel(VSBlocks.IMPORT_NODE.get(), blockModel("import_node"));
         blockModels.registerSimpleItemModel(VSBlocks.EXPORT_NODE.get(), blockModel("export_node"));
         blockModels.registerSimpleItemModel(VSBlocks.STOCK_NODE.get(), blockModel("stock_node"));
+        blockModels.registerSimpleItemModel(VSBlocks.CABLE.get(), blockModel("cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.LINK_CABLE.get(), blockModel("link_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.TOOL_CABLE.get(), blockModel("tool_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.IMPORT_CABLE.get(), blockModel("import_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.EXPORT_CABLE.get(), blockModel("export_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.STOCK_CABLE.get(), blockModel("stock_cable"));
 
         for (vstorage.crafting.CraftingUpgrade upgrade : vstorage.crafting.CraftingUpgrade.all()) {
             itemModels.generateFlatItem(VSItems.upgrade(upgrade).get(), ModelTemplates.FLAT_ITEM);
@@ -166,6 +184,25 @@ public class VSModels extends ModelProvider {
     /** Base coat with the overlay on all six, for a block with no front to point at. */
     private static final ModelTemplate VS_CUBE_FACED_ALL = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cube_faced_all")), Optional.empty(), BASE, OVERLAY);
+
+    /**
+     * §4.16 — a six-pixel core with an arm toward each face, and no overlay.
+     *
+     * <p>All six arms are in every cable model, always. Which of them reach is a filter over the baked quads at
+     * mesh time ({@code client.render.CableModel}), for the same reason hiding a face is: six connection booleans
+     * on the state would cost about 23,000 blockstates across the six cable forms, because our blocks already
+     * carry a dye and the automation cables a six-way facing on top of it.
+     */
+    private static final ModelTemplate VS_CABLE = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cable")), Optional.empty(), BASE);
+
+    /** A cable with its role overlay on the core's north face, aimed by the blockstate's rotation. */
+    private static final ModelTemplate VS_CABLE_FACED = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cable_faced")), Optional.empty(), BASE, OVERLAY);
+
+    /** A cable with its role overlay on all six of the core, for a form with no front to point at. */
+    private static final ModelTemplate VS_CABLE_FACED_ALL = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cable_faced_all")), Optional.empty(), BASE, OVERLAY);
 
     private static final ModelTemplate VS_MONITOR = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_monitor")), Optional.empty(), BASE, OVERLAY);
@@ -202,6 +239,23 @@ public class VSModels extends ModelProvider {
                         .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
                         .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180)
                         .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
+    }
+
+    /** A cable with no facing: the plain Cable, and the Link and Tool forms whose marking is on all six. */
+    private void cable(BlockModelGenerators blockModels, Block block, @Nullable String role) {
+        Identifier model = role == null
+                ? VS_CABLE.create(block, new TextureMapping().put(BASE, BASE_COAT), blockModels.modelOutput)
+                : create(VS_CABLE_FACED_ALL, block, role, blockModels);
+        blockModels.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(block, BlockModelGenerators.plainVariant(model)));
+    }
+
+    /** A cable that points at a container, so a six-way rotation like the node it is the thin form of (§4.7). */
+    private void sixWayCable(BlockModelGenerators blockModels, Block block, String role) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(create(VS_CABLE_FACED, block, role, blockModels)))
+                .with(BlockModelGenerators.ROTATION_FACING));
     }
 
     /** A block with a front face that may point in any of six directions (§4.7). */

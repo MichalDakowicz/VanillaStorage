@@ -246,6 +246,15 @@ public final class VSNetworkEvents {
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                     event.getPlayer(), new vstorage.network.payload.CosmeticSyncPayload(painted));
         }
+
+        // §4.16 — and the cuts, for the same reason and at the same moment: a cable's arms and its collision
+        // shape both read the cut mask, so a chunk that arrived without it would draw whole cables the player
+        // had already cut and then correct itself a tick later.
+        java.util.List<vstorage.network.payload.CableCutPayload.Entry> cuts = data.cutsIn(event.getPos());
+        if (!cuts.isEmpty()) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                    event.getPlayer(), new vstorage.network.payload.CableCutPayload(cuts));
+        }
     }
 
     /**

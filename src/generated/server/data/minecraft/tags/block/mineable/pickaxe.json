@@ -11,6 +11,12 @@
     "vstorage:tool_link",
     "vstorage:resonator",
     "vstorage:beacon_uplink",
-    "vstorage:echo_anchor"
+    "vstorage:echo_anchor",
+    "vstorage:cable",
+    "vstorage:link_cable",
+    "vstorage:tool_cable",
+    "vstorage:import_cable",
+    "vstorage:export_cable",
+    "vstorage:stock_cable"
   ]
 }

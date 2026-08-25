@@ -144,5 +144,8 @@ public abstract class NetworkNodeBlock extends Block {
             data.setFacade(level, pos, null);
             Painting.dropDonor(level, pos, donor);
         }
+        // §4.16 — a broken cable's cuts go with it. Left behind, they would apply to whatever was placed in that
+        // position next, which is a run that refuses to join for a reason nothing on screen could explain.
+        data.forgetCuts(level, pos);
     }
 }

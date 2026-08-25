@@ -577,9 +577,33 @@ sentence the Hub's list of clusters can express, because neither run is a cluste
   first needs a tool.
 
 **Why this is not a second logistics system.** Cables carry nothing. The network is still adjacency (§3.3) and
-still has no channels, no bandwidth and no throughput of its own; a cut face is one bit of blockstate that the
+still has no channels, no bandwidth and no throughput of its own; a cut face is one bit of saved state that the
 connectivity walk reads, and an uncut cable is indistinguishable from a trim to every other part of the mod. The
 non-goals in §1 stand untouched.
+
+**How it is built, because two of the choices are visible from inside the game.**
+
+- **Each cable form is its own block class extending the full block's**, so a Link Cable *is* a
+  `StorageLinkBlock` and an Import Cable *is* an automation node — same block entity, same filter, same rate,
+  same Config Card, same placement rule. "Same wiring, no new logic" is therefore true by construction rather
+  than by two implementations agreeing.
+- **A cable's arms are not on its blockstate.** Which of the six it reaches on is worked out per position when a
+  chunk is meshed and when something collides with it. Six connection booleans would have been the idiomatic
+  answer and it costs about 23,000 extra blockstates across the six forms, because our blocks already carry a dye
+  and the automation cables a six-way facing on top of it — close to doubling the whole game's blockstate count
+  for something no rule ever reads (§10).
+- **The arm is a hint, not the wiring.** It reaches our own blocks and anything in
+  `vstorage:cluster_members`, because that is what can be answered from a blockstate on a mesh thread. Cluster
+  membership in code is more generous than that — "anything exposing an item handler, unless blacklisted" (§4.2)
+  — so a modded container that advertises a handler without joining the tag is networked and draws no arm. That
+  is the safe direction of the two: the cable understates what it reaches, and holding the Tuner (§8.4) answers
+  the question properly.
+- **A facaded cable is a full cube to walk into as well as to look at**, because a cable you can walk through is
+  not hidden, it is a trap.
+- **A cable converts to and from its block form one for one, both ways** (§12). Not "thin uses less material":
+  a cable is the same wiring, so pricing it below a trim would say it is worse, and any other ratio makes the
+  pair a loop worth running — three cables back to a trim and out again to four is a copper duplicator, which a
+  mod whose non-goals include machines should not ship by accident.
 
 ## 5. Routing: priorities, filters, reserves
 
@@ -1079,26 +1103,35 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | Storage Trim ×8 | 6 copper ingots + 1 redstone + 1 iron nugget |
 | Storage Link | copper block + chip + iron ingot |
 | Network Hub | iron block + 2 chips + redstone block |
-| Storage Terminal | chest + chip + 4 planks (variant follows the wood used) |
+| Storage Terminal | chest + chip + 4 planks |
 | Crafting Terminal | Storage Terminal + crafting table |
 | Artisan Bench | Crafting Terminal + iron block + 2 chips |
 | Sub-recipe / Substitution / Speed / Bulk / Workstation upgrades | chip + book / lapis / redstone block / chest / iron block |
 | Import / Export Node | Storage Link + hopper / dropper |
 | Stock Node | Export Node + comparator |
 | Storage Monitor | Storage Link + item frame + glass pane |
-| **Armory Rack** | 4 planks (variant) + 2 iron ingots + chip + 2 sticks |
+| **Armory Rack** | 4 planks + 2 iron ingots + chip + 2 sticks |
 | **Salvage Bench** | iron block + grindstone + chip + 2 iron ingots |
 | **Tool Link** | iron block + amethyst block + chip (one recipe — see §4.10 on why not per station) |
 | **Wireless Crafting Terminal** | Wireless Terminal + crafting table (§4.12 — an upgrade of the plain one, not a parallel branch) |
 | Tuner | iron ingot + amethyst shard + stick |
+| **Paint Brush** | stick + copper ingot + any wool (§8.3 — the cheapest tool in the mod, because appearance costs nothing else) |
 | Wireless Terminal | Storage Terminal + ender pearl + amethyst block |
 | Resonator | amethyst block + 4 copper ingots + chip |
 | **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
 | **Echo Anchor** | 4 echo shards + amethyst block + chip |
-| **Backpack Dock** | chest + chip + 2 leather + 3 planks (variant follows the wood used) |
+| **Backpack Dock** | chest + chip + 2 leather + 3 planks |
 | Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
+| **Cables** (§4.16) | one for one from the block they are the thin form of, and back again — Trim, Link, Tool Link and the three nodes |
 
 Trims are deliberately cheap. The real gates are the hub, the Tool Links, and the beacon tier.
+
+**No recipe carries a frame material any more.** §8.2 removed the fifteen wood variants, and with them the reason
+the terminal's recipe existed fifteen times: a shapeless ingredient matches an item rather than its components, so
+a recipe with one terminal in it could not tell a cherry terminal from an oak one and had to be told which to make.
+The frame is `#minecraft:planks` now and takes whatever wood you have, which is the more vanilla answer — and the
+Crafting Terminal recipe is finally exactly what this table always said, a terminal and a crafting table, having
+lost the extra plank it only ever needed for that disambiguation.
 
 ---
 
