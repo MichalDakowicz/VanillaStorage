@@ -800,6 +800,14 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
 
 - Scrollable grid, **resizable** 3–12 rows × 9–16 columns by dragging the corner; layout saved per
   player.
+  - **Default 8 × 9, clamped to the window.** The default is deliberately taller than the 240 pixels vanilla
+    guarantees a screen, because the old 5-row default made "scroll" the first thing anybody did with any
+    terminal. The screen measures the window on open and asks for the tallest grid that fits, so a small window
+    or a large GUI scale gets a shorter terminal rather than a panel whose resize grip hangs below the bottom
+    edge — with the grip out of reach there would be no gesture left to shrink it with. On a 1080p screen at the
+    scale Minecraft picks for it that lands on 7 rows, and on a Crafting Terminal 4. The clamp only ever
+    shrinks: growing back when the window is enlarged would overwrite a size the player chose by hand.
+    *(Added round 5.)*
 - Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. Two-way sync with JEI/EMI
   search.
   - **Both of those are client options** (`vstorage-client.toml`, `[terminal]`): `searchAutoFocus` and

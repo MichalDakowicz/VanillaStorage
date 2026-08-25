@@ -12,12 +12,12 @@ updated, the file is what is wrong.
 
 **The fifteen frame materials are gone** (§8.2), and then the base coat landed (§8.1):
 
-| | Round 3 | After §8.2 | **Now (§8.1)** |
-| --- | --- | --- | --- |
-| Block textures | 405 | 27 | **17** |
-| Block models | 255 | 17 | **23** |
-| Templates | 3 | 3 | **8** |
-| Recipes | ~90 | 30 | **43** |
+|                | Round 3 | After §8.2 | **Now (§8.1)** |
+| -------------- | ------- | ---------- | -------------- |
+| Block textures | 405     | 27         | **17**         |
+| Block models   | 255     | 17         | **23**         |
+| Templates      | 3       | 3          | **8**          |
+| Recipes        | ~90     | 30         | **43**         |
 
 Seventeen files, and they are **one base coat plus sixteen role overlays**. A new block costs one file: an
 overlay. The base coat is shared by every block in the mod, so redrawing it redraws the whole set at once — which
@@ -47,15 +47,15 @@ Four things combine now, and only two are files.
    `"tintindex": 0`, so the dye is multiplied over it at render time (§8, `client/VSColors.java`). **It must be
    drawn as if undyed** — greyscale or near-greyscale — because a texture that is already strongly coloured cannot
    be dyed convincingly.
-2. **The role overlay** — `block/overlay/<role>.png`, a transparent 16×16 saying what the block *is*. Drawn as a
+2. **The role overlay** — `block/overlay/<role>.png`, a transparent 16×16 saying what the block _is_. Drawn as a
    second quad at the same coordinates, inflated by 0.03 of a texel so it does not z-fight with the base coat
    underneath. **It carries no tint index**, deliberately: a dyed terminal tints its frame and keeps its screen the
    colour it was drawn.
 3. **Which faces the overlay is on.** A block you stand at carries it on its model's front, which the blockstate's
-   rotation aims; a block with no front carries it on all six. §8.3's Paint Brush can then *hide* any of them per
+   rotation aims; a block with no front carries it on all six. §8.3's Paint Brush can then _hide_ any of them per
    block, which is a filter over quads the model already baked (`client/render/FaceOverlayPart.java`) rather than a
    blockstate property. Hiding hides the overlay only — the base coat stays, so the block is still a block.
-4. **The facade.** Any paintable block can be told to draw a *donor block's* model in place of its base coat
+4. **The facade.** Any paintable block can be told to draw a _donor block's_ model in place of its base coat
    (`client/render/PaintedBlockModel.java`) — **and it keeps its overlay**. That is the one case where a face has a
    background that is not ours: a terminal disguised as oak planks still has its screen, so a camouflaged wall
    stays usable. The Tuner is what reveals what is underneath.
@@ -72,8 +72,8 @@ work at 16×16, with alpha, over a background it does not control, from eight bl
 
 ### 2.1 The base coat
 
-| File | Used by | Tint | Faces |
-| --- | --- | --- | --- |
+| File             | Used by                    | Tint           | Faces                      |
+| ---------------- | -------------------------- | -------------- | -------------------------- |
 | `block/base.png` | **every block in the mod** | `tintindex: 0` | all six, on every template |
 
 _1 file._
@@ -83,24 +83,24 @@ _1 file._
 `Opacity` is what fraction of the 16×16 is not transparent in today's placeholder — see "Where this stands"
 above for why that number is the useful one.
 
-| Overlay | Block | Faces by default | Opacity |
-| --- | --- | --- | --- |
-| `overlay/terminal.png` | Storage Terminal (§4.4) | front | 55% |
-| `overlay/crafting.png` | Crafting Terminal (§4.5) | front | 55% |
-| `overlay/bench.png` | Artisan Bench (§4.6) | front | **79%** |
-| `overlay/salvage.png` | Salvage Bench (§4.14) | front | 45% |
-| `overlay/rack.png` | Armory Rack (§4.13) | front | 33% |
-| `overlay/dock.png` | Backpack Dock (§4.9) | the bracket's back plate | 41% |
-| `overlay/import.png` | Import Node (§4.7), Import Cable | front, **six-way** | 44% |
-| `overlay/export.png` | Export Node (§4.7), Export Cable | front, **six-way** | 44% |
-| `overlay/stock.png` | Stock Node (§4.7), Stock Cable | front, **six-way** | 44% |
-| `overlay/monitor.png` | Storage Monitor (§4.8) | the two large faces | **100%** |
-| `overlay/link.png` | Storage Link (§4.2), Link Cable (§4.16) | all six | 14% |
-| `overlay/hub.png` | Network Hub (§4.1) | all six | 62% |
-| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16) | all six | 56% |
-| `overlay/resonator.png` | Resonator (§4.11) | all six | 56% |
-| `overlay/uplink.png` | Beacon Uplink (§4.11) | all six | 59% |
-| `overlay/anchor.png` | Echo Anchor (§4.11) | all six | **100%** |
+| Overlay                 | Block                                   | Faces by default         | Opacity  |
+| ----------------------- | --------------------------------------- | ------------------------ | -------- |
+| `overlay/terminal.png`  | Storage Terminal (§4.4)                 | front                    | 55%      |
+| `overlay/crafting.png`  | Crafting Terminal (§4.5)                | front                    | 55%      |
+| `overlay/bench.png`     | Artisan Bench (§4.6)                    | front                    | **79%**  |
+| `overlay/salvage.png`   | Salvage Bench (§4.14)                   | front                    | 45%      |
+| `overlay/rack.png`      | Armory Rack (§4.13)                     | front                    | 33%      |
+| `overlay/dock.png`      | Backpack Dock (§4.9)                    | the bracket's back plate | 41%      |
+| `overlay/import.png`    | Import Node (§4.7), Import Cable        | front, **six-way**       | 44%      |
+| `overlay/export.png`    | Export Node (§4.7), Export Cable        | front, **six-way**       | 44%      |
+| `overlay/stock.png`     | Stock Node (§4.7), Stock Cable          | front, **six-way**       | 44%      |
+| `overlay/monitor.png`   | Storage Monitor (§4.8)                  | the two large faces      | **100%** |
+| `overlay/link.png`      | Storage Link (§4.2), Link Cable (§4.16) | all six                  | 14%      |
+| `overlay/hub.png`       | Network Hub (§4.1)                      | all six                  | 62%      |
+| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16)   | all six                  | 56%      |
+| `overlay/resonator.png` | Resonator (§4.11)                       | all six                  | 56%      |
+| `overlay/uplink.png`    | Beacon Uplink (§4.11)                   | all six                  | 59%      |
+| `overlay/anchor.png`    | Echo Anchor (§4.11)                     | all six                  | **100%** |
 
 _16 files._
 
@@ -122,16 +122,16 @@ no base coat showing through it at all — they are the two files where the spli
 
 ### 2.3 The templates
 
-| Template | Shape | Overlay faces | Blocks |
-| --- | --- | --- | --- |
-| `vs_cube.json` | full cube | none | Storage Trim |
-| `vs_cube_faced.json` | full cube | model north | Terminal, Crafting Terminal, both benches, Armory Rack, and the three nodes |
-| `vs_cube_faced_all.json` | full cube | all six | Link, Hub, Tool Link, Resonator, Uplink, Anchor |
-| `vs_monitor.json` | plate, `z=14`→`16` | the two large faces | Storage Monitor |
-| `vs_dock.json` | bracket: plate, two arms, shelf | the plate's inner face | Backpack Dock |
-| `vs_cable.json` | six-pixel core, arm per face | none | Cable |
-| `vs_cable_faced.json` | the same | core's north face | Import / Export / Stock Cable |
-| `vs_cable_faced_all.json` | the same | all six of the core | Link Cable, Tool Cable |
+| Template                  | Shape                           | Overlay faces          | Blocks                                                                      |
+| ------------------------- | ------------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `vs_cube.json`            | full cube                       | none                   | Storage Trim                                                                |
+| `vs_cube_faced.json`      | full cube                       | model north            | Terminal, Crafting Terminal, both benches, Armory Rack, and the three nodes |
+| `vs_cube_faced_all.json`  | full cube                       | all six                | Link, Hub, Tool Link, Resonator, Uplink, Anchor                             |
+| `vs_monitor.json`         | plate, `z=14`→`16`              | the two large faces    | Storage Monitor                                                             |
+| `vs_dock.json`            | bracket: plate, two arms, shelf | the plate's inner face | Backpack Dock                                                               |
+| `vs_cable.json`           | six-pixel core, arm per face    | none                   | Cable                                                                       |
+| `vs_cable_faced.json`     | the same                        | core's north face      | Import / Export / Stock Cable                                               |
+| `vs_cable_faced_all.json` | the same                        | all six of the core    | Link Cable, Tool Cable                                                      |
 
 `particle` is `#base` on all four, so break and step particles take the base coat's colours — and follow the
 donor's instead while a facade is on.
@@ -149,13 +149,13 @@ they are not part of any texture, and `overlay/monitor.png` is the background th
 
 ### 2.4 Grand total
 
-| Group | Files |
-| --- | --- |
-| Base coat | 1 |
-| Role overlays | 16 |
-| **Block textures** | **17** |
-| Item textures (below) | 13 |
-| **Everything** | **30** |
+| Group                 | Files  |
+| --------------------- | ------ |
+| Base coat             | 1      |
+| Role overlays         | 16     |
+| **Block textures**    | **17** |
+| Item textures (below) | 13     |
+| **Everything**        | **30** |
 
 ---
 
@@ -163,21 +163,21 @@ they are not part of any texture, and `overlay/monitor.png` is the background th
 
 Flat 16×16 sprites, no variants, no tint.
 
-| Item | File |
-| --- | --- |
-| Storage Chip | `item/storage_chip.png` |
-| Storage Manual | `item/storage_manual.png` |
-| Tuner | `item/tuner.png` |
-| Paint Brush | `item/paint_brush.png` — **placeholder**: a generated brush shape, not drawn |
-| Config Card | `item/config_card.png` |
-| Wireless Terminal | `item/wireless_terminal.png` |
+| Item                       | File                                                                                                                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage Chip               | `item/storage_chip.png`                                                                                                                                                                 |
+| Storage Manual             | `item/storage_manual.png`                                                                                                                                                               |
+| Tuner                      | `item/tuner.png`                                                                                                                                                                        |
+| Paint Brush                | `item/paint_brush.png` — **placeholder**: a generated brush shape, not drawn                                                                                                            |
+| Config Card                | `item/config_card.png`                                                                                                                                                                  |
+| Wireless Terminal          | `item/wireless_terminal.png`                                                                                                                                                            |
 | Wireless Crafting Terminal | `item/wireless_crafting_terminal.png` — **placeholder**: a byte-for-byte copy of the plain terminal's sprite. The two sit in the same hotbar and have to be distinguishable at a glance |
-| Backpack Terminal Upgrade | `item/backpack_terminal_upgrade.png` |
-| Sub-recipe Upgrade | `item/sub_recipe_upgrade.png` |
-| Substitution Upgrade | `item/substitution_upgrade.png` |
-| Speed Upgrade | `item/speed_upgrade.png` |
-| Bulk Upgrade | `item/bulk_upgrade.png` |
-| Workstation Upgrade | `item/workstation_upgrade.png` |
+| Backpack Terminal Upgrade  | `item/backpack_terminal_upgrade.png`                                                                                                                                                    |
+| Sub-recipe Upgrade         | `item/sub_recipe_upgrade.png`                                                                                                                                                           |
+| Substitution Upgrade       | `item/substitution_upgrade.png`                                                                                                                                                         |
+| Speed Upgrade              | `item/speed_upgrade.png`                                                                                                                                                                |
+| Bulk Upgrade               | `item/bulk_upgrade.png`                                                                                                                                                                 |
+| Workstation Upgrade        | `item/workstation_upgrade.png`                                                                                                                                                          |
 
 Every **block** item uses its own block model as its inventory icon, and that works precisely because a block is
 baked with the overlay it is designed with rather than with all six: an oriented block's overlay is on its model's
@@ -245,7 +245,7 @@ and they are a separate block rather than a thinner trim for exactly this reason
 - **Draw the base coat undyed.** It carries the tint index; a saturated base coat cannot be dyed. Greys with a
   hint of the material's hue is the right register — look at how vanilla's own `white_wool` behaves under a banner
   tint.
-- **Draw the overlays in their own colours.** They carry no tint index, so they are *not* dyed, and they are the
+- **Draw the overlays in their own colours.** They carry no tint index, so they are _not_ dyed, and they are the
   half of the block that is allowed to be saturated. That is the whole reason for the split.
 - **The overlay is what identifies the block.** A Storage Terminal, a Crafting Terminal, an Artisan Bench and a
   Salvage Bench share a base coat exactly and are told apart _only_ by their overlay. They must be

@@ -236,6 +236,9 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 91  | Open a terminal on a hubless network, and on one with two hubs                             | Both **open** and explain themselves on screen                                            |                                                 |
 | 92  | Crafting Terminal: use the 3×3, then press Clear                                           | Crafts normally; Clear empties the grid back into the network                             |                                                 |
 | 93  | JEI installed: type in JEI's search, then in the terminal's                                | The two stay in sync both ways                                                            |                                                 |
+| 161 ★ | **On a world that has never opened a terminal** (or after `/data remove entity @s ...` — easier: a fresh player), open a Storage Terminal | **Eight rows** of grid, not five. On a small window or a large GUI scale it opens **shorter** instead, and the resize grip is still on screen |        |
+| 162 ★ | Drag the grip out to 12 rows, then set GUI scale to the largest your window allows and reopen | The terminal opens **as tall as fits** rather than off the edges. It does not grow back when you set the scale down again — drag it |        |
+| 163 ★ | Crafting Terminal, same fresh-player conditions                                            | Shorter than the plain terminal by exactly the 3×3 block; on a 1080p window at the scale Minecraft picks it is about **four rows** |        |
 
 ## 3B. Hub screen (§6)
 

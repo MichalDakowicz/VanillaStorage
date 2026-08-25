@@ -40,6 +40,7 @@ import vstorage.network.payload.KeepListPayload;
 import vstorage.registry.VSAttachments;
 import vstorage.registry.VSMenus;
 import vstorage.settings.KeepList;
+import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
 import vstorage.routing.NetworkRouter;
 import vstorage.routing.RoutingParticles;
@@ -59,18 +60,15 @@ import vstorage.routing.RoutingParticles;
  * it sends the difference against what this player was last told, not the whole list.
  */
 public class TerminalMenu extends AbstractNetworkMenu {
-    public static final int GRID_LEFT = 8;
-    public static final int GRID_TOP = 32;
-    public static final int CELL = 18;
+    // The panel's geometry lives in TerminalGeometry, which has no Minecraft in it so that rowsThatFit — the
+    // inverse of the height arithmetic, and the thing keeping a tall default off the bottom of a small screen —
+    // can be unit-tested. These names stay because thirty-odd call sites draw with them.
+    public static final int GRID_LEFT = TerminalGeometry.GRID_LEFT;
+    public static final int GRID_TOP = TerminalGeometry.GRID_TOP;
+    public static final int CELL = TerminalGeometry.CELL;
 
     /** The scrollbar's column, to the right of the grid. Part of the panel's width wherever the grid ends. */
-    public static final int SCROLLBAR_WIDTH = 8;
-
-    /** Distance from the last grid row to the player inventory's first row, room for its label included. */
-    private static final int INVENTORY_GAP = 19;
-
-    /** Player inventory plus hotbar plus the panel's bottom edge. */
-    private static final int INVENTORY_BLOCK = 83;
+    public static final int SCROLLBAR_WIDTH = TerminalGeometry.SCROLLBAR_WIDTH;
 
     /**
      * The grid this player asked for (§7, §14 2.4).
@@ -330,22 +328,19 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     /** The same arithmetic for a size that is not this menu's — what a resize drag is about to ask for. */
     public static int imageWidthFor(TerminalLayout layout) {
-        return Math.max(194, GRID_LEFT * 2 + layout.columns() * CELL + SCROLLBAR_WIDTH + 6);
+        return TerminalGeometry.width(layout.columns());
     }
 
     public static int imageHeightFor(TerminalLayout layout, boolean crafting) {
-        return inventoryTopFor(layout, crafting) + INVENTORY_BLOCK;
+        return TerminalGeometry.height(layout.rows(), crafting);
     }
 
     private static int inventoryTopFor(TerminalLayout layout, boolean crafting) {
-        return GRID_TOP
-                + layout.rows() * CELL
-                + (crafting ? NetworkCraftingGrid.BLOCK_HEIGHT : 0)
-                + INVENTORY_GAP;
+        return TerminalGeometry.inventoryTop(layout.rows(), crafting);
     }
 
     private static int craftTopFor(TerminalLayout layout) {
-        return GRID_TOP + layout.rows() * CELL + NetworkCraftingGrid.TOP_GAP;
+        return TerminalGeometry.craftingTop(layout.rows());
     }
 
     // -------------------------------------------------------------- client API

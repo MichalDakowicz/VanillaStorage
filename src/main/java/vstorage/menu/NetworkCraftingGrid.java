@@ -17,6 +17,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 import vstorage.network.NetworkGraphData;
+import vstorage.settings.TerminalGeometry;
 import vstorage.routing.NetworkRouter;
 
 /**
@@ -46,10 +47,10 @@ import vstorage.routing.NetworkRouter;
  */
 public final class NetworkCraftingGrid {
     /** Pixels between the item grid's last row and the 3×3's first. */
-    public static final int TOP_GAP = 6;
+    public static final int TOP_GAP = TerminalGeometry.CRAFT_TOP_GAP;
 
     /** How much taller a terminal is for having a crafting grid: the gap, three rows of slots, and a margin. */
-    public static final int BLOCK_HEIGHT = TOP_GAP + 3 * 18 + 4;
+    public static final int BLOCK_HEIGHT = TerminalGeometry.CRAFT_BLOCK_HEIGHT;
 
     /** The result slot's column, far enough right of the 3×3 to read as an output rather than a tenth input. */
     private static final int RESULT_OFFSET_X = 3 * 18 + 12;

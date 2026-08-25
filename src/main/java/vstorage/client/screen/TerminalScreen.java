@@ -31,6 +31,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import vstorage.network.sync.NetworkItemEntry;
 import vstorage.settings.KeepList;
+import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
 
 /**
@@ -263,6 +264,52 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                             Component.translatable("gui.vstorage.craft.clear")))
                     .build());
         }
+
+        this.clampToWindow();
+    }
+
+    /**
+     * Shrinks an over-tall grid to what this window can actually show (§7).
+     *
+     * <p>The default grid is eight rows, which is taller than the 240 pixels vanilla guarantees a screen — see
+     * {@link TerminalLayout#DEFAULT} for why that is the right default. This is the other half of it. Without
+     * this the panel hangs off both edges of a small window, and because the resize grip sits at the grid's
+     * bottom-right corner it hangs off <i>below where the mouse can go</i>: the player is left with a terminal
+     * they cannot read and no gesture to fix it with. A stored size too tall for the window is the same
+     * situation, so this is not only about the default.
+     *
+     * <p>Only ever shrinks. Growing back when the window is enlarged would be this screen overwriting a size the
+     * player chose by hand, and the grip is right there for that. The saved layout does get overwritten by the
+     * smaller one, which is the price: a player who drags out twelve rows on a big monitor and then opens a
+     * terminal in a small window keeps the small size afterwards. Better than the trap.
+     *
+     * <p>Runs at the end of {@code init}, which is also every window resize — that is deliberate, and it cannot
+     * loop: the size it asks for fits by construction, so the {@code init} that follows finds nothing to do.
+     */
+    private void clampToWindow() {
+        int fits = TerminalGeometry.rowsThatFit(this.height, this.menu.hasCraftingGrid());
+        if (fits >= this.menu.gridRows()) {
+            return;
+        }
+        this.requestLayout(new TerminalLayout(fits, this.menu.gridColumns()));
+    }
+
+    /**
+     * Asks the server for a grid size, carrying this screen's view state across the reopen.
+     *
+     * <p>Applying a size builds a new menu, so the screen is thrown away and rebuilt; the query and sort are
+     * the player's rather than the network's and would otherwise be lost. Shared by the resize drag and by
+     * {@link #clampToWindow}, because a clamp that silently cleared your search would read as a bug rather than
+     * as a fit.
+     */
+    private void requestLayout(TerminalLayout requested) {
+        if (requested.equals(this.menu.layout())) {
+            return;
+        }
+        carriedQuery = this.search == null ? "" : this.search.getValue();
+        carriedSort = this.sort;
+        carriedDescending = this.descending;
+        ClientPacketDistributor.sendToServer(new TerminalLayoutPayload(this.menu.containerId, requested));
     }
 
     /**
@@ -1023,13 +1070,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         if (requested == null) {
             return super.mouseReleased(event);
         }
-        if (!requested.equals(this.menu.layout())) {
-            carriedQuery = this.search == null ? "" : this.search.getValue();
-            carriedSort = this.sort;
-            carriedDescending = this.descending;
-            ClientPacketDistributor.sendToServer(
-                    new TerminalLayoutPayload(this.menu.containerId, requested));
-        }
+        this.requestLayout(requested);
         return true;
     }
 
