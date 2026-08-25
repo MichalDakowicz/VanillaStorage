@@ -327,8 +327,50 @@ the Hub has tabs, steppers, cluster picking, and all five of its lists now use t
 
 | Note                                                                                                                                                                                                            | Size          | First step                                                                                                                                                                                                             |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cables** — import/export/stock cables per OVERVIEW and any link block to have a cable variant, plus a **wrench** that unlinks and breaks them instantly on right-click (and breaks normally, slowly, by hand) | Large         | Read what OVERVIEW already says about cables before designing; the user says they "were wanted in overview.md".                                                                                                        |
+| **Cables** and a **wrench** — see the section below. **Blocked on a decision, not on work.** | Large | The premise does not hold: the overview does not want cables, and it names a wrench as a hard non-goal. |
 | **Network-item search everywhere an item can be picked**                                                                                                                                                        | Medium        | The **dragging** half is done (`65ac702`). What is left is a searchable list of what the network actually holds, which needs a sync path neither `HubMenu` nor `NodeMenu` has — neither is sent the item list. That packet is the real cost here, not the widget. |
+
+### Cables and the wrench — a decision, not a task
+
+The note reads: *"add CABLES as were wanted in overwiew.md with inport and export and stock cables, and add a
+wrench that could unlink and break them instant with a right click, normanlly breakable too but needs time"*.
+
+**The overview does not want either of these, and it says so twice.** This was checked before designing anything,
+which is what the note asked for:
+
+- **Cables are not in `OVERVIEW.md` at all.** Not as a feature, not as a roadmap item, not as a non-goal. The
+  nearest thing to them is the non-goals table's *"Machines, processing chains, multiblocks — that is AE2/RS
+  territory"*.
+- **The wrench is a hard non-goal, by name.** The §1 table lists *"Wrench-walking to configure anything"* with the
+  reason *"All tuning happens in one screen (§6)"*, and pillar 4 is *"One configuration surface — the Hub screen,
+  visual and clickable, **never a handheld wrench**"*. §6 repeats it: *"No wrench, no walking, no per-block
+  screens."*
+
+So this is the third case in the round of "the spec says X and the report wants not-X", and unlike rows 16 and
+103 the report is asking for the *spec* to change rather than pointing out that it already agreed. That is the
+user's call to make, and it is worth making with two things in front of it:
+
+**There is a reading that breaks nothing.** The mod's cables already exist — a Storage Trim *is* wiring, and the
+network is built from adjacency, so a "cable" would need no new logic at all. It would be a **slimmer shape** for
+wiring and for the three node roles, so a run across a room reads as a line rather than as a row of full blocks.
+Nothing about that touches the non-goals: no energy, no channels, no bandwidth, no processing. And the wrench as
+asked for **configures nothing** — it unlinks and breaks — so it misses the letter of the non-goal, which is
+specifically about wrench-walking to *configure*. It still grazes pillar 4's spirit, and "instant break with a
+right-click" is a second way to remove a block that the pickaxe already removes.
+
+**The cost is mostly art and datagen, not logic.** A connected cable needs six boolean connection states, which
+as whole blockstates is 64 combinations × 15 frame materials = 960 models. The way out is a multipart blockstate —
+one core plus six arms, seven models per material, 105 in total — plus new collision shapes and a new template.
+That is a bigger art and datagen job than anything else left on this list, for a change that is visual rather
+than functional.
+
+**A cheaper thing that may be what was actually wanted:** the user's complaint about trims elsewhere is that a
+run of them reads as a wall. If the goal is "wiring should look like wiring", a thin *non-connected* variant — one
+model per material, no blockstate explosion — gets most of that for a twentieth of the work, and can be tried
+first.
+
+None of this is refused. It is the one item on the list that should not be started until somebody says which of
+the three it is.
 
 ---
 
