@@ -451,7 +451,10 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
                     VSPanel.clip(this.font, second, textWidth),
                     textLeft,
                     y + 11,
-                    outcome.allowed() ? VSPanel.GOOD : VSPanel.WARN,
+                    // Danger, not warning, for a refusal: a queued row that will not be salvaged is a thing that
+                    // is not going to happen, and amber is the colour this screen already uses for "look at
+                    // this" — the offline notice, a queue summary. Two meanings on one colour is one too many.
+                    outcome.allowed() ? VSPanel.GOOD : VSPanel.DANGER,
                     false);
         }
 
@@ -548,7 +551,13 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
                     VSPanel.clip(this.font, lines.get(line), width),
                     SalvageMenu.PANES_LEFT,
                     SalvageMenu.BUTTON_TOP + 1 + line * 9,
-                    VSPanel.WARN,
+                    // The design lab wanted refusals moved into the Outcome pane as danger rows. Half of that
+                    // is right and is done — a refusal is drawn in danger colour now, on the queue row it
+                    // belongs to. The other half is a straight reversal of a fix this screen already carries:
+                    // these lines used to be in the outcome pane, stacked under the totals and cut off by
+                    // whichever ran out of room first. They are a summary of the queue rather than a yield, and
+                    // beside the button is where the player is about to look.
+                    line == 0 && this.menu.view().networkOnly() ? VSPanel.WARN : VSPanel.DANGER,
                     false);
         }
     }

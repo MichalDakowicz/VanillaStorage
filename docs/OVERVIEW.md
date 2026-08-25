@@ -1166,6 +1166,13 @@ graph update for a single block place under 50 µs.
 
 With this many blocks, discoverability is a feature.
 
+**The manual is two panes** *(round 5)*: the chapter list beside the page, rather than paging through fourteen
+chapters with no index. A manual you page through is a manual you read once — every question after that is
+"where is the bit about groups", and the answer used to be fourteen presses of a button. The turn buttons stay,
+because a chapter is still several pages; the list chooses the chapter rather than replacing the reading. The
+footer names the screen you came in from, which is what makes the '?' feel like a footnote rather than like
+leaving.
+
 - **Every block and item has a one-line "what it does" tooltip**, always visible (not shift-gated),
   plus shift-detail with the mechanics. Example: *Storage Link — "Puts a whole cluster of touching
   containers on the network."*

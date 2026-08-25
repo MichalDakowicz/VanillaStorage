@@ -6,6 +6,8 @@
   "gui.vstorage.manual.title": "Storage Manual",
   "gui.vstorage.help": "Open the Storage Manual here",
   "gui.vstorage.manual.page": "%s / %s",
+  "gui.vstorage.manual.contents": "Contents",
+  "gui.vstorage.manual.from": "Back to %s",
   "gui.vstorage.manual.quick_start": "Quick start",
   "gui.vstorage.manual.quick_start.body": "Put a Storage Link against a chest. Run Storage Trim from the link to a Network Hub, and to a Storage Terminal. That is a working network: the terminal now searches every container the link touches.\n\nOne hub per network. Two hubs on the same wiring and both stop working until you separate them.",
   "gui.vstorage.manual.clusters": "Clusters",

@@ -269,6 +269,9 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 191 ★ | Same node: set row 2 to 16, then break and replace the node with a Config Card written from it | The per-row amounts come back. A card written **before** this round writes every row on the single amount |        |
 | 192 ★ | Watch a Stock Node with rows at different amounts actually run                                | Each row settles at its own number, not all at the header's |        |
 | 193 ★ | Any node's title row                                                                          | "8 items every 0.4s", matching the server's `nodeBatch` / `nodeInterval`. Change them in the config and reopen |        |
+| 194 ★ | Press **?** on any screen                                                                    | The manual opens **two-pane**: chapter list on the left, page on the right, at the chapter for that screen. The footer says which screen you came from |        |
+| 195 ★ | Click three different chapters in the list, then use **<** and **>**                          | The list jumps straight to a chapter; the arrows still turn pages within one and roll into the next |        |
+| 196 ★ | Salvage Bench: queue an enchanted tool and a tool that holds items                            | Each refused row's second line is **red**, not amber. The summary beside the button is red too, except the offline notice which stays amber |        |
 
 ## 3B. Hub screen (§6)
 
