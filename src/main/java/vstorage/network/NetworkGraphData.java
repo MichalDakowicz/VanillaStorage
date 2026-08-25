@@ -657,11 +657,10 @@ public class NetworkGraphData extends SavedData {
     /**
      * Cuts or restores one face of a cable, splitting or merging the network as a result (§4.16).
      *
-     * <p>Goes through {@link #recolour} rather than only writing the map, and the name is the only wrong thing
-     * about that: what it does is re-seat the position in the index so the adjacency rule is consulted again,
-     * which is exactly what a cut needs. A cut that only wrote the map would leave two halves sharing one network
-     * id until something else happened to touch them, and the hubless warning that is supposed to appear on the
-     * far half would not.
+     * <p>Goes through {@link #reseat} rather than only writing the map, and the ordering that method describes is
+     * load-bearing here: a cut written before the position is lifted out of the index is a cut the split detection
+     * cannot see. A cut that only wrote the map would leave two halves sharing one network id until something else
+     * happened to touch them, and the hubless warning that is supposed to appear on the far half would not.
      *
      * @return the mask after the change
      */
@@ -675,20 +674,13 @@ public class NetworkGraphData extends SavedData {
             return before;
         }
 
-        if (after == FaceMask.NONE) {
-            this.cableCuts.remove(packed);
-        } else {
-            this.cableCuts.put(packed, (byte) after);
-        }
-        this.setDirty();
-        this.recolour(pos);
-        // The neighbour has to be re-seated too. A cut severs a join, and the position on the other side of it
-        // keeps its own component id until something asks the rule about it again; without this, cutting the only
-        // path between two halves leaves the far half still reporting the near half's network.
-        BlockPos neighbor = pos.relative(face);
-        if (this.wiring.contains(neighbor.asLong())) {
-            this.recolour(neighbor);
-        }
+        this.reseat(pos, () -> {
+            if (after == FaceMask.NONE) {
+                this.cableCuts.remove(packed);
+            } else {
+                this.cableCuts.put(packed, (byte) after);
+            }
+        });
 
         PacketDistributor.sendToPlayersTrackingChunk(
                 level,
@@ -825,20 +817,41 @@ public class NetworkGraphData extends SavedData {
     }
 
     /**
-     * Re-derives connectivity around a node whose colour changed.
+     * Re-derives connectivity around a node whose set of connections is about to change.
      *
-     * <p>Expressed as a remove and a re-place, because that is exactly what a colour change is to the graph:
-     * the position's set of connections is now different, and the two operations the graph already has are the
-     * ones that know how to split and merge correctly. Doing it any other way would be a third implementation
-     * of the hardest code in the mod.
+     * <p>Expressed as a remove, then the change, then a re-place, because that is exactly what a colour change or
+     * a cable cut is to the graph: the position's set of connections is now different, and the two operations the
+     * graph already has are the ones that know how to split and merge correctly. Doing it any other way would be a
+     * third implementation of the hardest code in the mod.
+     *
+     * <p><b>The order is the whole method, and getting it wrong makes a cut that does not cut.</b> The change has
+     * to happen <em>between</em> the remove and the place. {@code ComponentIndex.remove} decides whether to walk
+     * for a split by counting the neighbours the adjacency rule still joins — so if the rule has already been
+     * changed, the edge that was just severed is invisible to it, the position looks like a leaf, and no split is
+     * looked for at all. The two halves then keep sharing one network id until something else happens to touch
+     * them.
+     *
+     * <p>That is not hypothetical and it was not new: dyeing a trim in the middle of a run under
+     * {@code colorSegregation} had the same fault for as long as the option has existed, because the caller wrote
+     * the colour and then asked for a re-derive. It was never seen because the option ships off, and a gametest
+     * written for §4.16's cuts is what found it — the two features share this method and therefore shared the bug.
+     *
+     * <p>Nothing needs to be done to the neighbour on the other side of the change. Removing this position under
+     * the old rule already split the component correctly, and re-placing it under the new one merges back exactly
+     * what the new rule allows.
+     *
+     * @param change writes whatever the adjacency rule reads — a colour, a cut mask
      */
-    public void recolour(BlockPos pos) {
+    public void reseat(BlockPos pos, Runnable change) {
         long packed = pos.asLong();
         NodeKind kind = this.wiring.kindAt(packed);
         if (kind == null) {
+            // Not a wiring position, so there is no connectivity to re-derive; the change still has to happen.
+            change.run();
             return;
         }
         this.wiring.remove(packed);
+        change.run();
         this.wiring.place(packed, kind);
         // Connectivity changed without a single item moving, so every open screen is showing the old network
         // until it hears otherwise. The Hub's resend and the terminal's delta stream both watch this counter.

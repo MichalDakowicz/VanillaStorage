@@ -133,7 +133,9 @@ public final class Painting {
      *
      * <p>Goes through the graph rather than only through {@code setBlock} because with
      * {@code colorSegregation} on this is a wiring change: dyeing a trim in the middle of a run can split a
-     * network in two, and that has to be a real split rather than a cosmetic one.
+     * network in two, and that has to be a real split rather than a cosmetic one. It goes through
+     * {@code reseat} for the ordering reason that method spells out, which is what makes the split actually
+     * happen.
      */
     private static InteractionResult recolour(
             BlockState state,
@@ -147,8 +149,11 @@ public final class Painting {
         }
         level.setBlock(pos, state.setValue(NetworkNodeBlock.COLOR, colour), Block.UPDATE_ALL);
         NetworkGraphData data = NetworkGraphData.get(level);
-        data.setColor(pos, colour);
-        data.recolour(pos);
+        // Inside reseat, not before it. The colour is what the adjacency rule reads, and writing it first makes
+        // the edge it just severed invisible to the split detection — see NetworkGraphData#reseat. This used to
+        // be two statements and it is the reason dyeing a trim in the middle of a run never actually split a
+        // network under colorSegregation.
+        data.reseat(pos, () -> data.setColor(pos, colour));
         dyeStack.consume(1, player);
         return InteractionResult.SUCCESS_SERVER;
     }

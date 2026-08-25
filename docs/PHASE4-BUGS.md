@@ -555,6 +555,29 @@ gesture, decided later in the same round and load-bearing enough to qualify §1'
 both "sever this join" and "take the whole block". Say so if the other way round is wanted — it is a two-line
 change and the cut gesture would have to move.
 
+### A gametest for cables found a bug in colour segregation
+
+_No row asked for this. It is what a test written for a new feature turned up in an old one._
+
+`cuttingACableSplitsTheNetwork` — hub, two cables, a link, cut the join between the cables — **failed on its first
+run**, and not on the cable code. Cutting stored the mask and then asked the graph to re-derive connectivity around
+the position, and `ComponentIndex.remove` decides whether to walk for a split by counting the neighbours the
+adjacency rule still joins. With the cut already written, the edge that had just been severed was invisible to it,
+the cable looked like a leaf, and **no split was looked for at all**: the two halves went on sharing one network id,
+so the far half never reported that its hub was gone.
+
+The fix is the ordering, and it is now one method with the reason on it (`NetworkGraphData#reseat`): remove the
+position under the *old* rule, then apply the change, then re-place under the new one. Nothing has to be done to the
+neighbour on the other side — removing under the old rule already split the component correctly.
+
+**The same fault was in the colour path, and had been for as long as `colorSegregation` has existed.** `Painting`
+wrote the colour and then asked for a re-derive, in that order, so dyeing a trim in the middle of a run never
+actually split a network. It was never seen because the option ships off, and it was never going to be found by
+the feature that had it — the two share this method, so they shared the bug. That is the argument for the gametest
+layer in one paragraph: neither of these is reachable from a unit test, and only one of them was being looked for.
+
+Test-plan rows 136–138 cover the cable half; row 117 and row 146 cover the colour half.
+
 ---
 
 ## Deviations, stated plainly
