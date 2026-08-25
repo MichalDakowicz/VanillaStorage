@@ -35,6 +35,11 @@ import vstorage.client.screen.TerminalScreen;
  *
  * <p>Phase 3 added the third half: <b>recipe transfer</b> into the Crafting Terminal's 3×3 (§4.5). It lives in
  * {@link CraftingTransferHandler}, which is the only other class here that names a JEI type.
+ *
+ * <p>Round 4 added the fourth: <b>ghost dragging</b> an item out of JEI and into a filter, in
+ * {@link GhostFilterHandler}. Asked for as "everywhere where an item can be selected allow dragging from jei" —
+ * every filter in the mod was written by clicking an item in your own inventory, which cannot reach an item you
+ * are not carrying, and a filter is exactly where you want one you have never held.
  */
 @JeiPlugin
 public class VSJeiPlugin implements IModPlugin {
@@ -48,6 +53,16 @@ public class VSJeiPlugin implements IModPlugin {
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
         registration.addGuiContainerHandler(TerminalScreen.class, new TerminalGuiHandler());
+
+        // §9.3 — dragging an item out of JEI into one of our filters. Three screens, one handler: they agree on
+        // vstorage.client.screen.ItemDropTarget, which names nothing of JEI's, so this file stays the only place
+        // that knows a recipe viewer exists.
+        registration.addGhostIngredientHandler(
+                vstorage.client.screen.NodeScreen.class, new GhostFilterHandler<>());
+        registration.addGhostIngredientHandler(
+                vstorage.client.screen.HubScreen.class, new GhostFilterHandler<>());
+        registration.addGhostIngredientHandler(
+                vstorage.client.screen.SalvageScreen.class, new GhostFilterHandler<>());
     }
 
     @Override

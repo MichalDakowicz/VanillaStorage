@@ -50,7 +50,7 @@ import vstorage.settings.ItemFilter;
  * <p>The three tabs live in one class because they share the frame, the selection and the send-an-edit path,
  * and splitting them would mean passing all three back and forth. Each has its own section below.
  */
-public class HubScreen extends AbstractContainerScreen<HubMenu> {
+public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemDropTarget {
     /**
      * The band at the top of the Groups tab that names the cluster "Assign by type" will read.
      *
@@ -997,6 +997,34 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 total,
                 height / ROW_HEIGHT,
                 this.scrollRow);
+    }
+
+    /**
+     * §9.3 — the Filter and Reserves tabs take an item dragged out of a recipe viewer.
+     *
+     * <p>Two tabs, two meanings, and both are the meaning that tab's own inventory click already has: on Filter
+     * the item joins the inspected cluster's list, on Reserves it becomes a floor of one stack. The other five
+     * tabs offer no zone, because none of them is about a particular item — a drag onto the Map would have to
+     * invent an answer.
+     *
+     * <p>The zone is the whole content pane rather than a row, because these lists are sets: where in one you
+     * drop something does not mean anything.
+     */
+    @Override
+    public List<Zone> itemDropZones() {
+        java.util.function.Consumer<ItemResource> accept = switch (this.tab) {
+            case FILTER -> this::toggleFilterItem;
+            case RESERVES -> resource -> ClientPacketDistributor.sendToServer(new SetReservePayload(
+                    this.menu.containerId, resource, resource.toStack(1).getMaxStackSize()));
+            default -> null;
+        };
+        if (accept == null) {
+            return List.of();
+        }
+        return List.of(new Zone(
+                new net.minecraft.client.renderer.Rect2i(
+                        this.leftPos + CONTENT_X, this.topPos + CONTENT_Y, CONTENT_WIDTH, CONTENT_HEIGHT),
+                accept));
     }
 
     private static String modeKey(ClusterMode mode) {

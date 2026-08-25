@@ -57,7 +57,7 @@ import vstorage.settings.NodeSettings;
  * the left column is <i>when this runs</i> and the right is <i>where it reaches</i>. That split is also why the
  * Stock Node's amount can share a row with the face setting rather than needing a row of its own.
  */
-public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
+public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements ItemDropTarget {
     private static final int CONTENT_X = 8;
     private static final int CONTENT_WIDTH = NodeMenu.IMAGE_WIDTH - 16;
 
@@ -493,6 +493,22 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
         }
         int index = this.scrollRow + offset;
         return index < entries(this.menu.settings().filter()).size() ? index : -1;
+    }
+
+    /**
+     * §9.3 — the filter list takes an item dragged out of a recipe viewer.
+     *
+     * <p>The whole list well is one zone rather than a zone per row, because the list is a set: where in it you
+     * drop something does not mean anything, and a row-sized target would make a drag into an eight-pixel
+     * exercise. Adding goes through {@link #toggleItem}, so a drag of something already listed removes it — the
+     * same gesture clicking your own inventory has, which is what stops a drag being a second set of rules.
+     */
+    @Override
+    public List<Zone> itemDropZones() {
+        return List.of(new Zone(
+                new net.minecraft.client.renderer.Rect2i(
+                        this.leftPos + CONTENT_X, this.topPos + LIST_Y, CONTENT_WIDTH, LIST_HEIGHT),
+                this::toggleItem));
     }
 
     // ----------------------------------------------------------------- edits

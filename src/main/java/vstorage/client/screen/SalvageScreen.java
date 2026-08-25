@@ -59,7 +59,7 @@ import vstorage.settings.SalvageSettings;
  *       a scrollbar the moment it overflows.</li>
  * </ul>
  */
-public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
+public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implements ItemDropTarget {
     /** The gutter a list leaves on its right for the scrollbar, whether or not one is showing. */
     private static final int GUTTER = VSPanel.SCROLLBAR_WIDTH + 3;
 
@@ -700,6 +700,31 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         if (!stack.isEmpty()) {
             graphics.item(stack, x, y);
         }
+    }
+
+    /**
+     * §9.3, §4.14 — the Automation tab's filter takes a dragged item.
+     *
+     * <p>Only on that tab: the Salvage and Uncraft tabs have no filter to write, and a zone that lit up over a
+     * queue would be promising something the screen cannot do. The action is the same TOGGLE_FILTER payload the
+     * inventory click sends, so a drag and a click cannot drift apart.
+     */
+    @Override
+    public List<Zone> itemDropZones() {
+        if (!this.menu.automationTab()) {
+            return List.of();
+        }
+        return List.of(new Zone(
+                new net.minecraft.client.renderer.Rect2i(
+                        this.leftPos + SalvageMenu.PANES_LEFT,
+                        this.topPos + SalvageMenu.LIST_TOP,
+                        SalvageMenu.IMAGE_WIDTH - 2 * SalvageMenu.PANES_LEFT,
+                        SalvageMenu.LIST_HEIGHT),
+                resource -> ClientPacketDistributor.sendToServer(new SalvageActionPayload(
+                        this.menu.containerId,
+                        SalvageActionPayload.Action.TOGGLE_FILTER,
+                        resource,
+                        0))));
     }
 
     // ---------------------------------------------------------------- geometry
