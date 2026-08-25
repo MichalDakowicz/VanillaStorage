@@ -777,6 +777,18 @@ minute, conflicts, offline clusters, uplink/beacon status, Tool Link status, cra
 A row for a feature this network is not using is **absent rather than zero** — an empty row reads as a
 broken feature — so a base with no Tool Link, no jobs and no wireless sees the first five and no more.
 
+**Picking an item, anywhere one is picked.** A filter, a reserve and an automation whitelist are all written by
+naming an item, and the two ways to name one — click it in your inventory, drag it out of a recipe viewer — both
+fail for the ordinary case, which is an item that is *on the network* and not in your hands. So every place an
+item can be picked (the Hub's Filter and Reserves tabs, a node's filter list, the Salvage Bench's automation
+list) also offers **the network's own items, searchable**, using §7's search vocabulary unchanged.
+
+The list is one question and one answer rather than a subscription: a picker is open for seconds inside a screen
+whose subject is something else, so charging every open Hub for a live item stream would break §10 for a feature
+nobody is looking at most of the time. A count in a picker may therefore be a second or two stale — which is
+cosmetic, because the click that follows is planned server-side against the real index. An empty list always
+comes with the network's status, so "nothing here" and "no hub here" are never the same message.
+
 Every tab is keyboard-navigable, every value has a tooltip explaining it, and every destructive
 action (void overflow, exclusion, clearing a group) confirms first.
 

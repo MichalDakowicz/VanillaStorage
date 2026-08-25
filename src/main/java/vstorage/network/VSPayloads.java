@@ -12,6 +12,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import java.util.Optional;
 import vstorage.block.NetworkNodeBlock;
+import vstorage.menu.AbstractNetworkMenu;
 import vstorage.menu.HubMenu;
 import vstorage.menu.NodeMenu;
 import vstorage.menu.SalvageMenu;
@@ -26,6 +27,8 @@ import vstorage.network.payload.GroupEditPayload;
 import vstorage.network.payload.CosmeticSyncPayload;
 import vstorage.network.payload.HubSyncPayload;
 import vstorage.network.payload.KeepListPayload;
+import vstorage.network.payload.NetworkItemListPayload;
+import vstorage.network.payload.NetworkItemQueryPayload;
 import vstorage.network.payload.NodeSettingsPayload;
 import vstorage.network.payload.RecipeTransferPayload;
 import vstorage.network.payload.SalvageActionPayload;
@@ -232,6 +235,21 @@ public final class VSPayloads {
                 FlowResultPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, HubMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applyFlow(payload)));
+
+        // §6 — "what does this network hold", for the screens that are not terminals. Routed at
+        // AbstractNetworkMenu rather than at each of the three menus that want it: the question is answered
+        // from a position on a network, which is exactly what that class is, so one registration covers the
+        // Hub, a node and the Salvage Bench and cannot go stale when a fourth screen wants a picker.
+        registrar.playToServer(
+                NetworkItemQueryPayload.TYPE,
+                NetworkItemQueryPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, AbstractNetworkMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.handle(payload)));
+        registrar.playToClient(
+                NetworkItemListPayload.TYPE,
+                NetworkItemListPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, AbstractNetworkMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.applyNetworkItems(payload)));
     }
 
     /** So the note below is one line per game rather than one per dropped packet. */

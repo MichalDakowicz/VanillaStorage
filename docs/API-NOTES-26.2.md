@@ -431,7 +431,10 @@ int, int, float)` lives on `Screen` and is called _before_ `extractRenderState`;
 - `ByteBufCodecs.idMapper(IntFunction<T>, ToIntFunction<T>)` is the compact way to put an enum on the wire.
 - `ComponentSerialization.TRUSTED_STREAM_CODEC` for a `Component` in a server-to-client payload.
 - `StreamCodec.composite` tops out at six components; past that, write `StreamCodec.of(encoder, decoder)` by
-  hand rather than nesting.
+  hand rather than nesting. It also **starts at one** — verified in the decompiled
+  `net/minecraft/network/codec/StreamCodec.java`, whose first overload takes a single codec, getter and a plain
+  `Function` constructor. A one-field payload therefore needs neither a hand-written codec nor a filler field;
+  `StreamCodec.unit` remains the answer for a record with no fields at all.
 - **`Component.translatable` is not `String.format`.** Minecraft's translation formatting understands `%s` and
   `%1$s` only — a `%.3f` in a language file will not do what you expect. Format the number yourself and pass
   the string.
