@@ -1045,6 +1045,24 @@ JEI / EMI / REI (recipe transfer, search sync, ghost-slot drag), Jade / WTHIT (c
 look), Iron Chests, Curios (wireless terminal in a slot), Modonomicon or Patchouli for the manual
 (§11). All soft dependencies.
 
+**Naming an item without holding one — the two halves.** Every filter in the mod is written by clicking an item
+in your own inventory, which is a good gesture that cannot reach an item you are not carrying. Both halves of
+the answer are in, and they are deliberately independent so that neither needs the other installed:
+
+1. **Drag from a recipe viewer**, which is this section's ghost-slot drag. It reaches every item in the game.
+2. **The network item picker**, a dropdown under the entry box that lists *what this network holds*, filtered
+   by §7's own search vocabulary and sorted most-held first. It is on the Hub's Filter and Reserves tabs, on an
+   automation node, and on the Salvage Bench's Automation tab — the four places a filter is written. Rows carry
+   the count and name the part that is offline (§3.3), so "the network holds 9,042 of these and cannot reach
+   4,096 of them" is a row rather than a tooltip. An empty list says which kind of empty it is: nothing matched,
+   or this block is not on a network.
+
+   One request per opening, never a subscription — a picker is up for seconds inside a screen that is about
+   something else, and subscribing would charge every open Hub for a list nobody is looking at (§10). Counts may
+   therefore be a second or two stale, which is safe: a click writes a *name* into a filter, and the insert or
+   extract that eventually follows is planned server-side against the real index. *(Picker added round 5; its
+   packet shipped round 4.)*
+
 ---
 
 ## 10. Performance — the part that decides whether this mod is good

@@ -132,6 +132,35 @@ public final class TerminalView {
     }
 
     /**
+     * The same search, flat: every entry a query matches, most-held first (§6).
+     *
+     * <p>For {@link NetworkItemPicker}, and here rather than in it so that there is exactly one implementation
+     * of §7's search vocabulary. The picker's box has to understand {@code @mod} and {@code #tag} for the same
+     * reason the terminal's does — a player who has learnt the syntax once should not find it missing on the
+     * screen where they are naming an item — and a second matcher would be a second place for the two to
+     * disagree about what {@code >64} means.
+     *
+     * <p>No grouping, unlike {@link #build}: a picker writes one filter entry per click, and a pile of six
+     * pickaxes collapsed into one row would be a row that cannot say which pickaxe it would write. Sorted by
+     * count rather than by name because the item you are most likely to be naming is the one the network is
+     * full of, and because the list is cut to a handful of rows — "most of these" belongs at the top of a list
+     * that shows six of forty.
+     */
+    public static List<NetworkItemEntry> matching(List<NetworkItemEntry> entries, String query) {
+        String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
+        List<NetworkItemEntry> hits = new ArrayList<>();
+        for (NetworkItemEntry entry : entries) {
+            if (matches(entry, terms)) {
+                hits.add(entry);
+            }
+        }
+        hits.sort(Comparator.comparingLong(NetworkItemEntry::count)
+                .reversed()
+                .thenComparing(TerminalView::displayName, String.CASE_INSENSITIVE_ORDER));
+        return hits;
+    }
+
+    /**
      * Collapses runs of non-stackables of the same item into one cell each (§4.13).
      *
      * <p>Only non-stackables, and only when there is more than one: a single diamond sword is a sword, and

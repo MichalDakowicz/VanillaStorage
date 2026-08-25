@@ -239,6 +239,14 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 161 ★ | **On a world that has never opened a terminal** (or after `/data remove entity @s ...` — easier: a fresh player), open a Storage Terminal | **Eight rows** of grid, not five. On a small window or a large GUI scale it opens **shorter** instead, and the resize grip is still on screen |        |
 | 162 ★ | Drag the grip out to 12 rows, then set GUI scale to the largest your window allows and reopen | The terminal opens **as tall as fits** rather than off the edges. It does not grow back when you set the scale down again — drag it |        |
 | 163 ★ | Crafting Terminal, same fresh-player conditions                                            | Shorter than the plain terminal by exactly the 3×3 block; on a 1080p window at the scale Minecraft picks it is about **four rows** |        |
+| 164 ★ | Hub → **Filter** tab, press the **N** button beside the entry box                            | A dropdown drops under the box listing what the network holds, most-held first, with counts. Clicking a row adds it to the filter and the dropdown **stays open** |        |
+| 165 ★ | With it open, type `iron`, then `@minecraft`, then `#logs` in that same box                 | The list narrows on each keystroke with **no lag and no packet**. The same syntax the terminal takes |        |
+| 166 ★ | Type something that matches nothing, e.g. `zzz`                                             | "Nothing on this network matches that" — **not** an empty box, and not "not on a network" |        |
+| 167 ★ | Press **Esc** with the dropdown open, then again                                            | First Esc closes the dropdown only; second closes the screen |        |
+| 168 ★ | Hub → **Reserves** tab, same button                                                         | Same dropdown under that tab's box; a clicked row is added with a **one-stack** floor, which the steppers then change |        |
+| 169 ★ | An automation node's filter, and the Salvage Bench's **Automation** tab (its filter column)  | Both have the button and the dropdown. The node's is shorter — four rows — which is expected, not clipping |        |
+| 170 ★ | Unload the chunk of one cluster (walk away, come back into range of the hub only), then open the picker | Rows whose items are partly in that cluster say **"n unreachable"** in amber beside the name |        |
+| 171 ★ | Open the picker on a hubless network                                                        | "This block is not on a network" — distinct from the no-match line in row 166 |        |
 
 ## 3B. Hub screen (§6)
 

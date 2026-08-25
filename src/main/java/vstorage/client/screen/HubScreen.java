@@ -149,6 +149,18 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
 
     private static final int PICKER_ARROW_WIDTH = 12;
 
+    /**
+     * The item picker's button, and the width both entry boxes give up for it (§6, R4.6).
+     *
+     * <p>Fourteen rather than vanilla's sixteen: the boxes are twelve pixels tall and a sixteen-pixel button
+     * beside the Reserves box would overlap the rule under it, which is the collision the Salvage Bench's
+     * headers made in the same round.
+     */
+    private static final int PICKER_BUTTON_WIDTH = 14;
+
+    /** How far below an entry box the dropdown's top edge sits: clear of the box's own baseline. */
+    private static final int PICKER_DROP_GAP = 13;
+
     private static final int LADDER_PLUS_X = 49;
 
     private static final int MINUS_X = CONTENT_WIDTH - 68;
@@ -326,6 +338,21 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
     private @Nullable EditBox reserveEntry;
 
     /**
+     * §6 — "what does this network hold", as a dropdown under whichever of those two boxes is showing.
+     *
+     * <p>One picker rather than one per tab, for the same reason there is one {@link EditBox} per box and not one
+     * per tab: the thing that differs between the Filter tab and the Reserves tab is what a click <em>does</em>
+     * with the item, which {@link #pickItem} decides at the moment of the click. Two pickers would be two
+     * subscriptions to the same list.
+     */
+    private @Nullable NetworkItemPicker picker;
+
+    /** The two buttons that open it — one per box, because only one box is ever on screen. */
+    private @Nullable Button filterPickerButton;
+
+    private @Nullable Button reservePickerButton;
+
+    /**
      * Where each tab sits, worked out once in {@link #layOutTabs}.
      *
      * <p>The tabs used to be seven ordinary {@link Button}s, which is why round 4 called this screen's tabs
@@ -419,17 +446,32 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                 .bounds(groupButtonX, buttonY, groupButtonWidth, 16)
                 .build());
 
+        // §6, R4.6 — the item picker, and the two boxes give up fourteen pixels each for the button that opens
+        // it. Both boxes shrink rather than only the one being worked on, because the picker is the same
+        // affordance on both tabs and a control that moves between tabs has to be looked for.
+        this.picker = new NetworkItemPicker(
+                this.menu,
+                this.font,
+                this::pickItem,
+                // The Filter tab's box is the lower of the two, so its dropdown has the least room: measured
+                // down to the inventory's label, which is the first thing under the panel worth not covering.
+                (HubMenu.INVENTORY_TOP - 12) - (CONTENT_Y + 30 + PICKER_DROP_GAP));
+
         this.filterEntry = new EditBox(
                 this.font,
                 this.leftPos + CONTENT_X + 6,
                 this.topPos + CONTENT_Y + 30,
-                CONTENT_WIDTH - 12,
+                CONTENT_WIDTH - 12 - PICKER_BUTTON_WIDTH - 2,
                 12,
                 Component.translatable("gui.vstorage.hub.filter.add"));
         this.filterEntry.setBordered(false);
         this.filterEntry.setMaxLength(64);
         this.filterEntry.setHint(Component.translatable("gui.vstorage.hub.filter.add"));
+        // The picker filters on the client against a list it already holds, so this costs a string compare per
+        // keystroke and never a packet (§10).
+        this.filterEntry.setResponder(this::onEntryTyped);
         this.addRenderableWidget(this.filterEntry);
+        this.filterPickerButton = this.addRenderableWidget(this.pickerButton(this.topPos + CONTENT_Y + 29));
 
         // Round 4's row 98, "there is no add by search". §6 tab 4 has always said reserves are added "by
         // search"; what existed was clicking an item in your own inventory, which is a fine gesture and cannot
@@ -440,13 +482,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                 this.font,
                 this.leftPos + CONTENT_X + 6,
                 this.topPos + CONTENT_Y + 4,
-                CONTENT_WIDTH - 12,
+                CONTENT_WIDTH - 12 - PICKER_BUTTON_WIDTH - 2,
                 12,
                 Component.translatable("gui.vstorage.hub.reserves.add"));
         this.reserveEntry.setBordered(false);
         this.reserveEntry.setMaxLength(64);
         this.reserveEntry.setHint(Component.translatable("gui.vstorage.hub.reserves.add"));
+        this.reserveEntry.setResponder(this::onEntryTyped);
         this.addRenderableWidget(this.reserveEntry);
+        this.reservePickerButton = this.addRenderableWidget(this.pickerButton(this.topPos + CONTENT_Y + 3));
 
         this.updateButtonVisibility();
     }
@@ -465,6 +509,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
         // An armed void-overflow confirmation does not survive leaving the tab: it is about the chip in front of
         // you, and a click waiting on another tab would be a promise the player cannot see they made.
         this.disarmVoid();
+        // The picker is a list of candidates for the box it hangs under, so it goes away with the box. Left open
+        // it would hang over the next tab, filtered by text that tab's box no longer holds.
+        if (this.picker != null) {
+            this.picker.close();
+            this.picker.setQuery("");
+        }
         this.tab = target;
         this.scrollRow = 0;
         if (this.filterEntry != null) {
@@ -505,6 +555,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
             if (!this.reserveEntry.visible) {
                 this.reserveEntry.setFocused(false);
             }
+        }
+        // Each picker button belongs to its box and is shown with it. A button whose box is hidden would open a
+        // dropdown anchored to nothing.
+        if (this.filterPickerButton != null) {
+            this.filterPickerButton.visible = this.tab == Tab.FILTER;
+        }
+        if (this.reservePickerButton != null) {
+            this.reservePickerButton.visible = this.tab == Tab.RESERVES;
         }
     }
 
@@ -1083,19 +1141,106 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
      */
     @Override
     public List<Zone> itemDropZones() {
-        java.util.function.Consumer<ItemResource> accept = switch (this.tab) {
-            case FILTER -> this::toggleFilterItem;
-            case RESERVES -> resource -> ClientPacketDistributor.sendToServer(new SetReservePayload(
-                    this.menu.containerId, resource, resource.toStack(1).getMaxStackSize()));
-            default -> null;
-        };
-        if (accept == null) {
+        if (!this.tabTakesAnItem()) {
             return List.of();
         }
         return List.of(new Zone(
                 new net.minecraft.client.renderer.Rect2i(
                         this.leftPos + CONTENT_X, this.topPos + CONTENT_Y, CONTENT_WIDTH, CONTENT_HEIGHT),
-                accept));
+                this::pickItem));
+    }
+
+    /** Whether the open tab is about a particular item, which is what both the drop zone and the picker need. */
+    private boolean tabTakesAnItem() {
+        return this.tab == Tab.FILTER || this.tab == Tab.RESERVES;
+    }
+
+    // ------------------------------------------------- the network item picker (§6, R4.6)
+
+    /** One of the two buttons that opens the picker, at the right-hand end of its box's row. */
+    private Button pickerButton(int y) {
+        return Button.builder(Component.translatable("gui.vstorage.picker.open"), button -> this.togglePicker())
+                .bounds(
+                        this.leftPos + CONTENT_X + CONTENT_WIDTH - 6 - PICKER_BUTTON_WIDTH,
+                        y,
+                        PICKER_BUTTON_WIDTH,
+                        14)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.picker.tooltip")))
+                .build();
+    }
+
+    private void togglePicker() {
+        if (this.picker == null) {
+            return;
+        }
+        this.picker.setQuery(this.activeEntryText());
+        this.picker.toggle();
+    }
+
+    /** Whichever of the two boxes the open tab owns, or null on a tab that has neither. */
+    private @Nullable EditBox activeEntry() {
+        return switch (this.tab) {
+            case FILTER -> this.filterEntry;
+            case RESERVES -> this.reserveEntry;
+            default -> null;
+        };
+    }
+
+    private String activeEntryText() {
+        EditBox box = this.activeEntry();
+        return box == null ? "" : box.getValue();
+    }
+
+    /** Typing in either box re-filters the picker's list; it never asks the server again (§10). */
+    private void onEntryTyped(String text) {
+        if (this.picker != null) {
+            this.picker.setQuery(text);
+        }
+    }
+
+    /**
+     * Where the dropdown hangs: straight under the box that is showing, and as wide as the content pane.
+     *
+     * <p>Screen coordinates, because {@code extractTooltip} and {@code mouseClicked} are both in that space —
+     * see {@link NetworkItemPicker#draw}. Returns -1 when no tab owns a box, which is also when the picker is
+     * closed.
+     */
+    private int pickerTop() {
+        return switch (this.tab) {
+            case FILTER -> this.topPos + CONTENT_Y + 30 + PICKER_DROP_GAP;
+            case RESERVES -> this.topPos + CONTENT_Y + 4 + PICKER_DROP_GAP;
+            default -> -1;
+        };
+    }
+
+    private int pickerLeft() {
+        return this.leftPos + CONTENT_X + 4;
+    }
+
+    private int pickerWidth() {
+        return CONTENT_WIDTH - 8;
+    }
+
+    /**
+     * What naming an item on this screen does — a drag from a recipe viewer and a click in the picker alike.
+     *
+     * <p>One method for both, and that is the point: they are the same sentence said two ways ("this item"), and
+     * when they were two lambdas the Reserves tab's drag set a floor of one stack while nothing said what its
+     * picker would do. The tab decides the verb; neither gesture does.
+     */
+    private void pickItem(ItemResource resource) {
+        switch (this.tab) {
+            case FILTER -> this.toggleFilterItem(resource);
+            // A stack is the floor a reserve starts at, and the steppers are right there to change it. Zero
+            // would be a row that means "no reserve", i.e. adding nothing.
+            case RESERVES -> ClientPacketDistributor.sendToServer(new SetReservePayload(
+                    this.menu.containerId, resource, resource.toStack(1).getMaxStackSize()));
+            default -> {
+                // No other tab is about an item. Reached only if a tab is added without deciding what a drop on
+                // it means, and doing nothing is the honest answer to that.
+            }
+        }
     }
 
     private static String modeKey(ClusterMode mode) {
@@ -2072,6 +2217,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
     @Override
     protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(graphics, mouseX, mouseY);
+        // Drawn from this pass for the reason the terminal's overlays are: it runs outside the panel's
+        // translation and above the slots, so a dropdown reaching past the content inset is not clipped by the
+        // scissor extractLabels sets.
+        if (this.picker != null && this.picker.isOpen() && this.pickerTop() >= 0) {
+            this.picker.draw(graphics, mouseX, mouseY, this.pickerLeft(), this.pickerTop(), this.pickerWidth());
+        }
         if (this.tab != Tab.PRIORITY) {
             return;
         }
@@ -2147,6 +2298,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        // Before the boxes: while the dropdown is up, Escape means "put this list away" rather than "close the
+        // screen". Every other key still reaches whichever box has focus, which is what makes the picker
+        // something you type at rather than something you leave and come back to.
+        if (this.picker != null && this.picker.keyPressed(event.key())) {
+            return true;
+        }
         if (this.tab == Tab.FILTER
                 && this.filterEntry != null
                 && this.filterEntry.isFocused()
@@ -2177,6 +2334,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // The dropdown owns every click inside it, including the ones that land between rows — the list it is
+        // drawn over is the one being edited, and a click falling through would delete an entry the player was
+        // reaching past.
+        if (this.picker != null
+                && this.pickerTop() >= 0
+                && this.picker.click(
+                        event.x(), event.y(), this.pickerLeft(), this.pickerTop(), this.pickerWidth())) {
+            return true;
+        }
         if (this.filterEntry != null
                 && this.filterEntry.isFocused()
                 && !this.filterEntry.isMouseOver(event.x(), event.y())) {
