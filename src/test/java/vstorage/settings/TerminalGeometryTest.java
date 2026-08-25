@@ -6,12 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * The terminal panel's arithmetic, and mostly its inverse (OVERVIEW §7).
+ * The terminal's layout arithmetic, and mostly its inverse (OVERVIEW §7).
  *
  * <p>{@link TerminalGeometry#rowsThatFit} is the interesting one: it is what keeps the deliberately over-tall
  * default grid from putting the resize grip below the bottom of a small window, and an off-by-one there is a
  * terminal a player cannot shrink. So the property tested here is the one that matters — whatever
  * {@code rowsThatFit} returns must actually fit, and one more row must not.
+ *
+ * <p>Deliberately almost no assertions on particular pixel values. The layout has already changed twice; a test
+ * that pinned every constant would have to be rewritten each time and would be checking that the numbers are
+ * the numbers rather than that the screen holds together.
  */
 class TerminalGeometryTest {
 
@@ -30,10 +34,31 @@ class TerminalGeometryTest {
                 TerminalGeometry.height(5, true) - TerminalGeometry.height(5, false));
     }
 
+    /** The two cards are separate objects, and the inventory's does not follow the grid's width. */
     @Test
-    void widthNeverGoesBelowVanillasChest() {
-        assertEquals(TerminalGeometry.MIN_WIDTH, TerminalGeometry.width(TerminalLayout.MIN_COLUMNS));
-        assertTrue(TerminalGeometry.width(TerminalLayout.MAX_COLUMNS) > TerminalGeometry.MIN_WIDTH);
+    void theInventoryCardIsNineSlotsWhateverTheGridDoes() {
+        int narrow = TerminalGeometry.inventoryCardWidth();
+        assertEquals(narrow, TerminalGeometry.inventoryCardWidth());
+        assertTrue(TerminalGeometry.width(16) > TerminalGeometry.width(9));
+        assertTrue(TerminalGeometry.panelWidth(16) > narrow);
+    }
+
+    @Test
+    void thePanelNeverGoesBelowTheWidthItsOwnTitleRowNeeds() {
+        assertEquals(TerminalGeometry.MIN_PANEL_WIDTH, TerminalGeometry.panelWidth(TerminalLayout.MIN_COLUMNS));
+        assertTrue(TerminalGeometry.panelWidth(TerminalLayout.MAX_COLUMNS) > TerminalGeometry.MIN_PANEL_WIDTH);
+    }
+
+    /** The side columns are outside the card, and the whole composition is wider than the card alone. */
+    @Test
+    void theRailAndTheScrollColumnAreOutsideTheCard() {
+        for (int columns = TerminalLayout.MIN_COLUMNS; columns <= TerminalLayout.MAX_COLUMNS; columns++) {
+            assertTrue(TerminalGeometry.rightLeft(columns) >= TerminalGeometry.PANEL_LEFT
+                    + TerminalGeometry.panelWidth(columns));
+            assertEquals(
+                    TerminalGeometry.rightLeft(columns) + TerminalGeometry.TILE,
+                    TerminalGeometry.width(columns));
+        }
     }
 
     /** The whole point of the class: what it says fits, fits — and it is the tallest such grid. */
@@ -70,22 +95,25 @@ class TerminalGeometryTest {
     }
 
     /**
-     * The two window sizes the default was chosen against.
+     * The window sizes the default was chosen against.
      *
      * <p>1080p at the GUI scale Minecraft picks for it is 270 logical pixels tall, and 720p at its own is 240 —
      * the floor vanilla guarantees. The eight-row default fits neither, which is why the clamp exists. What
-     * these pin down is the shape of the trade: on the common window the player gains two rows, and on the
-     * smallest window vanilla supports they get exactly the old default back rather than a broken panel.
-     * That 240 lands on five and not six is the reason the default was not simply set to six.
+     * these pin down is the shape of the trade: on the common window the player gains a row on the old five-row
+     * default, and on the smallest window vanilla supports they get exactly that old default back rather than a
+     * broken screen.
+     *
+     * <p>TerminalLayout.DEFAULT itself is off limits here: reading it runs the record's static initialiser,
+     * which builds a codec, which needs Minecraft on the classpath.
      */
     @Test
     void theDefaultClampsToSomethingTallerThanTheOldDefault() {
-        // TerminalLayout.DEFAULT itself is off limits here: reading it runs the record's static
-        // initialiser, which builds a codec, which needs Minecraft on the classpath.
         assertEquals(8, TerminalGeometry.DEFAULT_ROWS);
-        assertEquals(7, TerminalGeometry.rowsThatFit(270, false));
+        assertEquals(6, TerminalGeometry.rowsThatFit(270, false));
         assertEquals(5, TerminalGeometry.rowsThatFit(240, false));
-        // A Crafting Terminal pays for its 3x3 out of the same height, and lands on §4.5's own four rows.
-        assertEquals(4, TerminalGeometry.rowsThatFit(270, true));
+        // A Crafting Terminal pays for its 3x3 out of the same height and lands on the floor at 1080p. That is
+        // the cost of the crafting section having a header and a well of its own, and it is recorded here so
+        // that a future trim of the chrome shows up as this number going back up.
+        assertEquals(3, TerminalGeometry.rowsThatFit(270, true));
     }
 }

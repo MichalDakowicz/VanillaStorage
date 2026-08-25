@@ -152,6 +152,19 @@ Terminal plus a 3×3 grid backed by the network: ingredients pulled from the net
 back. JEI/EMI recipe transfer fills the grid from network contents. Shift-craft crafts to the limit
 of available materials. Favourites bar for your eight most-used recipes.
 
+**A section of its own** *(round 5)*: a header, a well, and the long arrow into the result, rather than nine
+slots floating between the item grid and the inventory with nothing saying where the network ended and the
+workbench began. Two small buttons sit between the 3×3 and the arrow, because both are gestures nobody would
+guess:
+
+- **Clear** empties the grid back into the network. It exists because the grid persists across a close —
+  emptying it used to be a side effect of shutting the screen, and a behaviour a player relied on cannot simply
+  vanish.
+- **Refill** tops every *occupied* slot up to a full stack from the network. A recipe laid out one item per slot
+  crafts exactly once, and the only way to shift-craft it forty times was to drag each ingredient in by hand.
+  Occupied slots only: an empty slot is part of the pattern, not a gap to be filled. A player may spend a
+  reserve doing this (§5.3) — it is the planner's automated jobs that have to ask.
+
 ### 4.6 Artisan Bench + crafting upgrades (the RS-adjacent part)
 
 Place an Artisan Bench on the network and terminals gain a **Craft** button on any item craftable
@@ -798,6 +811,30 @@ action (void overflow, exclusion, clearing a group) confirms first.
 
 Vanilla 16× sprite work, standard container screens, and every ergonomic detail Tom's is missing.
 
+**The screen is several detached tiles, not one panel** *(round 5)*. The mod's own card, the player's inventory
+card, an icon rail down the left and the scrollbar's card with the workstation tiles under it each carry their
+own vanilla frame, and each ends where its own content ends:
+
+- **Two cards, not one slab.** One panel meant one width governed both halves — a nine-wide grid gave the
+  inventory a strip with fourteen pixels of nothing in it, a sixteen-wide grid gave it a hundred and forty.
+  The inventory card is nine slots wide whatever the grid does.
+- **The icon rail** carries help, sort, craft mode, Workstations and quick deposit. Every one of them already
+  existed; all five were crowded into the panel's top row, competing with the title and the search box, and
+  quick deposit was a keybind with nothing on screen saying so. *(The reference layout has seven tiles. A
+  settings tile and a jobs tile are deliberately not built: the settings are client config with no screen of
+  ours to open, and craft mode already opens the planner.)*
+- **The scrollbar is its own card**, outside the grid's well, so the well contains exactly the list.
+- **A tile per workstation** (§4.10), up to four, under the scrollbar. The rail's Workstations tile still opens
+  the full list, which is also where an empty or unloaded link is explained — a tile is a shortcut, and a
+  shortcut to nothing is worse than no shortcut.
+- **The keep-list letters moved into the Inventory card's header.** Three letters beside your own items say
+  "these stay with me"; the same three letters in the corner of a panel about the network said nothing.
+- **A status strip** under the grid: how many of the network's item types you are looking at, and chips for the
+  conditions that change what the grid means — a filter is on, part of the network is unreachable, a bench is
+  present.
+- The **resize grip** moved to the mod card's bottom-right corner, since the scrollbar it used to sit under is
+  no longer there.
+
 - Scrollable grid, **resizable** 3–12 rows × 9–16 columns by dragging the corner; layout saved per
   player.
   - **Default 8 × 9, clamped to the window.** The default is deliberately taller than the 240 pixels vanilla
@@ -805,9 +842,10 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
     terminal. The screen measures the window on open and asks for the tallest grid that fits, so a small window
     or a large GUI scale gets a shorter terminal rather than a panel whose resize grip hangs below the bottom
     edge — with the grip out of reach there would be no gesture left to shrink it with. On a 1080p screen at the
-    scale Minecraft picks for it that lands on 7 rows, and on a Crafting Terminal 4. The clamp only ever
-    shrinks: growing back when the window is enlarged would overwrite a size the player chose by hand.
-    *(Added round 5.)*
+    scale Minecraft picks for it that lands on 6 rows, and on a Crafting Terminal on the 3-row floor: the
+    crafting section's own header and well cost a row, which is the price of it reading as a bench rather than
+    as a short shelf of the network. The clamp only ever shrinks: growing back when the window is enlarged
+    would overwrite a size the player chose by hand. *(Added round 5.)*
 - Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. Two-way sync with JEI/EMI
   search.
   - **Both of those are client options** (`vstorage-client.toml`, `[terminal]`): `searchAutoFocus` and

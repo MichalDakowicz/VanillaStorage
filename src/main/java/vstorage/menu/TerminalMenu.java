@@ -60,15 +60,12 @@ import vstorage.routing.RoutingParticles;
  * it sends the difference against what this player was last told, not the whole list.
  */
 public class TerminalMenu extends AbstractNetworkMenu {
-    // The panel's geometry lives in TerminalGeometry, which has no Minecraft in it so that rowsThatFit — the
+    // The terminal's geometry lives in TerminalGeometry, which has no Minecraft in it so that rowsThatFit — the
     // inverse of the height arithmetic, and the thing keeping a tall default off the bottom of a small screen —
-    // can be unit-tested. These names stay because thirty-odd call sites draw with them.
+    // can be unit-tested. These three names stay because thirty-odd call sites draw with them.
     public static final int GRID_LEFT = TerminalGeometry.GRID_LEFT;
     public static final int GRID_TOP = TerminalGeometry.GRID_TOP;
     public static final int CELL = TerminalGeometry.CELL;
-
-    /** The scrollbar's column, to the right of the grid. Part of the panel's width wherever the grid ends. */
-    public static final int SCROLLBAR_WIDTH = TerminalGeometry.SCROLLBAR_WIDTH;
 
     /**
      * The grid this player asked for (§7, §14 2.4).
@@ -310,6 +307,20 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     public int inventoryTop() {
         return inventoryTopFor(this.layout, this.crafting != null);
+    }
+
+    /** The inventory card's own top edge, which is where its header and the keep toggles go. */
+    public int inventoryCardTop() {
+        return TerminalGeometry.inventoryCardTop(this.layout.rows(), this.crafting != null);
+    }
+
+    /** The mod's card: everything about the network, and nothing about the player's pack. */
+    public int panelCardHeight() {
+        return TerminalGeometry.panelCardHeight(this.layout.rows(), this.crafting != null);
+    }
+
+    public int panelWidth() {
+        return TerminalGeometry.panelWidth(this.layout.columns());
     }
 
     public int imageHeight() {
@@ -742,6 +753,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
             case WITHDRAW_TO_CURSOR -> this.withdraw(player, level, data, payload, false);
             case WITHDRAW_TO_INVENTORY -> this.withdraw(player, level, data, payload, true);
             case CLEAR_GRID -> this.clearGrid(player, level, data);
+            case REFILL_GRID -> this.refillGrid(player, level, data);
         }
     }
 
@@ -1040,6 +1052,26 @@ public class TerminalMenu extends AbstractNetworkMenu {
                     0.4F,
                     1.4F);
         }
+    }
+
+    /**
+     * §4.5's Refill button: the 3×3's occupied slots topped up from the network.
+     *
+     * <p>Server-side like every other terminal action, because what it can take is the network's business and a
+     * client that decided for itself would be a client that could take a reserve it was refused.
+     */
+    private void refillGrid(ServerPlayer player, ServerLevel level, NetworkGraphData data) {
+        if (this.crafting == null) {
+            return;
+        }
+        this.crafting.topUpFromNetwork(level, data, this.network());
+        level.playSound(
+                null,
+                player.blockPosition(),
+                net.minecraft.sounds.SoundEvents.ITEM_PICKUP,
+                net.minecraft.sounds.SoundSource.PLAYERS,
+                0.4F,
+                1.2F);
     }
 
     /** The result slot is not a place a shift-click may gather into, exactly as in a crafting table. */

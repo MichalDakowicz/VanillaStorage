@@ -1,89 +1,196 @@
 package vstorage.settings;
 
 /**
- * Where every part of a terminal panel sits, for a grid of a given size (OVERVIEW §7).
+ * Where every part of a terminal sits, for a grid of a given size (OVERVIEW §7).
  *
- * <p><b>One source of the arithmetic, and it has no Minecraft in it.</b> The menu places the player's real
- * slots from these numbers and the screen draws the background from them, so a disagreement between the two is
- * slots hanging off the panel. That was already true when the constants lived on {@code TerminalMenu}; what
- * moving them here buys is {@link #rowsThatFit}, which is the inverse of {@link #height} and is the one piece
- * of this arithmetic that can be wrong in a way nobody notices until a player on a small window opens a
- * terminal whose resize grip is below the bottom of their screen. An inverse worth a unit test is an inverse
- * worth a game-free class.
+ * <p><b>A terminal is several detached tiles, not one slab.</b> The mod's own card, the player's inventory
+ * card, an icon rail down the left, the scrollbar in a card of its own and the workstation tiles beside it each
+ * carry their own frame, and each ends where its own content ends. Drawing them as one panel meant one width
+ * governed both halves — a nine-wide grid gave the inventory a 176-pixel strip with 14 pixels of nothing in it,
+ * and a sixteen-wide grid gave it 302 with 140 — which is what made the old screen read as a chest with a grid
+ * stuck to the bottom of it. Two cards cannot disagree about a width they no longer share.
  *
- * <p>Pixels are Minecraft's GUI pixels — the units {@code Screen.width}/{@code height} are already in, which is
- * why {@link #rowsThatFit} can take a screen height without a scale factor.
+ * <p><b>One source of the arithmetic, and it has no Minecraft in it.</b> The menu places the player's real slots
+ * from these numbers and the screen draws the cards from them, so a disagreement between the two is slots
+ * hanging off a card. It is also why {@link #rowsThatFit} — the inverse of {@link #height}, and the thing that
+ * keeps a tall default from putting the resize grip below the bottom of a small screen — can be unit-tested.
+ *
+ * <p>Coordinates are panel-local: the origin is the top-left of the whole composition, which is the rail's
+ * corner rather than the mod card's. Pixels are Minecraft's GUI pixels — the units {@code Screen.width} and
+ * {@code height} are already in, which is why {@link #rowsThatFit} takes a screen height with no scale factor.
  */
 public final class TerminalGeometry {
-
-    /** The grid's left edge, panel-relative, and the panel's own side margin. */
-    public static final int GRID_LEFT = 8;
-
-    /** The grid's top edge: below the title and the search box. */
-    public static final int GRID_TOP = 32;
 
     /** One slot. */
     public static final int CELL = 18;
 
-    /** The scrollbar's column, to the right of the grid. Part of the panel's width wherever the grid ends. */
-    public static final int SCROLLBAR_WIDTH = 8;
-
-    /** Distance from the last grid row to the player inventory's first row, room for its label included. */
-    public static final int INVENTORY_GAP = 19;
-
-    /** Player inventory plus hotbar plus the panel's bottom edge. */
-    public static final int INVENTORY_BLOCK = 83;
-
-    /** Gap above the 3x3 on a Crafting Terminal (§4.5). */
-    public static final int CRAFT_TOP_GAP = 6;
-
-    /** The whole 3x3 block: the gap, three rows, and the rule under it. */
-    public static final int CRAFT_BLOCK_HEIGHT = CRAFT_TOP_GAP + 3 * CELL + 4;
+    /** Between two cards. Three, because at two the bevels of neighbouring cards read as one seam. */
+    public static final int GAP = 3;
 
     /**
-     * The narrowest the panel is ever drawn.
+     * One tile of the icon rail, and the width of both side columns.
      *
-     * <p>Vanilla's chest width. A nine-column grid is narrower than the title, the search box and the sort
-     * button need together, so the floor is what stops the top row of controls from overlapping at the
-     * smallest size the player can drag to.
+     * <p>A slot's width, deliberately: a rail of tiles beside an 18-pixel grid lines up with it. Twenty-two —
+     * the first attempt — made seven tiles taller than the whole item grid and the column read as a toolbar
+     * bolted to the side rather than as part of the same object.
      */
-    public static final int MIN_WIDTH = 194;
+    public static final int TILE = 18;
+
+    /** The margin inside a card, between its bevel and its contents. */
+    public static final int CARD_PAD = 5;
+
+    /** The border of a sunken well, which every list and grid sits in. */
+    public static final int WELL_PAD = 2;
+
+    /** One line of text plus its leading: the height of a header row or a status strip. */
+    public static final int LINE = 11;
+
+    /** The search box's own height, and the well it sits in is two more. */
+    public static final int SEARCH_HEIGHT = 12;
+
+    /** The icon rail: the left-hand column of tiles. */
+    public static final int RAIL_LEFT = 0;
+
+    /** The mod's own card starts past the rail. */
+    public static final int PANEL_LEFT = TILE + GAP;
+
+    // ---------------------------------------------------------------- inside the mod's card
+
+    /** The title and the search box share this row — see {@link #searchLeft}. */
+    public static final int TITLE_Y = CARD_PAD + 2;
+
+    /** The search box's well, at the right-hand end of the title row. */
+    public static final int SEARCH_WELL_Y = CARD_PAD;
+
+    /** The grid's well, below the title row. */
+    public static final int GRID_WELL_TOP = CARD_PAD + SEARCH_HEIGHT + WELL_PAD + 2;
+
+    /** The first row of items. */
+    public static final int GRID_TOP = GRID_WELL_TOP + WELL_PAD;
+
+    /** The grid's left edge, which is also the inventory card's. */
+    public static final int GRID_LEFT = PANEL_LEFT + CARD_PAD + WELL_PAD;
 
     /**
-     * The grid a player who has never resized gets — see {@link TerminalLayout#DEFAULT} for the reasoning.
+     * The whole 3x3 section on a Crafting Terminal (§4.5): its header, its well, three rows, and the margin
+     * under them.
      *
-     * <p>Here rather than on the record because the argument for the number is entirely geometric, and because
-     * {@code TerminalLayout.DEFAULT} cannot be read from a Minecraft-free test: touching it runs the record's
-     * static initialiser, which builds a codec.
+     * <p>A section with a header and a well of its own, which is the change round 5 made to it. It used to
+     * float between the item grid and the inventory with nothing saying where one ended and the next began —
+     * three rows of slots that looked like a short shelf of the network rather than like a workbench.
      */
+    public static final int CRAFT_BLOCK_HEIGHT = LINE + WELL_PAD * 2 + 3 * CELL + 2;
+
+    // ---------------------------------------------------------------- the inventory card
+
+    /**
+     * The inventory card's height: a header row, the twenty-seven in a well, the hotbar in a second one.
+     *
+     * <p>The two wells share a border rather than being three pixels apart, because vanilla's own
+     * {@code addStandardInventorySlots} puts the hotbar 58 pixels below the first row and that number is not
+     * ours to change: a gap wide enough to read would put the hotbar's well two pixels off its slots.
+     */
+    public static final int INVENTORY_BLOCK = WELL_PAD + 3 * CELL + WELL_PAD * 2 + CELL + WELL_PAD;
+
+    public static final int INVENTORY_CARD_HEIGHT = CARD_PAD * 2 + LINE + INVENTORY_BLOCK;
+
+    /** How far into its card the first inventory slot sits. */
+    public static final int INVENTORY_INSET_Y = CARD_PAD + LINE + WELL_PAD;
+
+    /**
+     * The narrowest the mod's card is ever drawn.
+     *
+     * <p>A nine-column grid is 176 pixels of card, and the title and the search box have to share the row above
+     * it. Below this the two would overlap, which is the collision the old single-panel layout solved by being
+     * 194 wide whatever the grid did.
+     */
+    public static final int MIN_PANEL_WIDTH = 176;
+
+    /** The grid a player who has never resized gets — see {@link TerminalLayout#DEFAULT} for the reasoning. */
     public static final int DEFAULT_ROWS = 8;
 
     public static final int DEFAULT_COLUMNS = 9;
 
     private TerminalGeometry() {}
 
-    public static int width(int columns) {
-        return Math.max(MIN_WIDTH, GRID_LEFT * 2 + columns * CELL + SCROLLBAR_WIDTH + 6);
+    // ---------------------------------------------------------------- widths
+
+    /** The mod's own card: the grid's well plus the card's margins. */
+    public static int panelWidth(int columns) {
+        return Math.max(MIN_PANEL_WIDTH, CARD_PAD * 2 + WELL_PAD * 2 + columns * CELL);
     }
 
+    /** The inventory card, which is nine slots wide however wide the grid is. */
+    public static int inventoryCardWidth() {
+        return CARD_PAD * 2 + WELL_PAD * 2 + 9 * CELL;
+    }
+
+    /** The right-hand column: the scrollbar's card, and the workstation tiles under it. */
+    public static int rightLeft(int columns) {
+        return PANEL_LEFT + panelWidth(columns) + GAP;
+    }
+
+    /** The whole composition, rail to workstation tiles. */
+    public static int width(int columns) {
+        return rightLeft(columns) + TILE;
+    }
+
+    /** Where the search box starts: past the title, hard against the card's right margin. */
+    public static int searchLeft(int columns, int searchWidth) {
+        return PANEL_LEFT + panelWidth(columns) - CARD_PAD - searchWidth;
+    }
+
+    // ---------------------------------------------------------------- heights
+
+    /** The bottom of the grid's well, which is where everything below the grid is measured from. */
+    public static int gridWellBottom(int rows) {
+        return GRID_TOP + rows * CELL + WELL_PAD;
+    }
+
+    /** The status strip: item types, slots, and the chips that explain the network in one line. */
+    public static int statusY(int rows) {
+        return gridWellBottom(rows) + 3;
+    }
+
+    /** The 3x3's own header, on a Crafting Terminal. */
+    public static int craftingHeaderY(int rows) {
+        return statusY(rows) + LINE;
+    }
+
+    /** The 3x3's well. */
+    public static int craftingWellTop(int rows) {
+        return craftingHeaderY(rows) + LINE;
+    }
+
+    /** The 3x3's top-left slot, panel-local. {@code NetworkCraftingGrid} places the nine from this. */
+    public static int craftingTop(int rows) {
+        return craftingWellTop(rows) + WELL_PAD;
+    }
+
+    /** The mod's card, top to bottom. */
+    public static int panelCardHeight(int rows, boolean crafting) {
+        return statusY(rows) + LINE + (crafting ? CRAFT_BLOCK_HEIGHT : 0) + CARD_PAD;
+    }
+
+    /** The inventory card's own top edge. */
+    public static int inventoryCardTop(int rows, boolean crafting) {
+        return panelCardHeight(rows, crafting) + GAP;
+    }
+
+    /** Where the player's first inventory slot goes — what the menu passes to vanilla's slot placer. */
     public static int inventoryTop(int rows, boolean crafting) {
-        return GRID_TOP + rows * CELL + (crafting ? CRAFT_BLOCK_HEIGHT : 0) + INVENTORY_GAP;
+        return inventoryCardTop(rows, crafting) + INVENTORY_INSET_Y;
     }
 
     public static int height(int rows, boolean crafting) {
-        return inventoryTop(rows, crafting) + INVENTORY_BLOCK;
-    }
-
-    /** The 3x3's top edge, panel-relative. Meaningless on a plain Storage Terminal, and never asked for there. */
-    public static int craftingTop(int rows) {
-        return GRID_TOP + rows * CELL + CRAFT_TOP_GAP;
+        return inventoryCardTop(rows, crafting) + INVENTORY_CARD_HEIGHT;
     }
 
     /**
-     * The tallest grid whose panel still fits inside a screen this tall — the inverse of {@link #height}.
+     * The tallest grid whose composition still fits inside a screen this tall — the inverse of {@link #height}.
      *
      * <p>Why this exists: the default grid is deliberately taller than the 240-pixel screen vanilla guarantees
-     * (see {@link TerminalLayout#DEFAULT}), so on a small window or a large GUI scale the panel would hang off
+     * (see {@link TerminalLayout#DEFAULT}), so on a small window or a large GUI scale the cards would hang off
      * both edges — and since the resize grip sits at the grid's bottom-right corner, it would hang off *below
      * the mouse's reach*, leaving the player no gesture to shrink it with. Clamping to what fits is the only
      * version of a tall default that cannot trap somebody.
@@ -95,11 +202,10 @@ public final class TerminalGeometry {
      * @param crafting     whether the 3x3 is taking a slice of it (§4.5)
      */
     public static int rowsThatFit(int screenHeight, boolean crafting) {
-        int forGrid = screenHeight
-                - GRID_TOP
-                - INVENTORY_GAP
-                - INVENTORY_BLOCK
-                - (crafting ? CRAFT_BLOCK_HEIGHT : 0);
-        return Math.clamp(forGrid / CELL, TerminalLayout.MIN_ROWS, TerminalLayout.MAX_ROWS);
+        // Solved by subtracting everything height() adds that is not the grid itself, rather than by inverting
+        // the formula by hand: the layout above has changed twice already, and an inverse written out longhand
+        // is an inverse that silently stops matching.
+        int fixed = height(0, crafting);
+        return Math.clamp((screenHeight - fixed) / CELL, TerminalLayout.MIN_ROWS, TerminalLayout.MAX_ROWS);
     }
 }

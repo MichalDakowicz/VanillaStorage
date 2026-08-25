@@ -247,6 +247,16 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 169 ★ | An automation node's filter, and the Salvage Bench's **Automation** tab (its filter column)  | Both have the button and the dropdown. The node's is shorter — four rows — which is expected, not clipping |        |
 | 170 ★ | Unload the chunk of one cluster (walk away, come back into range of the hub only), then open the picker | Rows whose items are partly in that cluster say **"n unreachable"** in amber beside the name |        |
 | 171 ★ | Open the picker on a hubless network                                                        | "This block is not on a network" — distinct from the no-match line in row 166 |        |
+| 172 ★ | Open a Storage Terminal and look at the whole screen                                        | **Four separate frames**: an icon rail down the left, the mod's card, the scrollbar's card with workstation tiles under it, and the inventory as its **own card** ending after nine slots |        |
+| 173 ★ | Drag the grip — now at the **mod card's bottom-right corner** — out and back              | Resizes as before; the inventory card **stays nine wide** at every grid size |        |
+| 174 ★ | Press each of the five rail tiles: ?, sort, craft, W, ▲                                    | Manual / sort cycles (shift reverses) / craft mode / Workstations / your inventory is deposited. The W tile is absent with no Tool Link on the network |        |
+| 175 ★ | Hover the sort tile                                                                          | Tooltip names the current sort **and** the shift gesture. The tile itself is a letter and an arrow |        |
+| 176 ★ | With four or more Tool Links with workstations beside them, look right of the scrollbar      | Up to **four tiles**, each the station's own block icon. Clicking one opens it. An empty or unloaded link gets **no** tile — the W list explains those |        |
+| 177 ★ | Look at the line under the grid, then type in the search box                                 | "n of m item types", and a **filtered** chip appears. An unreachable chunk adds an amber **unreachable** chip; a bench on the network adds **bench found** |        |
+| 178 ★ | The keep-list letters H / O / A                                                              | They are in the **Inventory card's header row** now, not in the network panel's corner. They still work and still mark slots |        |
+| 179 ★ | Crafting Terminal: lay out a recipe with one item per slot, press **↓** (Refill)          | Every occupied slot fills to a **full stack** from the network. Empty slots stay empty. Then shift-craft and it runs many times |        |
+| 180 ★ | Same screen: the 3×3's header, well, arrow and result                                    | A **Crafting** header over its own well, a long arrow, then the result. Clear (**x**) still empties it into the network |        |
+| 181 ★ | Open the planner (craft mode + click an item) and the Workstations list                      | Both still open centred over the screen and still take every click while they are up |        |
 
 ## 3B. Hub screen (§6)
 

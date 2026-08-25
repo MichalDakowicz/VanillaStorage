@@ -412,4 +412,21 @@ public final class VSPanel {
                 .tooltip(Tooltip.create(Component.translatable("gui.vstorage.help")))
                 .build();
     }
+
+    /**
+     * The same button at a slot's size, for a screen whose controls are an 18-pixel rail of tiles (§7).
+     *
+     * <p>A separate name rather than a size argument on {@link #helpButton}, because the twelve-pixel corner
+     * button is right everywhere else and a screen should not have to decide: a corner takes the corner button,
+     * a rail takes the tile.
+     */
+    public static Button helpTile(Screen screen, int x, int y, String chapter) {
+        return Button.builder(
+                        Component.literal("?"),
+                        ignored -> Minecraft.getInstance()
+                                .setScreenAndShow(new ManualScreen(screen, chapter)))
+                .bounds(x, y, 18, 18)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.help")))
+                .build();
+    }
 }

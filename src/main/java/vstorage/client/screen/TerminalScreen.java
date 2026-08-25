@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import vstorage.client.VSKeyMappings;
 import vstorage.config.VSConfig;
+import vstorage.menu.NetworkCraftingGrid;
 import vstorage.menu.TerminalMenu;
 import vstorage.network.graph.NetworkStatus;
 import vstorage.network.payload.ReserveWarningPayload;
@@ -48,11 +49,28 @@ import vstorage.settings.TerminalLayout;
  * the cursor (§5.6), and a withdrawal that will not fit comes back to the network.
  */
 public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
-    private static final int SCROLLBAR_WIDTH = TerminalMenu.SCROLLBAR_WIDTH;
 
-    /** The resize grip's square, in the panel's bottom-right corner of the grid area. */
+    /** The resize grip's square, in the bottom-right corner of the grid's well. */
     private static final int GRIP = 8;
-    private static final int SEARCH_HEIGHT = 12;
+
+    private static final int SEARCH_HEIGHT = TerminalGeometry.SEARCH_HEIGHT;
+
+    /**
+     * The search box, at the right-hand end of the title row.
+     *
+     * <p>A fixed width rather than "whatever is left", because the card is as wide as the grid and the grid
+     * resizes: a box that grew with it would be a box whose caret moved every time the terminal did.
+     */
+    private static final int SEARCH_WIDTH = 100;
+
+    /**
+     * How many workstations get a tile of their own before the list is the answer (§4.10).
+     *
+     * <p>Four is what fits beside a default grid without the column outgrowing the card next to it. The rail's
+     * Workstations tile still opens all of them, so a network with ten Tool Links has four shortcuts and a
+     * list rather than a column nobody can reach the bottom of.
+     */
+    private static final int MAX_STATION_TILES = 4;
 
     private EditBox search;
     private Button sortButton;
@@ -124,11 +142,13 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
     public TerminalScreen(TerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, menu.imageWidth(), menu.imageHeight());
-        this.inventoryLabelY = menu.inventoryTop() - 11;
+        // Both labels belong to their own card now, not to a shared panel's corners: the title heads the mod's
+        // card and "Inventory" heads the player's.
+        this.titleLabelX = TerminalGeometry.PANEL_LEFT + TerminalGeometry.CARD_PAD;
+        this.titleLabelY = TerminalGeometry.TITLE_Y;
+        this.inventoryLabelX = TerminalGeometry.PANEL_LEFT + TerminalGeometry.CARD_PAD;
+        this.inventoryLabelY = menu.inventoryCardTop() + TerminalGeometry.CARD_PAD;
     }
-
-    /** Where the Clear button sits: clear of the result slot, inside the narrowest panel the terminal has. */
-    private static final int CLEAR_BUTTON_X = 96;
 
     /** §4.6 — the crafting planner, drawn over the grid when it is open. */
     private @Nullable PlannerOverlay planner;
@@ -148,17 +168,27 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     protected void init() {
         super.init();
         this.planner = new PlannerOverlay(this.menu, this.font);
-        // §11 — "every screen has a '?' that opens the relevant page". Top-right, clear of the title, and it
-        // comes back here when closed.
-        this.addRenderableWidget(VSPanel.helpButton(
-                this, this.leftPos + this.imageWidth - 18, this.topPos + 5, "quick_start"));
         this.stations = new StationOverlay(this.menu, this.font);
+
+        // §7 — the icon rail: help, sort, craft mode, workstations, quick deposit. Every control on it is a
+        // feature that already existed and was crowded into the panel's top row, where it competed with the
+        // title and the search box for the one row that has neither to spare. A column beside the grid is space
+        // nothing else wanted.
+        //
+        // Five tiles, not the reference's seven. The two that are missing are a settings tile — the three
+        // settings it would open are client config with no screen of ours to open them in — and a jobs tile,
+        // since craft mode already opens the planner by clicking the item you want. The reference asks which
+        // two to cut; these are the two with nothing behind them.
+        //
+        // §11 — "every screen has a '?' that opens the relevant page" is the first tile, because the manual is
+        // what a player looks for when nothing else on the screen has helped.
+        this.addRenderableWidget(VSPanel.helpTile(this, this.railX(), this.railY(0), "quick_start"));
 
         this.search = new EditBox(
                 this.font,
-                this.leftPos + TerminalMenu.GRID_LEFT + 1,
-                this.topPos + 16,
-                108,
+                this.leftPos + TerminalGeometry.searchLeft(this.menu.gridColumns(), SEARCH_WIDTH) + 1,
+                this.topPos + TerminalGeometry.SEARCH_WELL_Y + 1,
+                SEARCH_WIDTH - 2,
                 SEARCH_HEIGHT,
                 Component.translatable("gui.vstorage.search"));
         this.search.setBordered(false);
@@ -203,63 +233,87 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
         this.addRenderableWidget(this.search);
 
-        // §7's keep-list toggles: hotbar, offhand, armour. Three letters rather than three words, on the
-        // inventory's own label row, because that is the inventory they are talking about.
-        int toggleY = this.topPos + this.menu.inventoryTop() - 13;
-        int toggleX = this.leftPos + this.menu.imageWidth() - 8 - 3 * 17;
-        this.hotbarToggle = this.keepToggle("gui.vstorage.keep.hotbar", toggleX, toggleY, keep -> keep.withHotbar(!keep.keepHotbar()));
-        this.offhandToggle = this.keepToggle("gui.vstorage.keep.offhand", toggleX + 17, toggleY, keep -> keep.withOffhand(!keep.keepOffhand()));
-        this.armourToggle = this.keepToggle("gui.vstorage.keep.armour", toggleX + 34, toggleY, keep -> keep.withArmour(!keep.keepArmour()));
+        // §7's keep-list toggles: hotbar, offhand, armour. Three letters rather than three words, and now in
+        // the Inventory card's own header row. Three letters beside your own items say "these stay with me";
+        // the same three letters in the corner of a panel about the network said nothing, which is what the
+        // reference layout is right about.
+        int toggleY = this.topPos + this.menu.inventoryCardTop() + TerminalGeometry.CARD_PAD - 2;
+        int toggleX = this.leftPos
+                + TerminalGeometry.PANEL_LEFT
+                + TerminalGeometry.inventoryCardWidth()
+                - TerminalGeometry.CARD_PAD
+                - 3 * 14;
+        this.hotbarToggle = this.keepToggle(
+                "gui.vstorage.keep.hotbar", toggleX, toggleY, keep -> keep.withHotbar(!keep.keepHotbar()));
+        this.offhandToggle = this.keepToggle(
+                "gui.vstorage.keep.offhand", toggleX + 14, toggleY, keep -> keep.withOffhand(!keep.keepOffhand()));
+        this.armourToggle = this.keepToggle(
+                "gui.vstorage.keep.armour", toggleX + 28, toggleY, keep -> keep.withArmour(!keep.keepArmour()));
 
-        this.sortButton = Button.builder(this.sortLabel(), button -> this.cycleSort())
-                .bounds(this.leftPos + this.menu.imageWidth() - 68, this.topPos + 14, 60, 16)
-                // One button, two axes, and the second one is invisible without this: the arrow on the label
-                // says which way the sort runs but nothing says how to change it. Round 4 asked for a-z and z-a
-                // and the mod already had them — behind a modifier nobody was told about.
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
-                        Component.translatable("gui.vstorage.sort.tooltip")))
+        // Rail tile 2 — sort. A tile is eighteen pixels, so the label is the sort's initial and its direction
+        // arrow rather than its name; the tooltip carries the name and the shift gesture, which is where the
+        // second axis lived before there was a rail to put it on.
+        this.sortButton = Button.builder(this.sortTile(), button -> this.cycleSort())
+                .bounds(this.railX(), this.railY(1), TerminalGeometry.TILE, TerminalGeometry.TILE)
                 .build();
+        this.refreshSortTile();
         this.addRenderableWidget(this.sortButton);
 
-        // §4.6 — the Craft toggle. On the keep-toggle row rather than beside Sort, because that row has the
-        // space at every grid width the terminal can be resized to and the top row does not.
+        // §4.6 — rail tile 3, the Craft toggle.
         this.craftButton = Button.builder(
                         Component.translatable("gui.vstorage.craft.toggle.short"),
                         button -> this.toggleCraftMode())
-                .bounds(toggleX - 18, toggleY, 16, 16)
+                .bounds(this.railX(), this.railY(2), TerminalGeometry.TILE, TerminalGeometry.TILE)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                         Component.translatable("gui.vstorage.craft.toggle")))
                 .build();
         this.craftButton.visible = this.menu.canCraft();
         this.addRenderableWidget(this.craftButton);
 
-        // §4.10 — the Workstations button, beside the Craft toggle and hidden the same way: a network with no
-        // Tool Link has nothing to list, and a button that opens an empty panel is a worse promise than no
-        // button. It sits left of Craft rather than right so that the two buttons do not swap places as one of
-        // them appears.
+        // §4.10 — rail tile 4, Workstations. Hidden the same way it always was: a network with no Tool Link has
+        // nothing to list, and a button that opens an empty panel is a worse promise than no button.
         this.stationButton = Button.builder(
                         Component.translatable("gui.vstorage.stations.toggle.short"),
                         button -> this.openStations())
-                .bounds(toggleX - 36, toggleY, 16, 16)
+                .bounds(this.railX(), this.railY(3), TerminalGeometry.TILE, TerminalGeometry.TILE)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                         Component.translatable("gui.vstorage.stations.toggle")))
                 .build();
         this.stationButton.visible = this.menu.hasStations();
         this.addRenderableWidget(this.stationButton);
 
-        // §4.5 — Clear, to the right of the result slot. It exists because the grid now persists across a
-        // close: emptying it used to be a side effect of shutting the screen, and a behaviour a player relied
-        // on cannot simply vanish — it has to become a button.
+        // §7 — rail tile 5, quick deposit. It has been a keybind since the first round and nothing on the
+        // screen said so, which is the same shape of problem as the sort direction: a feature behind a gesture
+        // nobody was told about. The tooltip names the key, so the tile teaches the keybind rather than
+        // replacing it.
+        this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.vstorage.deposit.short"),
+                        button -> this.send(
+                                TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false))
+                .bounds(this.railX(), this.railY(4), TerminalGeometry.TILE, TerminalGeometry.TILE)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.deposit.tooltip")))
+                .build());
+
+        // §4.5 — Refill and Clear, stacked between the 3x3 and the long arrow. Both are gestures nobody would
+        // guess: Clear exists because the grid persists across a close, and Refill because a recipe laid out
+        // one item per slot crafts exactly once.
         if (this.menu.hasCraftingGrid()) {
+            int buttonsX = this.leftPos + TerminalMenu.GRID_LEFT + NetworkCraftingGrid.GRID_BUTTONS_OFFSET_X;
+            int buttonsY = this.topPos + this.menu.craftingTop() + 9;
+            this.addRenderableWidget(Button.builder(
+                            Component.literal("\u2193"),
+                            button -> this.send(
+                                    TerminalActionPayload.Action.REFILL_GRID, ItemResource.EMPTY, 0, false))
+                    .bounds(buttonsX, buttonsY, 16, 16)
+                    .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                            Component.translatable("gui.vstorage.craft.refill")))
+                    .build());
             this.addRenderableWidget(Button.builder(
                             Component.literal("x"),
                             button -> this.send(
                                     TerminalActionPayload.Action.CLEAR_GRID, ItemResource.EMPTY, 0, false))
-                    .bounds(
-                            this.leftPos + CLEAR_BUTTON_X,
-                            this.topPos + this.menu.craftingTop() + 19,
-                            14,
-                            14)
+                    .bounds(buttonsX, buttonsY + 18, 16, 16)
                     .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                             Component.translatable("gui.vstorage.craft.clear")))
                     .build());
@@ -382,8 +436,22 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         } else {
             this.sort = this.sort.next();
         }
-        this.sortButton.setMessage(this.sortLabel());
+        this.refreshSortTile();
         this.viewRevision = Long.MIN_VALUE;
+    }
+
+    /**
+     * The sort tile's face and its tooltip, which have to be set together.
+     *
+     * <p>A letter and an arrow is all eighteen pixels hold, so the tooltip is where the sort's name lives — and
+     * with it the shift gesture, which is the second axis nobody was told about: round 4 asked for a-z and z-a
+     * and the mod already had them.
+     */
+    private void refreshSortTile() {
+        this.sortButton.setMessage(this.sortTile());
+        this.sortButton.setTooltip(
+                net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.sort.tile", this.sortLabel())));
     }
 
     // ------------------------------------------------------------------- state
@@ -588,15 +656,42 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
     // ----------------------------------------------------------------- drawing
 
+    /**
+     * The cards, the wells and the slot sprites (§7).
+     *
+     * <p><b>Several tiles, not one panel.</b> Every frame drawn here is its own card: the mod's, the player's,
+     * the scrollbar's and each workstation's. The old screen was one slab whose width governed both halves, so
+     * a nine-wide grid gave the player's inventory a strip with fourteen pixels of nothing in it and a
+     * sixteen-wide grid gave it a hundred and forty. Two cards cannot disagree about a width they do not share.
+     */
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         super.extractBackground(graphics, mouseX, mouseY, partial);
 
-        VSPanel.panel(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
-        VSPanel.inset(graphics, this.leftPos + TerminalMenu.GRID_LEFT - 1, this.topPos + 14, 110, SEARCH_HEIGHT + 2);
+        int columns = this.menu.gridColumns();
+        int rows = this.menu.gridRows();
+        int panelLeft = this.leftPos + TerminalGeometry.PANEL_LEFT;
+        int panelWidth = this.menu.panelWidth();
 
-        for (int row = 0; row < this.menu.gridRows(); row++) {
-            for (int column = 0; column < this.menu.gridColumns(); column++) {
+        // The mod's card: the title row, the search box, the grid and the status strip.
+        VSPanel.panel(graphics, panelLeft, this.topPos, panelWidth, this.menu.panelCardHeight());
+        VSPanel.inset(
+                graphics,
+                this.leftPos + TerminalGeometry.searchLeft(columns, SEARCH_WIDTH) - 1,
+                this.topPos + TerminalGeometry.SEARCH_WELL_Y - 1,
+                SEARCH_WIDTH + 2,
+                SEARCH_HEIGHT + 2);
+
+        // The grid's own well contains nothing but the grid — the scrollbar moved out to a card of its own,
+        // which is what makes the well read as the list rather than as the list and its furniture.
+        VSPanel.inset(
+                graphics,
+                this.leftPos + TerminalMenu.GRID_LEFT - TerminalGeometry.WELL_PAD,
+                this.topPos + TerminalGeometry.GRID_WELL_TOP,
+                columns * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2,
+                rows * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+        for (int row = 0; row < rows; row++) {
+            for (int column = 0; column < columns; column++) {
                 VSPanel.slot(
                         graphics,
                         this.leftPos + TerminalMenu.GRID_LEFT + column * TerminalMenu.CELL,
@@ -604,14 +699,184 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             }
         }
 
-        this.drawScrollbar(graphics);
+        if (this.menu.hasCraftingGrid()) {
+            this.drawCraftingSection(graphics, panelLeft, panelWidth, rows);
+        }
+
+        this.drawInventoryCard(graphics);
+        this.drawScrollCard(graphics);
+        this.drawStationTiles(graphics, mouseX, mouseY);
         this.drawGrip(graphics);
+
         for (int i = 0; i < this.menu.slots.size(); i++) {
             VSPanel.slot(
                     graphics,
                     this.leftPos + this.menu.slots.get(i).x,
                     this.topPos + this.menu.slots.get(i).y);
         }
+    }
+
+    /**
+     * The 3x3's own well and the long arrow into the result (§4.5).
+     *
+     * <p>A section rather than three rows floating between the grid and the inventory. It used to be exactly
+     * that — nine slots with nothing saying where the network ended and the workbench began, which reads as a
+     * short shelf of the network rather than as a bench.
+     */
+    private void drawCraftingSection(GuiGraphicsExtractor graphics, int panelLeft, int panelWidth, int rows) {
+        int wellTop = this.topPos + TerminalGeometry.craftingWellTop(rows);
+        int wellLeft = panelLeft + TerminalGeometry.CARD_PAD;
+        VSPanel.inset(
+                graphics,
+                wellLeft,
+                wellTop,
+                panelWidth - TerminalGeometry.CARD_PAD * 2,
+                3 * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+
+        // The arrow is what makes the gap between the nine and the result mean "and this comes out" rather
+        // than "and here is another grid".
+        int arrowX = this.leftPos + TerminalMenu.GRID_LEFT + NetworkCraftingGrid.ARROW_OFFSET_X;
+        int arrowY = this.topPos + this.menu.craftingTop() + 26;
+        graphics.fill(arrowX, arrowY, arrowX + NetworkCraftingGrid.ARROW_WIDTH - 6, arrowY + 3, VSPanel.SHADOW);
+        for (int i = 0; i < 5; i++) {
+            graphics.fill(
+                    arrowX + NetworkCraftingGrid.ARROW_WIDTH - 6 + i,
+                    arrowY - 4 + i,
+                    arrowX + NetworkCraftingGrid.ARROW_WIDTH - 5 + i,
+                    arrowY + 7 - i,
+                    VSPanel.SHADOW);
+        }
+    }
+
+    /**
+     * The player's own card: a header row with the keep-list letters, and two wells of slots.
+     *
+     * <p>Nine slots wide whatever the grid is doing, which is the whole point of it being a second card.
+     */
+    private void drawInventoryCard(GuiGraphicsExtractor graphics) {
+        int left = this.leftPos + TerminalGeometry.PANEL_LEFT;
+        int top = this.topPos + this.menu.inventoryCardTop();
+        int width = TerminalGeometry.inventoryCardWidth();
+        VSPanel.panel(graphics, left, top, width, TerminalGeometry.INVENTORY_CARD_HEIGHT);
+
+        int wellLeft = left + TerminalGeometry.CARD_PAD;
+        int wellWidth = width - TerminalGeometry.CARD_PAD * 2;
+        int firstRow = this.topPos + this.menu.inventoryTop();
+        VSPanel.inset(
+                graphics,
+                wellLeft,
+                firstRow - TerminalGeometry.WELL_PAD,
+                wellWidth,
+                3 * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+        // The hotbar's well shares a border with the one above it: vanilla puts the hotbar 58 pixels below the
+        // first row and that number is not ours, so a gap wide enough to read would put the well two pixels off
+        // its own slots.
+        VSPanel.inset(
+                graphics,
+                wellLeft,
+                firstRow + 56,
+                wellWidth,
+                TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+    }
+
+    /**
+     * The scrollbar, in a card of its own beside the grid (§7).
+     *
+     * <p>Outside the grid's well rather than inside it, which is the reference layout's idea and a real
+     * improvement on its own terms: the well then contains exactly the list, and the bar is a thing you reach
+     * for beside it rather than a strip competing with the last column of items.
+     */
+    private void drawScrollCard(GuiGraphicsExtractor graphics) {
+        int rows = this.menu.gridRows();
+        int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
+        int top = this.topPos + TerminalGeometry.GRID_WELL_TOP;
+        int height = rows * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2;
+        VSPanel.panel(graphics, left, top, TerminalGeometry.TILE, height);
+
+        int trackWidth = VSPanel.SCROLLBAR_WIDTH + 2;
+        int trackX = left + (TerminalGeometry.TILE - trackWidth) / 2;
+        VSPanel.inset(graphics, trackX, top + TerminalGeometry.WELL_PAD, trackWidth, rows * TerminalMenu.CELL);
+
+        // Through VSPanel.scrollbar, so the grid's bar is the same object as every list's in the mod. It also
+        // disappears when there is nothing to scroll, which the hand-rolled version did not: it drew a
+        // full-height knob instead, which looks like a scrollbar you could drag and is the same lie a list with
+        // no bar at all tells the other way round.
+        int listRows = Math.ceilDiv(this.visible.size(), this.menu.gridColumns());
+        VSPanel.scrollbar(
+                graphics,
+                trackX + 1,
+                top + TerminalGeometry.WELL_PAD,
+                rows * TerminalMenu.CELL,
+                listRows,
+                rows,
+                this.scrollRow);
+    }
+
+    /**
+     * A tile per adopted Tool Link, under the scrollbar's card (§4.10).
+     *
+     * <p>Workstations were behind a button that opened a list, which is one click too many for the thing they
+     * exist to be: a furnace you can reach from where you are standing. The first four get a tile; the button
+     * is still there for the rest, and for the ones a tile cannot explain — an empty link, an unloaded one.
+     *
+     * <p>Drawn rather than built as buttons because a tile's face is the station's own item icon, and because
+     * the list they come from arrives after {@code init} has run.
+     */
+    private void drawStationTiles(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        List<vstorage.network.sync.StationEntry> rows = this.menu.stations();
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
+        int top = this.stationTilesTop();
+        int drawn = 0;
+        for (vstorage.network.sync.StationEntry row : rows) {
+            if (drawn >= MAX_STATION_TILES) {
+                return;
+            }
+            if (!row.linked() || !row.loaded()) {
+                // A tile is a shortcut, and a shortcut to nothing is worse than no shortcut. The list says why.
+                continue;
+            }
+            int y = top + drawn * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+            VSPanel.panel(graphics, left, y, TerminalGeometry.TILE, TerminalGeometry.TILE);
+            if (mouseX >= left
+                    && mouseX < left + TerminalGeometry.TILE
+                    && mouseY >= y
+                    && mouseY < y + TerminalGeometry.TILE) {
+                graphics.fill(left + 1, y + 1, left + TerminalGeometry.TILE - 1, y + TerminalGeometry.TILE - 1,
+                        VSPanel.HOVER);
+            }
+            graphics.item(row.icon().toStack(1), left + 1, y + 1);
+            drawn++;
+        }
+    }
+
+    /** Where the workstation tiles start: under the scrollbar's card, in the same column. */
+    private int stationTilesTop() {
+        return this.topPos
+                + TerminalGeometry.GRID_WELL_TOP
+                + this.menu.gridRows() * TerminalMenu.CELL
+                + TerminalGeometry.WELL_PAD * 2
+                + TerminalGeometry.GAP;
+    }
+
+    /** The rail's column, in screen coordinates. */
+    private int railX() {
+        return this.leftPos + TerminalGeometry.RAIL_LEFT;
+    }
+
+    /** The nth rail tile's top edge. Aligned with the grid, so the rail reads as part of the same object. */
+    private int railY(int index) {
+        return this.topPos
+                + TerminalGeometry.GRID_TOP
+                + index * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+    }
+
+    /** The sort tile's face: the sort's initial and the direction arrow, which is all eighteen pixels hold. */
+    private Component sortTile() {
+        return Component.translatable(this.sort.translationKey() + ".short")
+                .append(Component.literal(this.descending ? "\u25bc" : "\u25b2"));
     }
 
     /**
@@ -633,16 +898,14 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         if (dragged == null) {
             return;
         }
-        // The grid, not the panel. Outlining the whole window — inventory included — was technically the size
-        // the terminal would become, and it read as "your inventory is about to resize", which is not a thing
-        // that can happen. The grid is what the drag is choosing.
-        int width = dragged.columns() * TerminalMenu.CELL + SCROLLBAR_WIDTH + 6;
-        int height = dragged.rows() * TerminalMenu.CELL;
+        // The grid, not the whole composition. Outlining the window — inventory card included — was technically
+        // the size the terminal would become, and it read as "your inventory is about to resize", which is not a
+        // thing that can happen. The grid is what the drag is choosing.
         graphics.outline(
                 this.leftPos + TerminalMenu.GRID_LEFT,
                 this.topPos + TerminalMenu.GRID_TOP,
-                width,
-                height,
+                dragged.columns() * TerminalMenu.CELL,
+                dragged.rows() * TerminalMenu.CELL,
                 0xFFFFFFFF);
     }
 
@@ -686,29 +949,6 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
     }
 
-    private void drawScrollbar(GuiGraphicsExtractor graphics) {
-        int x = this.leftPos + this.menu.imageWidth() - SCROLLBAR_WIDTH - 6;
-        int y = this.topPos + TerminalMenu.GRID_TOP;
-        int height = this.menu.gridRows() * TerminalMenu.CELL;
-
-        // Through VSPanel.scrollbar, so the grid's bar is the same object as every list's in the mod. It also
-        // *disappears* when there is nothing to scroll, which the hand-rolled version did not: it drew a
-        // full-height knob instead, which looks like a scrollbar you could drag and is the same lie a list with
-        // no bar at all tells the other way round.
-        //
-        // The gutter is eight wide and the shared bar is six, so it is centred in the well rather than stretched
-        // to fill it — a resize changes the gutter's position, never its width.
-        int rows = Math.ceilDiv(this.visible.size(), this.menu.gridColumns());
-        VSPanel.scrollbar(
-                graphics,
-                x + (SCROLLBAR_WIDTH - VSPanel.SCROLLBAR_WIDTH) / 2,
-                y,
-                height,
-                rows,
-                this.menu.gridRows(),
-                this.scrollRow);
-    }
-
     /**
      * Item icons, counts and the empty-state message.
      *
@@ -717,7 +957,22 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      */
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        graphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, VSPanel.LABEL, false);
+        // Clipped, because the title shares its row with the search box: the card is as wide as the grid, and
+        // at nine columns "Crafting Terminal" and a hundred-pixel box do not both fit at their full lengths.
+        graphics.text(
+                this.font,
+                VSPanel.clip(
+                        this.font,
+                        this.craftMode
+                                ? Component.translatable("gui.vstorage.title.craft_mode")
+                                : this.title,
+                        TerminalGeometry.searchLeft(this.menu.gridColumns(), SEARCH_WIDTH)
+                                - this.titleLabelX
+                                - 4),
+                this.titleLabelX,
+                this.titleLabelY,
+                VSPanel.LABEL,
+                false);
         graphics.text(
                 this.font,
                 this.playerInventoryTitle,
@@ -725,6 +980,10 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 this.inventoryLabelY,
                 VSPanel.LABEL,
                 false);
+        this.drawStatusStrip(graphics);
+        if (this.menu.hasCraftingGrid()) {
+            this.drawCraftingHeader(graphics);
+        }
 
         if (!this.menu.hasSynced()) {
             if (!this.loggedStuck) {
@@ -753,8 +1012,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             graphics.centeredText(
                     this.font,
                     Component.translatable("gui.vstorage.empty.loading"),
-                    this.imageWidth / 2,
-                    TerminalMenu.GRID_TOP + 38,
+                    this.gridCentreX(),
+                    this.gridCentreY(),
                     VSPanel.LABEL);
             return;
         }
@@ -769,8 +1028,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                             this.appliedQuery.isBlank()
                                     ? "gui.vstorage.empty.network"
                                     : "gui.vstorage.empty.search"),
-                    this.imageWidth / 2,
-                    TerminalMenu.GRID_TOP + 38,
+                    this.gridCentreX(),
+                    this.gridCentreY(),
                     VSPanel.LABEL);
             return;
         }
@@ -806,6 +1065,72 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
     }
 
+    /**
+     * The line under the grid: how much of the network you are looking at, and what is qualifying it (§7).
+     *
+     * <p>The screen had nowhere to say "you are seeing 40 of 312 item types because of what you typed", and
+     * that is the one number a search box makes a player want. The chips on the right are the conditions that
+     * change what the grid means — a filter is on, part of the network is unreachable, a bench is present —
+     * because each of them is a reason the grid is not simply "everything you own".
+     */
+    private void drawStatusStrip(GuiGraphicsExtractor graphics) {
+        if (!this.menu.hasSynced()) {
+            return;
+        }
+        int y = TerminalGeometry.statusY(this.menu.gridRows());
+        int total = this.menu.entries().size();
+        graphics.text(
+                this.font,
+                Component.translatable("gui.vstorage.status.types", this.visible.size(), total),
+                TerminalMenu.GRID_LEFT,
+                y,
+                VSPanel.TEXT_DIM,
+                false);
+
+        List<Component> chips = new ArrayList<>(3);
+        if (!this.appliedQuery.isBlank()) {
+            chips.add(Component.translatable("gui.vstorage.status.filtered"));
+        }
+        long offline = this.menu.entries().stream().mapToLong(NetworkItemEntry::offline).sum();
+        if (offline > 0) {
+            chips.add(Component.translatable("gui.vstorage.status.offline", VSPanel.shortCount(offline)));
+        }
+        if (this.menu.canCraft()) {
+            chips.add(Component.translatable("gui.vstorage.status.bench"));
+        }
+        if (chips.isEmpty()) {
+            return;
+        }
+
+        // Right-aligned and drawn backwards, so the strip's left-hand sentence keeps its position while the
+        // chips come and go. A chip appearing must not push the count sideways.
+        int right = TerminalMenu.GRID_LEFT + this.menu.gridColumns() * TerminalMenu.CELL;
+        for (int i = chips.size() - 1; i >= 0; i--) {
+            Component chip = chips.get(i);
+            int width = this.font.width(chip);
+            right -= width;
+            graphics.text(
+                    this.font,
+                    chip,
+                    right,
+                    y,
+                    i == 1 && offline > 0 ? VSPanel.WARN : VSPanel.TEXT_DIM,
+                    false);
+            right -= 6;
+        }
+    }
+
+    /** §4.5 — the Crafting section's own header, over its well. */
+    private void drawCraftingHeader(GuiGraphicsExtractor graphics) {
+        VSPanel.header(
+                graphics,
+                this.font,
+                Component.translatable("gui.vstorage.craft.section"),
+                TerminalMenu.GRID_LEFT,
+                TerminalGeometry.craftingHeaderY(this.menu.gridRows()),
+                this.menu.gridColumns() * TerminalMenu.CELL);
+    }
+
     /** §7 — an empty screen says what to do about it rather than just being empty. */
     private void drawEmptyState(GuiGraphicsExtractor graphics) {
         String key = this.menu.clientStatus() == NetworkStatus.HUB_CONFLICT
@@ -814,9 +1139,18 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         graphics.centeredText(
                 this.font,
                 Component.translatable(key),
-                this.imageWidth / 2,
-                TerminalMenu.GRID_TOP + 38,
+                this.gridCentreX(),
+                this.gridCentreY(),
                 VSPanel.LABEL);
+    }
+
+    /** The middle of the grid's well, which is where every empty state is centred. */
+    private int gridCentreX() {
+        return TerminalMenu.GRID_LEFT + this.menu.gridColumns() * TerminalMenu.CELL / 2;
+    }
+
+    private int gridCentreY() {
+        return TerminalMenu.GRID_TOP + this.menu.gridRows() * TerminalMenu.CELL / 2 - 4;
     }
 
     @Override
@@ -954,23 +1288,66 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    /** Whether the position is anywhere over the grid, including its empty cells. */
+    /**
+     * Opens the workstation whose tile was clicked, or says the click was not on one.
+     *
+     * <p>The server re-checks that the station really is on this network before it opens anything, so this is a
+     * request rather than a decision — the same arrangement the Workstations list has used since §4.10 shipped.
+     */
+    private boolean clickStationTile(double mouseX, double mouseY) {
+        List<vstorage.network.sync.StationEntry> rows = this.menu.stations();
+        if (rows == null || rows.isEmpty()) {
+            return false;
+        }
+        int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
+        if (mouseX < left || mouseX >= left + TerminalGeometry.TILE) {
+            return false;
+        }
+        int top = this.stationTilesTop();
+        int drawn = 0;
+        for (vstorage.network.sync.StationEntry row : rows) {
+            if (drawn >= MAX_STATION_TILES) {
+                return false;
+            }
+            if (!row.linked() || !row.loaded()) {
+                continue;
+            }
+            int y = top + drawn * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+            if (mouseY >= y && mouseY < y + TerminalGeometry.TILE) {
+                ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                        this.menu.containerId,
+                        vstorage.network.payload.StationActionPayload.Action.OPEN,
+                        row.stationPos()));
+                return true;
+            }
+            drawn++;
+        }
+        return false;
+    }
+
+    /** Whether the position is anywhere over the grid's well, including its empty cells. */
     private boolean cellAtOrGrid(double mouseX, double mouseY) {
         int x = (int) mouseX - this.leftPos - TerminalMenu.GRID_LEFT;
         int y = (int) mouseY - this.topPos - TerminalMenu.GRID_TOP;
         return x >= 0
                 && y >= 0
-                && x < this.menu.gridColumns() * TerminalMenu.CELL + SCROLLBAR_WIDTH + 6
+                && x < this.menu.gridColumns() * TerminalMenu.CELL
                 && y < this.menu.gridRows() * TerminalMenu.CELL;
     }
 
-    /** Where the resize grip sits: under the scrollbar, at the grid's bottom-right corner. */
+    /**
+     * Where the resize grip sits: the mod card's own bottom-right corner.
+     *
+     * <p>It used to be under the scrollbar, and the scrollbar is now a card of its own. Inside the grid's well
+     * would have been the other obvious answer and is worse: the grip would be drawn on top of the last item in
+     * the list, and the corner it marks would be a corner you cannot click without clicking an item.
+     */
     private int gripX() {
-        return this.menu.imageWidth() - SCROLLBAR_WIDTH - 6;
+        return TerminalGeometry.PANEL_LEFT + this.menu.panelWidth() - GRIP - 2;
     }
 
     private int gripY() {
-        return TerminalMenu.GRID_TOP + this.menu.gridRows() * TerminalMenu.CELL + 1;
+        return this.menu.panelCardHeight() - GRIP - 2;
     }
 
     private boolean overGrip(double mouseX, double mouseY) {
@@ -1011,6 +1388,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
         if (this.planner != null && this.planner.isOpen()) {
             return this.planner.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
+        }
+
+        // §4.10 — a workstation tile opens that station straight away. Checked before the grid, though the two
+        // cannot overlap, because a tile is a smaller target and a near miss should not withdraw an item.
+        if (this.clickStationTile(event.x(), event.y())) {
+            return true;
         }
 
         int index = this.cellAt(event.x(), event.y());
