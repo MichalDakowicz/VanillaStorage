@@ -11,6 +11,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import vstorage.block.NetworkNodeBlock;
 import vstorage.menu.AbstractNetworkMenu;
 import vstorage.menu.HubMenu;
@@ -66,6 +67,18 @@ public final class VSPayloads {
                 SelectConfigCardSlotPayload.TYPE,
                 SelectConfigCardSlotPayload.STREAM_CODEC,
                 VSPayloads::selectConfigCardSlot);
+        // §8.3 — the Paint Brush's wheel and the face screen. Neither can go through the menu lookup below:
+        // the wheel is an in-world gesture with no screen at all, and the face screen owns no slots and
+        // therefore no container id. Both are re-checked against the hand and the block instead — see
+        // PaintActionPayload for why that is the same seam rather than a weaker one.
+        registrar.playToServer(
+                vstorage.network.payload.PaintModePayload.TYPE,
+                vstorage.network.payload.PaintModePayload.STREAM_CODEC,
+                VSPayloads::paintMode);
+        registrar.playToServer(
+                vstorage.network.payload.PaintActionPayload.TYPE,
+                vstorage.network.payload.PaintActionPayload.STREAM_CODEC,
+                VSPayloads::paintAction);
         registrar.playToServer(
                 TerminalActionPayload.TYPE,
                 TerminalActionPayload.STREAM_CODEC,
@@ -317,6 +330,134 @@ public final class VSPayloads {
                 net.minecraft.network.chat.Component.translatable(
                         "hint.vstorage.config_card_selected", payload.selected() + 1),
                 true);
+    }
+
+    /** Turns the wheel on the brush in the player's main hand (§8.3). */
+    private static void paintMode(vstorage.network.payload.PaintModePayload payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        net.minecraft.world.item.ItemStack brush = player.getMainHandItem();
+        if (!(brush.getItem() instanceof vstorage.item.PaintBrushItem)) {
+            return;
+        }
+        vstorage.cosmetic.PaintMode mode = vstorage.item.PaintBrushItem.cycle(brush, payload.step());
+        player.getInventory().setChanged();
+        player.sendSystemMessage(
+                net.minecraft.network.chat.Component.translatable(
+                        "hint.vstorage.paint_mode",
+                        net.minecraft.network.chat.Component.translatable(mode.translationKey())),
+                true);
+    }
+
+    /**
+     * Everything the face screen asks for (§8.3).
+     *
+     * <p>The validation is the whole reason this is one method: the position has to be loaded, ours, and in
+     * reach, and the player has to be holding the tool the screen is about. Six handlers would be six places to
+     * forget one of those.
+     */
+    private static void paintAction(
+            vstorage.network.payload.PaintActionPayload payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)
+                || !(player.level() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return;
+        }
+        net.minecraft.world.item.ItemStack brush = brushHeldBy(player);
+        BlockPos pos = payload.pos();
+        if (brush == null || !withinReach(player, pos) || !level.isLoaded(pos)) {
+            return;
+        }
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof NetworkNodeBlock)) {
+            return;
+        }
+
+        switch (payload.action()) {
+            case SET_MASK -> vstorage.cosmetic.FacePainting.setMask(level, pos, state, payload.mask());
+            case COPY_NEXT -> {
+                vstorage.item.PaintBrushItem.arm(brush, net.minecraft.core.GlobalPos.of(level.dimension(), pos));
+                player.getInventory().setChanged();
+                say(player, "hint.vstorage.paint_copy_armed");
+            }
+            case COPY_TOUCHING -> copyOnto(level, player, pos, touchingSameKind(level, pos, state.getBlock()));
+            case COPY_NETWORK -> copyOntoNetwork(level, player, pos, state);
+            case STRIP -> vstorage.cosmetic.FacePainting.strip(level, player, pos, state);
+            case UNDO -> {
+                int restored = vstorage.cosmetic.FacePainting.undo(level, player);
+                player.sendSystemMessage(
+                        net.minecraft.network.chat.Component.translatable(
+                                restored > 0
+                                        ? "hint.vstorage.paint_undone"
+                                        : "hint.vstorage.paint_nothing_to_undo",
+                                restored),
+                        true);
+            }
+        }
+    }
+
+    /** The brush the player is holding, main hand first, or {@code null} if neither hand has one. */
+    private static net.minecraft.world.item.@Nullable ItemStack brushHeldBy(ServerPlayer player) {
+        for (net.minecraft.world.InteractionHand hand : net.minecraft.world.InteractionHand.values()) {
+            net.minecraft.world.item.ItemStack held = player.getItemInHand(hand);
+            if (held.getItem() instanceof vstorage.item.PaintBrushItem) {
+                return held;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Every block of the same kind reachable from {@code pos} through touching blocks of that kind (§8.3).
+     *
+     * <p>The predicate refuses an unloaded position rather than loading it: see {@code FacePainting.copy} for
+     * why a cosmetic button is not allowed to force chunks in.
+     */
+    private static it.unimi.dsi.fastutil.longs.LongSet touchingSameKind(
+            net.minecraft.server.level.ServerLevel level, BlockPos pos, Block kind) {
+        return vstorage.cosmetic.PaintScope.touching(
+                pos.asLong(),
+                packed -> {
+                    BlockPos candidate = BlockPos.of(packed);
+                    return level.isLoaded(candidate) && level.getBlockState(candidate).getBlock() == kind;
+                },
+                vstorage.cosmetic.PaintUndo.MAX_ENTRIES);
+    }
+
+    /** Every block of the same kind on the same network (§6, §8.3). */
+    private static void copyOntoNetwork(
+            net.minecraft.server.level.ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
+        vstorage.network.NetworkGraphData data = vstorage.network.NetworkGraphData.get(level);
+        int network = data.networkAt(pos);
+        if (network == vstorage.network.graph.WiringGraph.NO_NETWORK) {
+            say(player, "hint.vstorage.paint_no_network");
+            return;
+        }
+        it.unimi.dsi.fastutil.longs.LongSet targets = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        Block kind = state.getBlock();
+        for (long packed : data.wiring().nodesIn(network)) {
+            BlockPos candidate = BlockPos.of(packed);
+            if (level.isLoaded(candidate) && level.getBlockState(candidate).getBlock() == kind) {
+                targets.add(packed);
+            }
+        }
+        copyOnto(level, player, pos, targets);
+    }
+
+    private static void copyOnto(
+            net.minecraft.server.level.ServerLevel level,
+            ServerPlayer player,
+            BlockPos source,
+            it.unimi.dsi.fastutil.longs.LongSet targets) {
+        int changed = vstorage.cosmetic.FacePainting.copy(level, player, source, targets);
+        player.sendSystemMessage(
+                net.minecraft.network.chat.Component.translatable(
+                        changed > 0 ? "hint.vstorage.paint_copied" : "hint.vstorage.paint_copied_none", changed),
+                true);
+    }
+
+    private static void say(ServerPlayer player, String translationKey) {
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(translationKey), true);
     }
 
     private static boolean withinReach(ServerPlayer player, BlockPos pos) {

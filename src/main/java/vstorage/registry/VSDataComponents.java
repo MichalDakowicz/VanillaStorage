@@ -68,5 +68,34 @@ public final class VSDataComponents {
                     .persistent(com.mojang.serialization.Codec.INT)
                     .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT));
 
+    /**
+     * OVERVIEW §8.3 — which of the three edits a Paint Brush click makes.
+     *
+     * <p>On the item rather than on the player, because a player may carry two brushes and "this one paints
+     * faces, that one wears blocks" is a thing somebody will do the moment it is possible. Network-synchronised
+     * so the tooltip and the actionbar say the mode without a round trip — the gesture that changes it is a
+     * scroll, and a mode that took a tick to catch up would read as a scroll that missed.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<vstorage.cosmetic.PaintMode>>
+            PAINT_MODE = DATA_COMPONENTS.registerComponentType("paint_mode", builder -> builder
+                    .persistent(vstorage.cosmetic.PaintMode.CODEC)
+                    .networkSynchronized(vstorage.cosmetic.PaintMode.STREAM_CODEC));
+
+    /**
+     * OVERVIEW §8.3 — the block a "copy from … the block I click next" is armed to copy.
+     *
+     * <p>A {@link net.minecraft.core.GlobalPos} rather than a bare position: a copy armed in the Overworld and
+     * used in the Nether would otherwise read whatever happens to stand at those coordinates in the wrong world,
+     * which is the same class of bug as round 4's row 64.
+     *
+     * <p>On the brush rather than in a server-side map keyed by player, for the reason that made round 4 split
+     * the two tools apart: state you cannot see is state you cannot reason about. Here it is one line of the
+     * item's tooltip, and putting the brush down puts the arming down with it.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<net.minecraft.core.GlobalPos>>
+            PAINT_COPY_SOURCE = DATA_COMPONENTS.registerComponentType("paint_copy_source", builder -> builder
+                    .persistent(net.minecraft.core.GlobalPos.CODEC)
+                    .networkSynchronized(net.minecraft.core.GlobalPos.STREAM_CODEC));
+
     private VSDataComponents() {}
 }

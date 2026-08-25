@@ -242,6 +242,45 @@ public final class VSPanel {
     }
 
     /**
+     * A small on/off cell with a label in it — the face screen's net of a cube (§8.3).
+     *
+     * <p>Drawn rather than made a vanilla {@code Button} because vanilla's button has no pressed state, and the
+     * whole content of this control is which of them are on. A colour-only distinction would also be the wrong
+     * answer on its own: a cell that is on is <em>raised</em> and a cell that is off is <em>sunken</em>, so it
+     * reads at a glance without depending on hue.
+     *
+     * @param on      whether the thing this names is showing
+     * @param hovered whether the mouse is over it
+     */
+    public static void toggleTile(
+            GuiGraphicsExtractor graphics,
+            Font font,
+            Component label,
+            int x,
+            int y,
+            int width,
+            int height,
+            boolean on,
+            boolean hovered) {
+        if (on) {
+            panel(graphics, x, y, width, height);
+        } else {
+            inset(graphics, x, y, width, height);
+        }
+        if (hovered) {
+            graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, HOVER);
+        }
+        Component fitted = clip(font, label, width - 4);
+        graphics.text(
+                font,
+                fitted,
+                x + (width - font.width(fitted)) / 2,
+                y + (height - 8) / 2,
+                on ? LABEL : TEXT_DIM,
+                false);
+    }
+
+    /**
      * A vertical scrollbar for a list, drawn only when the list actually overflows.
      *
      * <p><b>Drawn only when it overflows, and that is the point of it.</b> Round 4 reported "no full durability

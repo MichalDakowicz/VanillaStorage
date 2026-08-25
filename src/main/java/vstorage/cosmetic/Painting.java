@@ -2,9 +2,11 @@ package vstorage.cosmetic;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
@@ -19,6 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 import vstorage.block.NetworkNodeBlock;
+import vstorage.item.PaintBrushItem;
 import vstorage.network.NetworkGraphData;
 
 /**
@@ -31,15 +34,27 @@ import vstorage.network.NetworkGraphData;
  * a Hub facaded the Hub instead of opening it; the patch for that was a rule saying "unless the Tuner is in your
  * other hand", which is not a rule a player can guess. One tool, one gesture set, no exceptions.
  *
- * <p>Four gestures, decided by the <em>other</em> hand rather than by a modifier, because a modifier is a thing to
- * be told and a hand is a thing to be seen:
+ * <p><b>Round 5 added a mode, and this is where it lands.</b> The gesture set above used every click the brush
+ * had, and §8.3's face screen needed one more to open from — so the fifth gesture is not a click: sneak-scroll
+ * cycles {@link PaintMode}. What a click does is now:
  *
  * <ul>
- *   <li>a block in it — wear that block's appearance (§8.3)</li>
- *   <li>a dye in it — recolour (§8.2: dyes stay)</li>
- *   <li>nothing in it — toggle the clicked face's overlay (§8.3)</li>
- *   <li>sneaking — strip the facade; the donor pops back out</li>
+ *   <li>sneaking — strip the facade; the donor pops back out. Every mode, unchanged.</li>
+ *   <li>a copy armed from the face screen — paste the armed block's faces here, and disarm.</li>
+ *   <li>{@link PaintMode#FACADE} — wear the block in the other hand (§8.3)</li>
+ *   <li>{@link PaintMode#RECOLOUR} — apply the dye in the other hand (§8.2: dyes stay)</li>
+ *   <li>{@link PaintMode#FACES} — open the face screen for this block, which is where the six overlays and the
+ *       three copy-from scopes live. The screen is opened by the client; see {@code VSClientInput}.</li>
  * </ul>
+ *
+ * <p>The other hand still supplies the material, because a dye or a donor is a thing you have to be holding
+ * either way. What changed for somebody who never touches the wheel is that the brush now says what it wanted
+ * instead of guessing: a dye in hand while the wheel is on Facade is a sentence, not a spent dye.
+ *
+ * <p><b>The empty-hand face toggle is gone, and that is the one real loss.</b> Clicking the face you mean was
+ * fewer steps than opening a list of six, and it is now two clicks instead of one. What it buys is the rest of
+ * §8.3: a screen can show all six faces at once — which the gesture never could — and it is the only place the
+ * copy-from scopes could have lived.
  *
  * <p>Called from two places on purpose. A plain click reaches {@link NetworkNodeBlock}'s item hook, but a
  * <em>sneaking</em> click never does: {@code ServerPlayerGameMode.useItemOn} suppresses the block interaction
@@ -67,6 +82,7 @@ public final class Painting {
             return InteractionResult.SUCCESS;
         }
 
+        ItemStack brush = player.getItemInHand(hand);
         ItemStack other = player.getItemInHand(
                 hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
 
@@ -74,19 +90,62 @@ public final class Painting {
             return strip(serverLevel, pos, player);
         }
 
-        DyeColor dye = other.get(DataComponents.DYE);
-        if (dye != null) {
-            return recolour(state, serverLevel, pos, player, other, TrimColor.of(dye));
+        // An armed copy beats the mode. It was armed by a deliberate click in the face screen, it is exactly
+        // one click long, and the tooltip has been saying so since it was armed — so a click that did anything
+        // else here would be the tool ignoring the thing it is visibly holding.
+        GlobalPos armed = PaintBrushItem.copySourceOf(brush);
+        if (armed != null) {
+            return paste(state, serverLevel, pos, player, brush, armed);
         }
-        if (other.getItem() instanceof BlockItem donor) {
-            return isValidDonor(donor)
-                    ? applyFacade(other, donor, serverLevel, pos, player)
-                    : refuse(player, "hint.vstorage.paint_bad_donor");
+
+        return switch (PaintBrushItem.modeOf(brush)) {
+            case FACADE -> other.getItem() instanceof BlockItem donor
+                    ? isValidDonor(donor)
+                            ? applyFacade(other, donor, serverLevel, pos, player)
+                            : refuse(player, "hint.vstorage.paint_bad_donor")
+                    : refuse(player, "hint.vstorage.paint_need_block");
+            case RECOLOUR -> {
+                DyeColor dye = other.get(DataComponents.DYE);
+                yield dye == null
+                        ? refuse(player, "hint.vstorage.paint_need_dye")
+                        : recolour(state, serverLevel, pos, player, other, TrimColor.of(dye));
+            }
+            // The screen is the feedback, and the client has already opened it — see VSClientInput. CONSUME
+            // rather than SUCCESS_SERVER so the server does not also swing the arm for something that did not
+            // change the world.
+            case FACES -> InteractionResult.CONSUME;
+        };
+    }
+
+    /**
+     * Applies the faces of a block armed in the face screen to the one just clicked (§8.3).
+     *
+     * <p>Faces only, like every other copy-from scope — see {@link PaintUndo} for why a copy does not carry the
+     * facade or the dye. The arming is cleared whatever happens, including when the source has gone: an arming
+     * that survived its own failure would be a brush that pastes something unexpected several minutes later.
+     */
+    private static InteractionResult paste(
+            BlockState state,
+            ServerLevel level,
+            BlockPos pos,
+            Player player,
+            ItemStack brush,
+            GlobalPos armed) {
+        PaintBrushItem.disarm(brush);
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            return InteractionResult.CONSUME;
         }
-        if (other.isEmpty()) {
-            return toggleFace(state, serverLevel, pos, player, face);
+        if (!armed.dimension().equals(level.dimension()) || !level.isLoaded(armed.pos())) {
+            return refuse(player, "hint.vstorage.paint_copy_source_gone");
         }
-        return refuse(player, "hint.vstorage.paint_nothing_to_apply");
+        BlockState source = level.getBlockState(armed.pos());
+        if (source.getBlock() != state.getBlock()) {
+            return refuse(player, "hint.vstorage.paint_copy_wrong_kind");
+        }
+        int copied = FacePainting.copy(
+                level, serverPlayer, armed.pos(), it.unimi.dsi.fastutil.longs.LongSet.of(pos.asLong()));
+        say(player, copied > 0 ? "hint.vstorage.paint_copy_one" : "hint.vstorage.paint_copy_same");
+        return InteractionResult.SUCCESS_SERVER;
     }
 
     /**
@@ -159,30 +218,6 @@ public final class Painting {
     }
 
     /**
-     * Shows or hides one face's overlay (§8.3).
-     *
-     * <p>A gesture rather than the face screen §8.3 also describes, and deliberately so for now: clicking the
-     * face you mean is fewer steps than opening a list of six and finding it, and it needs no screen at all. The
-     * screen is what "copy from" and a whole wall at once will need, and it is the one part of this feature left
-     * for the UI round — see docs/PHASE4-BUGS.md.
-     *
-     * <p>The mask stored is absolute rather than a delta from the block's default, because the default is derived
-     * from the blockstate and a rotated block would otherwise silently re-interpret an edit somebody already made.
-     */
-    private static InteractionResult toggleFace(
-            BlockState state, ServerLevel level, BlockPos pos, Player player, Direction face) {
-        NetworkGraphData data = NetworkGraphData.get(level);
-        int before = data.faceMaskAt(pos.asLong(), state);
-        int after = FaceMask.toggle(before, FaceOverlay.index(face));
-        data.setFaceMask(level, pos, state, after);
-        say(player, FaceMask.shows(after, FaceOverlay.index(face))
-                ? "hint.vstorage.paint_face_shown"
-                : "hint.vstorage.paint_face_hidden");
-        level.playSound(null, pos, SoundEvents.DYE_USE, SoundSource.BLOCKS, 0.5F, 1.2F);
-        return InteractionResult.SUCCESS_SERVER;
-    }
-
-    /**
      * Whether a block may be worn as a disguise (§8.3).
      *
      * <p>Two refusals. <b>Our own blocks</b>, because a facade model that delegated to another of ours would
@@ -214,7 +249,7 @@ public final class Painting {
     }
 
     private static void say(Player player, String translationKey) {
-        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+        if (player instanceof ServerPlayer serverPlayer) {
             serverPlayer.sendSystemMessage(Component.translatable(translationKey), true);
         }
     }

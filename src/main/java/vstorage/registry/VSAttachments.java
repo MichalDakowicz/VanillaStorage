@@ -52,6 +52,17 @@ public final class VSAttachments {
                     .copyOnDeath()
                     .build());
 
+    /**
+     * §8.3 — what the last bulk paint changed, so the face screen's Undo has something to put back.
+     *
+     * <p>The one attachment here with no {@code serialize} and no {@code copyOnDeath}, and both omissions are
+     * the point: see {@link vstorage.cosmetic.PaintUndo} for why an undo of a cosmetic edit is not worth a
+     * second copy of every painted block in the save file.
+     */
+    public static final Supplier<AttachmentType<vstorage.cosmetic.PaintUndo>> PAINT_UNDO = ATTACHMENTS.register(
+            "paint_undo",
+            () -> AttachmentType.builder(() -> vstorage.cosmetic.PaintUndo.EMPTY).build());
+
     private VSAttachments() {}
 
     public static void register(IEventBus modBus) {
