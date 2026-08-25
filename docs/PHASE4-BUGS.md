@@ -4,10 +4,15 @@ Branch: `codex/phase4-config-card`. Base: `main` (which already carries the firs
 The round's results are the **Result** column of `docs/TEST-PLAN.md`, banked in commit `01870c3` before any code
 moved, together with the **USER NOTES** section the user wrote at the bottom of that file.
 
-**This round is not finished.** The write-up below is split so that is unambiguous: everything under
-[Fixed](#fixed) is committed and compiles; [Decisions](#decisions-the-user-has-made) records what has been
-settled and is now merely work; everything under [Not done yet](#not-done-yet) has a plan and no code.
-[Where to pick it up](#where-to-pick-it-up) is the resume instruction.
+**The round's build order is finished; the UI round is not started.** The write-up below is split so that is
+unambiguous: everything under [Fixed](#fixed) is committed and builds; [Decisions](#decisions-the-user-has-made)
+records what was settled before the second half was written; everything under [Not done yet](#not-done-yet) is
+the UI work and the two features that turned out to need it. [Where to pick it up](#where-to-pick-it-up) is the
+resume instruction.
+
+**Nothing in the second half has been in a game.** The base coat, the Paint Brush, cables and the dock bracket
+all build, all pass the unit tests, and none of them has been looked at by a person. `docs/TEST-PLAN.md` lane 4 is
+42 rows written for exactly that, and it is the most useful thing anybody can do with this branch.
 
 The GUI mockups the last round of decisions was taken against are published at
 <https://claude.ai/code/artifact/f569a30e-d6bc-487a-851a-bfb66fadcf04> — worth reopening before touching a
@@ -323,7 +328,7 @@ Each zone does exactly what that screen's inventory click does, toggle included.
 fluids through the same handler. And a zone appears only where there is somewhere to put the item — a highlight
 that accepts a drop and silently does nothing is worse than no highlight.
 
-### `2a82df2` — A Backpack Dock you can read
+### `2a82df2` — A Backpack Dock whose pack you can see
 
 _The note "backpack dock would look very good as a model instead of a block so items could be visible inside"._
 
@@ -432,6 +437,145 @@ the new counts and says plainly that they are an interim rather than the destina
 
 One side effect worth having: sneak-scroll is a free gesture again, and the Config Card is already using it.
 
+### `a0f3f00` — One base coat, one overlay per role, and a Paint Brush that owns appearance
+
+_§8.1 and §8.3. Step 1 and step 2 of the build order below._
+
+Block textures went from 27 to 17: **one shared base coat plus sixteen transparent role overlays.** A new block
+costs one file. Three things become expressible that were not:
+
+- **A facade replaces the base coat and leaves the overlay**, so a terminal disguised as oak planks still has its
+  screen and a camouflaged wall stays usable instead of becoming a puzzle.
+- **A face can be hidden**, and it hides the overlay only — the base coat stays, so the block is still a full cube
+  for lighting.
+- **A dyed block tints its frame and keeps its screen the colour it was drawn**, because the base coat carries the
+  tint index and the overlay carries none.
+
+**The overlay is baked on exactly the faces a block is designed with, and hiding is subtraction.** Six booleans on
+the blockstate was the idiomatic alternative and it multiplies every block in the mod by 64 — with a facing and a
+dye already there the automation nodes would pass six thousand states each. It also has a second, less obvious
+payoff: a block's inventory icon can stay its own model, because an icon is drawn with no position to look a
+per-block mask up for. A terminal baked with six screens would be a hotbar cube with a screen on every side.
+
+**Appearance moved off the blocks and onto a Paint Brush.** Before this, applying a facade was "right-click one of
+our blocks holding any block", which meant carrying oak planks past a Hub facaded the Hub instead of opening it —
+and the patch for that was a rule saying "unless the Tuner is in your other hand", which is not a rule a player can
+guess. That whole gate is gone. The brush is the gate, and what happens is decided by the other hand: a block
+facades, a dye recolours, an empty hand toggles the clicked face, sneak strips. `NetworkNodeBlock.useItemOn` is
+final and subclasses override `useNonPaintItemOn`, so a block added later cannot silently be unpaintable.
+
+Two things found on the way:
+
+- **The monitor's cullface was on the wrong quad.** The visible quad at `z=14` declared `cullface: north`, so a
+  solid block standing where the player looks from culled the screen itself. It is on the `z=16` quad now, the one
+  against the wall. Test-plan row 131.
+- **Facades and face masks are one saved record and one packet**, because the mesher needs both to draw one block.
+  The save field keeps its old name and an old entry's donor is still optional-with-a-default, so a world saved
+  before face masks existed loads with no migration step.
+
+API-NOTES gained **§29** (there is no `render_type` in a 26.2 model — the chunk layer comes from the sprite's own
+transparency, and coplanar quads still z-fight across passes, so the overlay is inflated) and **§30** (baked-quad
+filtering, and that a variant rotation is applied at bake time so a face mask read off `getQuads` is in world
+space).
+
+### `e2a1df2` — Cables
+
+_§4.16. Step 3 of the build order, and the largest single piece of the round._
+
+Six blocks — Cable, Link Cable, Tool Cable, and Import/Export/Stock Cable — plus the cut gesture that is the
+reason §1's non-goal against wrench-walking is qualified instead of absolute.
+
+**Each cable form extends its own full block's class**, so a Link Cable *is* a `StorageLinkBlock` and an Import
+Cable *is* an automation node: same block entity, same filter, same rate limit, same Config Card, same placement
+rule. §4.16's "same wiring, no new logic" is therefore true by construction rather than by two implementations
+agreeing, and its promise that an IO cable "keeps its target from placement, as the block form does" is not
+something the cable implements — it is something it cannot avoid.
+
+**A cable's arms are not on its blockstate.** Which of the six it reaches on is worked out per position when a
+chunk is meshed and when something collides with it. Six connection booleans would have cost about **23,000 extra
+blockstates** across the six forms, because our blocks already carry a dye and the automation cables a six-way
+facing on top of it — close to doubling the whole game's blockstate count for something no rule ever reads. The
+filter that drops an unconnected arm's quads is the same one that hides a face and the same one that leaves an
+overlay showing under a facade: all three are subtraction, so all three are one class.
+
+**Cuts live in the saved graph beside the dyes**, for the dyes' reason: connectivity may not depend on a chunk
+being loaded. They are read on both sides of the adjacency test, because a cut belongs to the *join* rather than to
+the cable that was clicked — a one-sided read would draw an arm into a neighbour that was not drawing one back.
+Cutting re-seats both positions in the component index, so severing the only path between two halves really splits
+the network and the far half's terminal says it has no hub.
+
+Three things that would each have been a silent bug:
+
+- **`hasDynamicShape()`.** Without it `BlockStateBase` caches a collision shape computed against an *empty* world,
+  so every cable would collide as a bare six-pixel core with no arms, forever, with nothing in the log and the
+  visual perfectly correct. API-NOTES §31.
+- **A facaded cable is a full cube to walk into as well as to look at.** §4.16 says a facaded cable draws the donor
+  block whole; a cable you can walk through is not hidden, it is a trap.
+- **The automation cables had to join the node block entity's valid-block set.** A `BlockEntityType` that does not
+  claim a block returns null from `create`, so an Import Cable would have had no settings and nothing to save.
+  Test-plan row 145 exists for exactly this.
+
+The per-position client maps that a *shape* reads had to move out of the client package. `getShape` is handed a
+bare `BlockGetter` often enough that the "else read the client mirror" branch is reachable on a dedicated server,
+where a class importing `Minecraft` is a `NoClassDefFoundError` waiting for the first collision check. So the maps
+are common (`network/CableCutView`, `network/PaintView`) and the client keeps only the half that genuinely needs a
+client — applying the packet and dirtying the section. API-NOTES §32.
+
+**The Tuner's gesture picks the side from the hit position rather than the clicked face**, because clicking the top
+of a cable's north arm reports UP. If the click landed past the core along some axis, that axis wins; otherwise it
+landed on the core and the clicked face is the answer. Both halves are needed — cutting is aiming at an arm and
+restoring cannot be, since the arm is no longer drawn.
+
+### `a8f2678` — A Backpack Dock you can read from across a room
+
+_`docs/TEXTURES.md` §4.1. Step 5 of the build order._
+
+The second half of _"backpack dock would look very good as a model instead of a block so items could be visible
+inside"_. A back plate three pixels deep against the wall, two two-pixel arms and a shelf across the bottom, with
+the dock's role overlay on the plate you see through the gap. **No new textures**, exactly as the proposal said.
+
+The collision shape follows the model, for the same reason a facaded cable is solid. Unlike a cable this shape
+depends only on the blockstate, so vanilla's per-state cache is correct for it and `hasDynamicShape` is not needed.
+
+The only thing this changed in the renderer is how far along its facing the pack sits — from a hair proud of a
+cube's face, which was the only place a pack could hang when the dock was a cube, to three pixels in and framed by
+the arms. Splitting the two apart that way is why the pack was visible a whole feature before the bracket was.
+
+### `173a59b` — The Tuner takes a cable off in one swing
+
+_The half of round 4's cable note the decisions write-up recorded and then lost._
+
+The note was _"add a wrench that could unlink and break them instant with a right click, normanlly breakable too
+but needs time"_. The decisions table below recorded the unlink half and not this one, which is the kind of gap
+this document exists to stop. Both halves work now: by hand a cable takes as long as the block it is the thin form
+of, and with the Tuner it comes away at once and drops.
+
+**Left-click rather than right-click, and that is a deviation from what was asked.** Right-click is the cut
+gesture, decided later in the same round and load-bearing enough to qualify §1's non-goal; one button cannot mean
+both "sever this join" and "take the whole block". Say so if the other way round is wanted — it is a two-line
+change and the cut gesture would have to move.
+
+---
+
+## Deviations, stated plainly
+
+Four places where what shipped is not what the spec or the note said. Each is a decision rather than a gap, and
+each is cheap to reverse if it is the wrong one.
+
+| What was asked | What shipped | Why |
+| --- | --- | --- |
+| §8.3's **face screen** — six faces, multi-sided, copy-from | Right-click the face you mean, with an empty other hand | The screen is UI work and this round was told to leave the UI. Clicking a face is fewer steps than opening a list of six and finding it, so nothing is blocked; what is missing is doing a whole wall at once. |
+| §8.3's **multi-sided** option | Not available | It needs overlay quads on faces the model never baked. §8.1's geometry is "the faces the block is designed with", and that choice is what keeps the blockstate count and the inventory icons sane. It waits with the screen that would drive it. |
+| Dyes on a **plain right-click** | Dyes need the Paint Brush too | Round 3 asked for appearance to be a tool's job. Two tiers — bare-handed on wiring, tool-gated on anything with a screen — was the rule nobody could guess. One rule, no exceptions. |
+| The wrench breaks a cable **on right-click** | Left-click | Right-click is the cut gesture. See the `173a59b` entry. |
+
+And one limit that is not a decision so much as a boundary of what a mesh thread can see: **a cable's arm is a
+hint, not the wiring.** It reaches our own blocks and anything in `vstorage:cluster_members`, because that is what
+a blockstate can answer. Cluster membership in code is more generous — "anything exposing an item handler, unless
+blacklisted" — so a modded container that advertises a handler without joining the tag *is* networked and draws no
+arm. That is the safe direction of the two: the cable understates what it reaches, and holding the Tuner answers
+the question properly.
+
 ---
 
 ## Decisions the user has made
@@ -472,6 +616,10 @@ the answer is a place and neither run is a cluster.
   the existing hubless and two-hub states already say so.
 - An import, export or stock cable keeps its target from placement, as the block form does, so the Tuner never
   re-points one. Cutting and targeting are different jobs and only the first needs a tool.
+- **The Tuner also breaks a cable in one swing**, which this table failed to record when it was written and the
+  original note asked for: _"add a wrench that could unlink and break them instant with a right click, normanlly
+  breakable too but needs time"_. It shipped on **left**-click, because right-click is the cut gesture above — see
+  the `173a59b` entry and the deviations table.
 
 ### One base coat, and faces on top of it
 
@@ -505,33 +653,16 @@ _"around 0, and to the system it makes sense when you think about it"_ — with 
 
 ## Not done yet
 
-Nothing here is declined. Each has a decision already made where one was needed, so picking it up does not mean
-re-deciding it.
+Two features and one judgement call, and all three of them are the same piece of work: **the UI round**. That is
+where this branch stops, on instruction.
 
-### The build order, and why it is this order
+### What is left, and why each is UI work
 
-Three of the four decisions above change each other, so the sequence is not arbitrary:
-
-| # | Work | Size | Why here |
+| # | Work | Size | Why it waits |
 | --- | --- | --- | --- |
-| 1 | **Base coat and overlays** (§8.1) | Large | Everything else depends on it. Splitting the texture into background plus role overlay is what makes "hide a face" mean anything and what makes a cable one overlay rather than a texture set. New model templates and a datagen pass; can land against placeholder overlays, so nothing waits on art. |
-| 2 | **Paint Brush** (§8.3) | Medium | Needs the overlays to exist before "hide this face" is expressible. New item, plus the face screen drawn in the review artifact. Takes the "hold the Tuner to paint" gate off the Tuner. |
-| 3 | **Cables** (§4.16) | Large | Six blocks — Cable, Link Cable, Import/Export/Stock Cable, Tool Cable — plus six cut-state booleans read by the connectivity walk, plus the Tuner gesture. Cheap on the base coat and expensive without it, which is the whole argument for doing 1 first. |
-| 4 | **Network-item search** | Medium | The dragging half is done (`65ac702`). What is left is a searchable list of what the network *holds*, which needs a sync path neither `HubMenu` nor `NodeMenu` has — neither is sent the item list. That packet is the real cost, not the widget. |
-| 5 | **Backpack Dock bracket** | Small | `docs/TEXTURES.md` §4.1. The renderer is done (`2a82df2`) so the pack is already visible; what is left is the block's own silhouette — a template, a model and a collision shape. One model now rather than fifteen, since the variants went. |
-
-### Notes toward the base coat, so the next session does not re-derive them
-
-- The three templates in `assets/vstorage/models/block/` — `tinted_cube_all`, `tinted_cube_orientable`,
-  `tinted_monitor` — are where the second quad goes. Each decorated face needs the overlay drawn a hair proud of
-  the base coat at the same coordinates; vanilla's lit-furnace front is the reference.
-- **Every face already carries `tintindex: 0`** and that must survive, or dyes stop working. The overlay probably
-  wants *no* tint index, so a dyed block tints its frame and not its screen — worth checking against a dyed
-  terminal before committing to it.
-- `VSModels` is already down to four generator methods with no variant dispatch, which is the shape this change
-  wants. The texture mapping is the only part that grows: `#all` becomes `#base` plus `#overlay`.
-- The 27 interim textures are the old oak set. Ten of them are `_front` files that become the overlays almost
-  directly; the other seventeen collapse into the single base coat.
+| 1 | **§8.3's face screen** | Medium | A list of a block's six faces, a **multi-sided** option and a **copy from** control so a wall of terminals can be set once. The gesture that replaced it covers one face at a time, which is enough to use the feature and not enough to dress a room. Multi-sided also needs geometry §8.1 does not bake — see the deviations table. |
+| 2 | **Network-item search** | Medium | A searchable list of what the network *holds*, wherever an item can be picked. The dragging half is done (`65ac702`). What is left is a sync path neither `HubMenu` nor `NodeMenu` has: neither is sent the item list. **That packet is the real cost, not the widget**, and it is the one piece here that is as much server work as screen work. |
+| 3 | **The terminal's control row** | Small | Still text buttons where the reference has an icon column. Doing it means drawing icons, which is the same art conversation as the base coat — worth waiting for that rather than drawing a set that then has to match a new frame. |
 
 ### The UI work — mostly done, and what is left of it
 
@@ -542,40 +673,55 @@ vanilla-looking, not AE2-looking**. The repo is an AE2 addon, so its _appearance
 is wanted is its ergonomics — a large scrollable grid, search at the top, icon controls in a column, tabbed side
 panels.
 
-`VSPanel` is now the shared kit (`tab`, `row`, `header`, `scrollbar`, `clip`, `durabilityBar`, plus the
+`VSPanel` is the shared kit (`tab`, `row`, `header`, `scrollbar`, `clip`, `durabilityBar`, plus the
 `STRIPE`/`RULE`/`SELECT`/`GOOD`/`WARN`/`DANGER`/`WHOLE` palette) and **every list in the mod is on it**: the
 Salvage Bench and node screen were rebuilt, the Hub has tabs, steppers, cluster picking and five shared lists, and
 the terminal's grid plus both overlays followed in `add6871` and `954a0d6`.
 
-What is left is a judgement call rather than a gap, and it needs the user's eye before the work:
+What is left needs the user's eye before the work:
 
-- **The terminal's control row is still text buttons** where the reference has an icon column. Doing it means
-  drawing icons, which is the same art conversation as the base coat — so it is worth waiting for that rather
-  than drawing a set that then has to match a new frame.
-- **The two rebuilt screens have never been in a game.** The mockups in the review artifact are the closest
-  anybody has looked at them. The row that most needs a real look is the second line of every list row, where a
-  name, a count, a source and a bar all had to fit.
+- **The rebuilt screens have never been in a game.** The mockups in the review artifact are the closest anybody has
+  looked at them. The row that most needs a real look is the second line of every list row, where a name, a count,
+  a source and a bar all had to fit.
+- **Nor has anything the second half of this round built.** Test-plan lane 4 is the answer to that and it comes
+  first: there is no point polishing a screen on a build whose blocks have not been looked at.
 
----
+### Art, which is not code and is not blocked on any of it
+
+Seventeen block textures and two item sprites, all placeholders, all listed in `docs/TEXTURES.md` with the reason
+each one is wrong:
+
+- **`overlay/monitor.png` and `overlay/anchor.png` are fully opaque**, which means the base-coat split has not
+  actually happened for those two blocks — the placeholder is the old texture with nothing showing through.
+  `overlay/bench.png` at 79% is the next one.
+- **`item/paint_brush.png`** is a generated brush shape. It reads as a brush and as nothing else in the mod, which
+  is enough to test with and not enough to ship.
+- **`item/wireless_crafting_terminal.png`** is still a byte-for-byte copy of the plain terminal's sprite. The two
+  sit in the same hotbar.
+- **The base coat itself** is the old `storage_trim.png`. The user said they would pick it once the recipes are
+  final, and the recipes are final now.
 
 ## Where to pick it up
 
 ```bash
 cd C:/Users/MSI/OneDrive/Pulpit/VanillaStorage
-git status --short --branch      # the round-4 commits are now on the current branch
+git status --short --branch      # the round-4 commits are all on this branch
 ./gradlew build                  # must pass before anything else
 ```
 
 Then, in order:
 
-1. **Read [Decisions](#decisions-the-user-has-made) first.** Nothing in it is open. Re-opening a settled question
-   costs the user a second answer to a question they already gave.
-2. **Base coat and overlays** is step 1 of the build order above, and the notes toward it are there so this does
-   not start from scratch. It can ship against placeholder overlays.
-3. **Then the Paint Brush, then cables.** The order matters — see the table.
-4. **Do not re-run the test plan rows already marked fixed** until a new build is in the user's hands: they run
-   the game, we do not. When the branch is ready, the rows to send back are 7, 26, 27, 31, 46–53, 61–65, 76–82,
-   85, 86, 95, 98, 99, 101, 109–114.
+1. **Read [Decisions](#decisions-the-user-has-made) and
+   [Deviations](#deviations-stated-plainly) first.** Nothing in either is open. Re-opening a settled question costs
+   the user a second answer to a question they already gave; not reading the deviations costs them a surprise.
+2. **Get lane 4 of the test plan run.** 42 rows, none of them ever played, covering everything the second half of
+   this round built. It is split into three tables so it can be three sittings, and if there is time for only one
+   it should be **cables** — the newest code and the only part that can split a network.
+3. **Then the UI round**, in the order of the table above. The face screen first, because it is the one piece of
+   §8 that is missing rather than deferred by choice.
+4. **Do not re-run the test-plan rows already marked fixed** until a new build is in the user's hands: they run the
+   game, we do not. When the branch is ready, the rows to send back are 7, 26, 27, 31, 46–53, 61–65, 76–82, 85, 86,
+   95, 98, 99, 101, 109–114, and the whole of lane 4.
 
 Two rows need their **Expect** column corrected rather than re-running, and both are the plan being wrong rather
 than the mod:
@@ -585,14 +731,16 @@ than the mod:
 - **Row 103** — the plan asserts "priority wins over the top-up pass", which contradicts §5.1 and the code. See
   the `dd0b323` entry above.
 
-**New rows the next round needs**, for work that had no row because the feature did not exist: the Config Card's
-four slots, its sneak-scroll and its picker; the Wireless Crafting Terminal, including that closing it returns the
-grid; R and U over a crafting-planner row; a JEI drag into each of the three filters that now take one; a Stock
-Node set to Top against a furnace; a Backpack Dock with and without a pack in it, **including after a reload** —
-the standing rule about every block that holds items; the Priority tab's axis set to **Mirrored**, checking both
-that a drag writes 10/−10 and that a stepper nudge re-derives rather than drifting; the Tuner's outline around a
-chest wall and around a single block; and a placed block **from a world saved before `63aaacf`**, which is the one
-migration this round has — it should keep working and simply look different.
+And **row 5 is now impossible**: it sneak-scrolls a hub, a trim and a terminal and expects the frame material to
+cycle. §8.2 removed the frame materials, so there is nothing to cycle. It is left in place rather than edited
+because its Result column is the user's writing and moving rows invalidates results already recorded — but it
+should be struck through by whoever next edits the plan's structure, and row 160 in lane 4 is the migration test
+that replaces it.
 
-One thing to be careful of, because it has cost three results before: **never run `runData` or `runServerData`
-while a dev client is open.**
+Two standing hazards, both of which have cost real results:
+
+- **Never run `runData` or `runServerData` while a dev client is open.** It cost three results in Phase 2.
+- **Never overwrite the jar while the game is running.** A JVM classloads lazily out of the jar all session, so a
+  whole round of symptoms — "no recipe" for an iron pickaxe, a terminal stuck reading the network,
+  `NoClassDefFoundError` on our own inner classes — came from exactly that and none of them were bugs. `deployJar`
+  refuses now.
