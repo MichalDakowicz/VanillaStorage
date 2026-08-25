@@ -216,7 +216,10 @@ public final class VSBlocks {
             properties -> properties
                     .mapColor(MapColor.WOOD)
                     .strength(2.5F)
-                    .sound(SoundType.WOOD));
+                    .sound(SoundType.WOOD)
+                    // A bracket rather than a cube since round 4 (docs/TEXTURES.md §4.1), so it may not tell the
+                    // light engine it fills its block.
+                    .noOcclusion());
 
     /**
      * OVERVIEW §4.7 — the three automation nodes.

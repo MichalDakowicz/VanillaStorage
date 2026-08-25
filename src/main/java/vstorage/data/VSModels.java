@@ -95,8 +95,9 @@ public class VSModels extends ModelProvider {
         this.orientable(blockModels, VSBlocks.STORAGE_TERMINAL.get(), StorageTerminalBlock.FACING, "terminal");
         this.orientable(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), StorageTerminalBlock.FACING, "crafting");
         this.orientable(blockModels, VSBlocks.ARMORY_RACK.get(), ArmoryRackBlock.FACING, "rack");
-        this.orientable(
-                blockModels, VSBlocks.BACKPACK_DOCK.get(), vstorage.block.BackpackDockBlock.FACING, "dock");
+        // §4.9, docs/TEXTURES.md §4.1 — a bracket rather than a cube, so the pack in it is visible from across
+        // a room. Its own template, and the only block in the mod whose shape is not a cube or a plate.
+        this.dock(blockModels);
         this.orientable(
                 blockModels, VSBlocks.ARTISAN_BENCH.get(), vstorage.block.ArtisanBenchBlock.FACING, "bench");
         this.orientable(
@@ -241,6 +242,10 @@ public class VSModels extends ModelProvider {
                         .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
     }
 
+    /** §4.9 — a back plate, two arms and a shelf, with the role overlay on the plate you see through the gap. */
+    private static final ModelTemplate VS_DOCK = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_dock")), Optional.empty(), BASE, OVERLAY);
+
     /** A cable with no facing: the plain Cable, and the Link and Tool forms whose marking is on all six. */
     private void cable(BlockModelGenerators blockModels, Block block, @Nullable String role) {
         Identifier model = role == null
@@ -264,6 +269,19 @@ public class VSModels extends ModelProvider {
                         block,
                         BlockModelGenerators.plainVariant(create(VS_CUBE_FACED, block, role, blockModels)))
                 .with(BlockModelGenerators.ROTATION_FACING));
+    }
+
+    /** The dock is a bracket, so it gets its own template and the same four-way rotation a terminal has. */
+    private void dock(BlockModelGenerators blockModels) {
+        Block block = VSBlocks.BACKPACK_DOCK.get();
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(create(VS_DOCK, block, "dock", blockModels)))
+                .with(PropertyDispatch.modify(vstorage.block.BackpackDockBlock.FACING)
+                        .select(Direction.NORTH, BlockModelGenerators.NOP)
+                        .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
+                        .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180)
+                        .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
     }
 
     /** The monitor is two pixels deep and always faces the room, so it gets its own thin template. */

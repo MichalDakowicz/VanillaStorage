@@ -4,7 +4,7 @@ Asked for in round 4: _"provide me a list of block texturtes needed for the mod,
 face that has a texture, if a face has a backround also that, full list and if block should have a model eg
 backpack dock would look very good as a model instead of a block so items could be visible inside"_.
 
-This is the complete inventory. It is derived from `data/VSModels.java` and the four model templates in
+This is the complete inventory. It is derived from `data/VSModels.java` and the eight model templates in
 `assets/vstorage/models/block/`, not from a list kept by hand — so if a block is added and this file is not
 updated, the file is what is wrong.
 
@@ -15,9 +15,9 @@ updated, the file is what is wrong.
 | | Round 3 | After §8.2 | **Now (§8.1)** |
 | --- | --- | --- | --- |
 | Block textures | 405 | 27 | **17** |
-| Block models | 255 | 17 | **17** |
-| Templates | 3 | 3 | **4** |
-| Recipes | ~90 | 30 | **31** |
+| Block models | 255 | 17 | **23** |
+| Templates | 3 | 3 | **8** |
+| Recipes | ~90 | 30 | **43** |
 
 Seventeen files, and they are **one base coat plus sixteen role overlays**. A new block costs one file: an
 overlay. The base coat is shared by every block in the mod, so redrawing it redraws the whole set at once — which
@@ -90,22 +90,24 @@ above for why that number is the useful one.
 | `overlay/bench.png` | Artisan Bench (§4.6) | front | **79%** |
 | `overlay/salvage.png` | Salvage Bench (§4.14) | front | 45% |
 | `overlay/rack.png` | Armory Rack (§4.13) | front | 33% |
-| `overlay/dock.png` | Backpack Dock (§4.9) | front | 41% |
-| `overlay/import.png` | Import Node (§4.7) | front, **six-way** | 44% |
-| `overlay/export.png` | Export Node (§4.7) | front, **six-way** | 44% |
-| `overlay/stock.png` | Stock Node (§4.7) | front, **six-way** | 44% |
+| `overlay/dock.png` | Backpack Dock (§4.9) | the bracket's back plate | 41% |
+| `overlay/import.png` | Import Node (§4.7), Import Cable | front, **six-way** | 44% |
+| `overlay/export.png` | Export Node (§4.7), Export Cable | front, **six-way** | 44% |
+| `overlay/stock.png` | Stock Node (§4.7), Stock Cable | front, **six-way** | 44% |
 | `overlay/monitor.png` | Storage Monitor (§4.8) | the two large faces | **100%** |
-| `overlay/link.png` | Storage Link (§4.2) | all six | 14% |
+| `overlay/link.png` | Storage Link (§4.2), Link Cable (§4.16) | all six | 14% |
 | `overlay/hub.png` | Network Hub (§4.1) | all six | 62% |
-| `overlay/tool_link.png` | Tool Link (§4.10) | all six | 56% |
+| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16) | all six | 56% |
 | `overlay/resonator.png` | Resonator (§4.11) | all six | 56% |
 | `overlay/uplink.png` | Beacon Uplink (§4.11) | all six | 59% |
 | `overlay/anchor.png` | Echo Anchor (§4.11) | all six | **100%** |
 
 _16 files._
 
-**The Storage Trim has no overlay at all.** It is the base coat and nothing else, which is both what wiring should
-look like and what makes a facade read best on it.
+**The Storage Trim and the plain Cable have no overlay at all.** They are the base coat and nothing else, which is
+both what wiring should look like and what makes a facade read best on them. **No cable form has art of its own** —
+§4.16's whole cheapness argument is that a Link Cable is a Storage Link, so it wears the link's marking on a
+slimmer model.
 
 **Why six of these have no front face**, and it is a design decision rather than an omission: a Resonator's range
 is a sphere, an uplink's beacon can be in any direction, and which neighbour a Tool Link adopted is decided by
@@ -118,14 +120,18 @@ vanilla's `ROTATION_FACING`. The four-way blocks' fronts are only ever seen from
 no base coat showing through it at all — they are the two files where the split has not actually happened yet.
 `bench` at 79% is the next one.
 
-### 2.3 The four templates
+### 2.3 The templates
 
 | Template | Shape | Overlay faces | Blocks |
 | --- | --- | --- | --- |
 | `vs_cube.json` | full cube | none | Storage Trim |
-| `vs_cube_faced.json` | full cube | model north | the six oriented blocks and the three nodes |
+| `vs_cube_faced.json` | full cube | model north | Terminal, Crafting Terminal, both benches, Armory Rack, and the three nodes |
 | `vs_cube_faced_all.json` | full cube | all six | Link, Hub, Tool Link, Resonator, Uplink, Anchor |
 | `vs_monitor.json` | plate, `z=14`→`16` | the two large faces | Storage Monitor |
+| `vs_dock.json` | bracket: plate, two arms, shelf | the plate's inner face | Backpack Dock |
+| `vs_cable.json` | six-pixel core, arm per face | none | Cable |
+| `vs_cable_faced.json` | the same | core's north face | Import / Export / Stock Cable |
+| `vs_cable_faced_all.json` | the same | all six of the core | Link Cable, Tool Cable |
 
 `particle` is `#base` on all four, so break and step particles take the base coat's colours — and follow the
 donor's instead while a facade is on.
@@ -186,7 +192,7 @@ So there are no block-item sprites and none are needed.
 The user named one and the reasoning generalises. Each of these is a **proposal, not built** — they are listed in
 the order the payoff justifies the work.
 
-### 4.1 Backpack Dock — asked for by name
+### 4.1 Backpack Dock — asked for by name, and now built
 
 > _"backpack dock would look very good as a model instead of a block so items could be visible inside"_
 
@@ -194,22 +200,20 @@ A dock holds exactly one container item (§4.9) and its whole purpose is that yo
 full cube, a wall of docks is indistinguishable from a wall of anything else, and whether a dock is loaded is only
 answerable by clicking it.
 
-**Half of this is now built.** The pack is rendered on the dock's front face by
-`client/render/BackpackDockRenderer.java` — two thirds size, flattened, hanging just proud of the texture — which
-is the part a player asked to see and which needed no new art. It also needed the dock's block entity to start
-syncing what it holds; `setChanged` marks a chunk for saving and tells no client, which is the same mistake the
-facade sync made in the same round.
+**Done, in two halves a feature apart.** The pack came first, rendered by
+`client/render/BackpackDockRenderer.java` — two thirds size, flattened — which is the part a player asked to see
+and which needed no new art. It also needed the dock's block entity to start syncing what it holds; `setChanged`
+marks a chunk for saving and tells no client, which is the same mistake the facade sync made in the same round.
 
-**What is still proposed:** a shallow bracket — a back plate against the wall and two short arms — with the docked
-item rendered between them, the way an item frame renders its contents. That needs:
+The silhouette came second: `block/vs_dock.json` is a back plate three pixels deep against the wall, two
+two-pixel arms and a shelf across the bottom, with `overlay/dock.png` on the plate you see through the gap. It
+needed a matching collision shape on `BackpackDockBlock` — a dock you can walk through the middle of while it
+looks solid is the same class of bug §4.16 avoids by making a facaded cable a full cube — and `noOcclusion` on the
+block, since a bracket does not fill its block for the light engine. **No new textures**, exactly as proposed.
 
-- a new template and **one** model, `block/backpack_dock.json` regenerated against it — one, not fifteen, since the
-  variants went;
-- a matching collision shape on `BackpackDockBlock`, because a bracket is not a full cube;
-- textures: **none.** The base coat and `overlay/dock.png` still cover it, with the overlay becoming the back plate.
-
-The cost is the shape and the template. §10 applies to the renderer that already exists: it must draw nothing when
-the dock is empty, and it must read the docked stack from the block entity rather than asking the network.
+The two being separable is why the pack was visible a whole feature before the bracket was; the only thing the
+bracket changed in the renderer is how far along its facing the pack sits, from a hair proud of a cube's face to
+three pixels in, framed by the arms.
 
 ### 4.2 Storage Monitor — already half a model, and the half that is missing shows
 

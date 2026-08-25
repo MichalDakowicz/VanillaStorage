@@ -27,11 +27,9 @@ import vstorage.block.entity.BackpackDockBlockEntity;
  * whether it held anything at all. The only way to find out was to click one, which is the opposite of what a
  * rack of gear is for.
  *
- * <p><b>This is the renderer half of that request, not the model half.</b> {@code docs/TEXTURES.md} §4.1 proposes
- * a bracket — a back plate and two arms — and that needs a new model template, fifteen models and a change to the
- * block's collision shape. The pack hanging proud of the front face is what a player actually asked to see, it
- * needs no new art at all, and it is separable from the block's silhouette; the bracket can land later without
- * touching this file.
+ * <p>The bracket landed after this did, and the only thing it changed here is {@link #FACE_DEPTH}: the pack used
+ * to hang a hair proud of a full cube's face because that was the only place it could, and it now sits inside the
+ * arms. Splitting the two apart that way is why the pack was visible a whole feature before the silhouette was.
  *
  * <p>Everything drawn comes off the block entity's synced state, so a hundred docks cost a hundred small item
  * models and no lookups (§10). A dock holding nothing draws nothing and returns on its first line.
@@ -42,11 +40,12 @@ public class BackpackDockRenderer
     /**
      * How far along its facing the pack sits from the block's centre.
      *
-     * <p>Just past the face rather than flush with it. A dock is a full cube, so its front is at 8/16 = 0.5; a
-     * hair beyond that stops the item z-fighting with the block texture it is hanging on, and the small
-     * flattening below keeps it from poking into whatever is in front.
+     * <p><b>Inside the bracket now, not proud of a cube.</b> It used to be 0.505 — a hair past a full block's
+     * front face, which was the only place a pack could hang when the dock was a cube. The bracket's arms run from
+     * z=4 to z=13, so 3/16 puts the pack a pixel in front of their front edge: visible from the side and from
+     * above, and framed by the arms rather than stuck onto them.
      */
-    private static final float FACE_DEPTH = 0.505F;
+    private static final float FACE_DEPTH = 0.1875F;
 
     /** The render state: what to draw, already resolved, so {@code submit} touches no world data. */
     public static class State extends BlockEntityRenderState {
@@ -109,8 +108,9 @@ public class BackpackDockRenderer
         poseStack.mulPose(Axis.YP.rotationDegrees(-state.facing.toYRot()));
         poseStack.translate(0.0F, 0.0F, FACE_DEPTH);
 
-        // Two thirds size and flattened: a pack rendered at full size on a full cube reads as a second block
-        // stuck to the first, and the depth is what makes it read as hanging on the face instead.
+        // Two thirds size and flattened. Two thirds is what fits: the bracket's arms are two pixels each, so the
+        // gap between them is twelve, and a pack any wider would clip into them. The flattening is what makes it
+        // read as hanging in the bracket rather than as a second block wedged into it.
         poseStack.scale(0.66F, 0.66F, 0.06F);
         state.item.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
         poseStack.popPose();
