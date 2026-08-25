@@ -94,12 +94,4 @@ public class BeaconUplinkBlock extends NetworkNodeBlock {
         return InteractionResult.SUCCESS_SERVER;
     }
 
-    /**
-     * The uplink has a use on a plain right-click, so painting it needs the Tuner in hand — the same rule as
-     * every other block of ours that does something when clicked (see {@link NetworkNodeBlock}).
-     */
-    @Override
-    protected boolean cosmeticsUnlocked(Player player) {
-        return holdingTuner(player);
-    }
 }

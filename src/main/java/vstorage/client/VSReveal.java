@@ -142,7 +142,7 @@ public final class VSReveal {
             }
 
             long packed = pos.asLong();
-            if (FacadeStore.get(packed) != null) {
+            if (CosmeticStore.facade(packed) != null) {
                 facaded.add(packed);
             } else {
                 wiring.add(packed);

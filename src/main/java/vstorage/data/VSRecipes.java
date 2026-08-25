@@ -87,6 +87,16 @@ public class VSRecipes extends RecipeProvider {
                 .unlockedBy("has_amethyst", this.has(Items.AMETHYST_SHARD))
                 .save(this.output);
 
+        // §8.3 — deliberately the cheapest tool in the mod. Appearance costs nothing in §8 (no energy, no
+        // charge, no wear), so a brush a player has to save up for would be a gate in front of a free feature.
+        // Any wool rather than white: sixteen colours of wool are one ingredient, and the brush is not a dye.
+        this.shapeless(RecipeCategory.TOOLS, VSItems.PAINT_BRUSH.get())
+                .requires(Items.STICK)
+                .requires(Items.COPPER_INGOT)
+                .requires(net.minecraft.tags.ItemTags.WOOL)
+                .unlockedBy("has_copper", this.has(Items.COPPER_INGOT))
+                .save(this.output);
+
         this.shaped(RecipeCategory.REDSTONE, VSBlocks.STORAGE_TRIM.get(), 8)
                 .define('C', Items.COPPER_INGOT)
                 .define('R', Items.REDSTONE)

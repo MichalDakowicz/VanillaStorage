@@ -71,7 +71,7 @@ public class VanillaStorageClient {
         // Facades belong to a world; the next one is a different world.
         NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) -> {
-                    vstorage.client.FacadeStore.clear();
+                    vstorage.client.CosmeticStore.clear();
                     // A banked-XP session cannot outlive the connection it was granted on.
                     vstorage.client.StationBankView.clear();
                     // §9.1 — and neither can a strip's view of a network it can no longer reach.

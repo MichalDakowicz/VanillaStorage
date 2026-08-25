@@ -1,6 +1,7 @@
 {
-  "parent": "vstorage:block/tinted_cube_all",
+  "parent": "vstorage:block/vs_cube_faced_all",
   "textures": {
-    "all": "vstorage:block/beacon_uplink"
+    "base": "vstorage:block/base",
+    "overlay": "vstorage:block/overlay/uplink"
   }
 }

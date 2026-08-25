@@ -65,7 +65,7 @@ public class ToolLinkBlock extends NetworkNodeBlock {
      * alternative is resolving a tag against the whole network on a timer to guess what to smelt.
      */
     @Override
-    protected InteractionResult useItemOn(
+    protected InteractionResult useNonPaintItemOn(
             ItemStack stack,
             BlockState state,
             Level level,
@@ -86,7 +86,7 @@ public class ToolLinkBlock extends NetworkNodeBlock {
                     player.isShiftKeyDown());
             return InteractionResult.SUCCESS_SERVER;
         }
-        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        return super.useNonPaintItemOn(stack, state, level, pos, player, hand, hit);
     }
 
     /**
@@ -175,12 +175,4 @@ public class ToolLinkBlock extends NetworkNodeBlock {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 
-    /**
-     * The Tool Link answers a plain right-click, so painting it needs the Tuner in hand — the same rule as every
-     * other block of ours that does something when clicked (see {@link NetworkNodeBlock}).
-     */
-    @Override
-    protected boolean cosmeticsUnlocked(Player player) {
-        return holdingTuner(player);
-    }
 }

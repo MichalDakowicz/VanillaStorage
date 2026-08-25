@@ -882,3 +882,61 @@ in the log rather than only on screen — worth reading after adding a config en
 player can hold two identical Config Cards, each with different data components. A client-only item screen must
 therefore carry `event.getHand()` into its server request and the server must re-read that hand before changing
 the stack. Verified with `javap` against NeoForge 26.2.0.63's universal jar.
+
+## 29. There is no `render_type` in a 26.2 block model — the chunk layer comes from the sprite
+
+Verified in the merged sources. `net/minecraft/client/resources/model/cuboid/FaceBakery.java` computes a
+per-quad `Transparency` from the sprite *and the quad's UV region*:
+
+```java
+private static Transparency computeMaterialTransparency(Material.Baked material, CuboidFace.UVs uvs)
+// ...
+Transparency transparency = computeMaterialTransparency(material, uvs);
+BakedQuad.MaterialInfo materialInfo = interner.materialInfo(
+        BakedQuad.MaterialInfo.of(material, transparency, face.tintIndex(), shade, lightEmission, ...));
+```
+
+and `ChunkSectionLayer.byTransparency` turns that into the layer:
+
+```java
+if (transparency.hasTranslucent()) return TRANSLUCENT;
+return transparency.hasTransparent() ? CUTOUT : SOLID;
+```
+
+So a 16×16 with fully transparent pixels lands on **cutout** with no declaration anywhere, and an opaque one lands
+on **solid**. `Material` itself only carries `sprite` plus a `force_translucent` boolean; a grep of every `.java`
+in the merged jar for `render_type` finds nine files and none of them is a model class.
+
+Two things follow for §8.1's base coat plus overlay:
+
+- **No `render_type` field is needed or accepted.** Do not add one; the overlay's own alpha is the declaration.
+- **Coplanar quads still z-fight**, because solid and cutout are two passes over the same depth buffer. The
+  overlay element is inflated by 0.03 of a texel (`vs_cube_faced.json`), which is invisible and enough. The first
+  attempt used identical coordinates on the reasoning that "different layers cannot fight", and that reasoning is
+  wrong.
+
+## 30. Filtering baked quads: `BlockStateModelPart.getQuads(Direction)` is in world space
+
+`BlockStateModelPart` is small enough to wrap:
+
+```java
+List<BakedQuad> getQuads(@Nullable Direction direction);
+boolean useAmbientOcclusion();                    // deprecated by Neo
+net.minecraft.util.TriState ambientOcclusion();   // Neo's replacement — TriState, not boolean
+Material.Baked particleMaterial();
+@BakedQuad.MaterialFlags int materialFlags();
+```
+
+Two facts that make §8.3's hidden faces possible without touching the blockstate:
+
+- **The variant rotation is applied at bake time, cullfaces included.** A model whose overlay is on its north face,
+  dispatched through `Y_ROT_90`, has that quad in the *east* bucket. So a face mask read off `getQuads(direction)`
+  is in world space — the same space as the face the player clicked — and no rotation maths is needed anywhere.
+- **A quad's sprite survives baking**: `quad.materialInfo().sprite().contents().name()` is the `Identifier` the
+  model named. That is how `FaceOverlayPart` tells an overlay quad from a base-coat one — every overlay lives under
+  `block/overlay/` and nothing else does. `materialInfo().tintIndex()` would also have worked (base coat 0, overlay
+  −1) and was rejected as a discriminator that could quietly start matching the wrong quads if somebody changed a
+  tint index for an unrelated reason.
+
+Note `net.minecraft.util.TriState`: NeoForge's `TriState` is under the *Minecraft* package in 26.2, not
+`net.neoforged.neoforge.common.util`.

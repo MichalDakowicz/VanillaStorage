@@ -23,7 +23,7 @@ import vstorage.network.payload.CraftStartPayload;
 import vstorage.network.payload.FlowQueryPayload;
 import vstorage.network.payload.FlowResultPayload;
 import vstorage.network.payload.GroupEditPayload;
-import vstorage.network.payload.FacadeSyncPayload;
+import vstorage.network.payload.CosmeticSyncPayload;
 import vstorage.network.payload.HubSyncPayload;
 import vstorage.network.payload.KeepListPayload;
 import vstorage.network.payload.NodeSettingsPayload;
@@ -147,9 +147,9 @@ public final class VSPayloads {
                         .ifPresent(menu -> menu.applySync(payload)));
 
         registrar.playToClient(
-                FacadeSyncPayload.TYPE,
-                FacadeSyncPayload.STREAM_CODEC,
-                (payload, context) -> vstorage.client.FacadeStore.apply(payload));
+                CosmeticSyncPayload.TYPE,
+                CosmeticSyncPayload.STREAM_CODEC,
+                (payload, context) -> vstorage.client.CosmeticStore.apply(payload));
         // The keep list travels both ways under one id, so it is registered once, bidirectionally: the same
         // type registered twice is a hard error, and two ids for one record would be two things to keep in
         // step for no gain.

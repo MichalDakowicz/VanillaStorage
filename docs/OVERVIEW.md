@@ -347,9 +347,10 @@ Three tiers, all without energy — you pay in build, not in batteries.
 | Item | Function |
 | --- | --- |
 | **Tuner** | Holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, shows conflict markers — and **cuts or restores a cable's connections** (§4.16), which is the one thing in the mod a handheld configures. It no longer gates painting: that is the Paint Brush's job |
-| **Paint Brush** | Appearance, and only appearance. Applies and strips facades (§8), and opens the screen that decides which faces of a block show its role overlay — see §8 |
+| **Paint Brush** | Appearance, and only appearance, and **the only way to change any of it**. What happens is decided by the other hand: a block facades, a dye recolours, an empty hand toggles the clicked face's overlay, and sneak strips the facade. See §8.3 |
 | **Config Card** | Four whole node setups — filter, redstone mode, round-robin, stock amount — stored in data components. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click in air chooses a slot; sneak-scroll cycles; right-click reads or writes; sneak always reads |
 | **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
+| **Wireless Crafting Terminal** | The same, with §4.5's 3×3 under it. Closing it returns the grid to the network, then to you (§5.6) |
 | **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
 | **Storage Manual** | The guide book (§11) |
 
@@ -828,8 +829,8 @@ It is now two layers, composited by the model:
 
 A decorated face gets two quads at the same coordinates rather than one: the base coat, then the overlay a hair
 proud of it. Vanilla does exactly this for a lit furnace's front. It costs one extra quad per decorated face,
-which is nothing against a chunk mesh, and it takes the mod from 405 block textures to roughly fourteen — with a
-new block costing **one** file instead of thirty.
+which is nothing against a chunk mesh, and it takes the mod from 405 block textures to **seventeen** — one base
+coat and sixteen role overlays — with a new block costing **one** file instead of thirty.
 
 Three things fall out of the split that could not be done before it:
 
@@ -838,6 +839,18 @@ Three things fall out of the split that could not be done before it:
 - **A face can be hidden.** "Hide this face" means "do not draw this overlay" — see §8.3. With one flat texture
   per face there was nothing to hide separately.
 - **A cable is one overlay and a slim model** (§4.16) rather than a new texture set.
+
+**A block is baked with the faces it is designed with, and hiding is subtraction.** A block you stand at carries
+its overlay on its model's front; a block with no front to point at — a link, the hub, the Tool Link, the three
+wireless blocks — carries it on all six. Hiding a face removes a quad the model already baked; it never adds one.
+The alternative was six booleans on the blockstate, which multiplies every block in the mod by 64 and, with a
+facing and a dye already on there, puts the automation nodes past six thousand states each. Baking the natural set
+is also what lets a block's inventory icon be its own model, since an icon is drawn with no position to look a
+per-block face mask up for.
+
+One consequence to state, because it is the one thing this arrangement cannot do: the **multi-sided** option
+described in §8.3 — a decoration on several sides of a block that has one front — needs quads that were never
+baked, so it is not available. It is a face-screen feature and it waits with the face screen.
 
 ### 8.2 Wood variants are gone; facades are the whole system
 
@@ -858,27 +871,42 @@ Dyes stay. Sixteen colours multiplied over one base coat is the cheap axis, and 
 ### 8.3 The Paint Brush
 
 Appearance is one item's job now, and it is not the Tuner's. *(Round 4: the Tuner becomes the cable wrench,
-§4.16.)*
+§4.16.)* **Every appearance change in the mod needs the brush in hand** — there is no bare-handed gesture left,
+which is round 3's request taken literally: *"changing color and texture should be done while using a tool, not by
+hand, it's hard to do anything with a block in your hand"*.
 
-- **Right-click a block holding a block** — applies it as a facade.
-- **Right-click a block empty-handed** — opens the face screen below.
-- **Sneak-right-click** — strips the facade; the donor pops out.
+What happens is decided by the player's **other hand**, not by a modifier, because a modifier is a thing to be
+told and a hand is a thing to be seen:
 
-Facadeable: cables and trims, Storage and Tool Links, the three nodes, terminal back faces, monitor frames — and
-every cable form of those (§4.16).
+| Other hand | Right-click one of our blocks |
+| --- | --- |
+| A block | Wear that block's appearance as a facade |
+| A dye | Recolour it (§8.2 — dyes stay) |
+| Empty | Show or hide the overlay on the **face you clicked** |
+| — | **Sneak**-right-click strips the facade; the donor pops out |
+
+Facadeable: cables and trims, Storage and Tool Links, the three nodes, terminal back faces, the hub and the
+wireless blocks — and every cable form of those (§4.16). Not the Storage Monitor: it is a two-pixel plate whose
+whole front is the screen, so there is no frame there for a donor to replace. Not the Armory Rack or the Backpack
+Dock either — their own faces are what make a room of them read as a gear room.
 
 **Blocks with a block entity cannot be donors.** A facade is a picture and a chest is not one; it is also exactly
-the block somebody is most likely to be holding when they click a trim by accident, and eating it to paint a wall
-is not a trade anybody agreed to.
+the block somebody is most likely to be holding when they reach for something to paint with, and eating it to
+paint a wall is not a trade anybody agreed to.
 
 **Rendering** samples the donor block's baked quads, preserving biome tint and connected-texture behaviour where
 the donor supports it. A whole storage wall can read as plain oak planks.
 
-**The face screen** lists a block's six faces and toggles each one's overlay on or off, with a **multi-sided**
-option so a face's decoration can appear on several sides at once, and a **copy from** control so a wall of
-terminals can be set once. Hiding a face hides the *overlay only* — the base coat stays, so the block is still a
-block, just an anonymous one *(round 4: "hide the overlay")*. Drawing nothing at all was the alternative and it
-was rejected: it looks like a hole in a wall and it stops the block being a full cube for lighting.
+**Hiding a face hides the overlay only.** The base coat stays, so the block is still a block, just an anonymous
+one *(round 4: "hide the overlay")*. Drawing nothing at all was the alternative and it was rejected: it looks
+like a hole in a wall and it stops the block being a full cube for lighting.
+
+**The face screen is not built yet, and clicking a face is what replaces it for now.** The screen §8.3 has
+described since round 4's decisions — a list of six faces, a **multi-sided** option, and a **copy from** control
+for setting a wall of terminals at once — is the one part of this feature that is UI work, and it is deferred with
+the rest of the UI round. Clicking the face you mean is fewer steps than opening a list of six and finding it, so
+nothing is blocked; what is missing is doing a whole wall at once, and multi-sided, which §8.1 explains needs
+geometry this arrangement does not bake.
 
 ### 8.4 Facades never hide the network from you
 
@@ -890,9 +918,11 @@ so a run of six chests reads as one shape.
 ### 8.5 Art rules
 
 No emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes readable from 8 blocks. No
-hardcoded colours; all sprites in standard paths for resource packs. **Every texture is drawn undyed** — every
-face carries a tint index and the dye is multiplied over it at render time, so a saturated texture cannot be dyed
-convincingly. See `docs/TEXTURES.md` for the full inventory and the per-face detail.
+hardcoded colours; all sprites in standard paths for resource packs. **The base coat is drawn undyed** — it
+carries the tint index and the dye is multiplied over it at render time, so a saturated base coat cannot be dyed
+convincingly. **The overlays carry no tint index at all**, which is the point of the split: a dyed terminal tints
+its frame and keeps its screen the colour it was drawn. See `docs/TEXTURES.md` for the full inventory and the
+per-face detail.
 
 ---
 

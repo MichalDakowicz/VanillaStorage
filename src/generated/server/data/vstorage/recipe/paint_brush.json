@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "minecraft:stick",
+    "minecraft:copper_ingot",
+    "#minecraft:wool"
+  ],
+  "result": {
+    "id": "vstorage:paint_brush"
+  }
+}

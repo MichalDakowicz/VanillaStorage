@@ -240,11 +240,11 @@ public final class VSNetworkEvents {
         if (data == null) {
             return;
         }
-        java.util.List<vstorage.network.payload.FacadeSyncPayload.Entry> facades =
-                data.facadesIn(event.getPos());
-        if (!facades.isEmpty()) {
+        java.util.List<vstorage.network.payload.CosmeticSyncPayload.Entry> painted =
+                data.paintIn(event.getPos());
+        if (!painted.isEmpty()) {
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
-                    event.getPlayer(), new vstorage.network.payload.FacadeSyncPayload(facades));
+                    event.getPlayer(), new vstorage.network.payload.CosmeticSyncPayload(painted));
         }
     }
 

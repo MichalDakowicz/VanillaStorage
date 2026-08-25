@@ -33,7 +33,10 @@ import vstorage.cosmetic.TrimColor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 import vstorage.network.graph.NodeKind;
-import vstorage.network.payload.FacadeSyncPayload;
+import vstorage.cosmetic.CosmeticState;
+import vstorage.cosmetic.FaceMask;
+import vstorage.cosmetic.FaceOverlay;
+import vstorage.network.payload.CosmeticSyncPayload;
 import vstorage.network.graph.RateWindow;
 import vstorage.network.graph.PackedPos;
 import vstorage.network.graph.WiringGraph;
@@ -104,13 +107,18 @@ public class NetworkGraphData extends SavedData {
     private final Long2ByteMap colors = new Long2ByteOpenHashMap();
 
     /**
-     * Facade donors by position (§8).
+     * Paint by position (§8) — the facade donor and the face mask together.
      *
-     * <p>Stored with the wiring rather than on the blocks: a facade must survive a chunk unload, and putting a
-     * block entity on the trim — the block you place hundreds of — to hold one state would cost far more than
-     * a map entry per disguised block.
+     * <p>Stored with the wiring rather than on the blocks: paint must survive a chunk unload, and putting a
+     * block entity on the trim — the block you place hundreds of — to hold one record would cost far more than
+     * a map entry per painted block.
+     *
+     * <p><b>Sparse, and absent means "as designed".</b> A position with no entry is not blank; it draws the faces
+     * its block was designed with ({@code FaceOverlay.defaultMask}). That is why a base with two hundred
+     * untouched terminals saves nothing at all, and it is why {@link #setFaceMask} deletes an entry that has
+     * become blank rather than storing a zero.
      */
-    private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<BlockState> facades =
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<CosmeticState> paint =
             new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
     /**
      * Experience banked by each Tool Link (§4.10). A link with none is simply absent.
@@ -232,10 +240,10 @@ public class NetworkGraphData extends SavedData {
                                 .listOf()
                                 .optionalFieldOf("colors", List.of())
                                 .forGetter(NetworkGraphData::colorGroups),
-                        FacadeEntry.CODEC
+                        PaintEntry.CODEC
                                 .listOf()
                                 .optionalFieldOf("facades", List.of())
-                                .forGetter(NetworkGraphData::facadeEntries),
+                                .forGetter(NetworkGraphData::paintEntries),
                         XpEntry.CODEC
                                 .listOf()
                                 .optionalFieldOf("xp_banks", List.of())
@@ -244,8 +252,8 @@ public class NetworkGraphData extends SavedData {
                                 .listOf()
                                 .optionalFieldOf("station_feeds", List.of())
                                 .forGetter(NetworkGraphData::feedEntries))
-                .apply(instance, (groups, excluded, settings, colors, facades, xp, feeds) ->
-                        load(level, groups, excluded, settings, colors, facades, xp, feeds)));
+                .apply(instance, (groups, excluded, settings, colors, paint, xp, feeds) ->
+                        load(level, groups, excluded, settings, colors, paint, xp, feeds)));
     }
 
     /** One dye and every position wearing it. */
@@ -271,19 +279,32 @@ public class NetworkGraphData extends SavedData {
         return groups;
     }
 
-    /** One disguised position and what it is wearing. */
-    private record FacadeEntry(long pos, BlockState donor) {
-        static final Codec<FacadeEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                        Codec.LONG.fieldOf("pos").forGetter(FacadeEntry::pos),
-                        BlockState.CODEC.fieldOf("donor").forGetter(FacadeEntry::donor))
-                .apply(instance, FacadeEntry::new));
+    /**
+     * One painted position and what is on it.
+     *
+     * <p>The field is still called {@code facades} and {@code donor} is still optional-with-a-default, so a world
+     * saved before face masks existed loads with no migration step: every old entry has a donor and no mask, which
+     * is exactly what it meant. Renaming the field would have cost every existing world its camouflage.
+     */
+    private record PaintEntry(long pos, java.util.Optional<BlockState> donor, int faceMask) {
+        static final Codec<PaintEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.LONG.fieldOf("pos").forGetter(PaintEntry::pos),
+                        BlockState.CODEC.optionalFieldOf("donor").forGetter(PaintEntry::donor),
+                        Codec.INT
+                                .optionalFieldOf("face_mask", CosmeticState.NO_FACE_OVERRIDE)
+                                .forGetter(PaintEntry::faceMask))
+                .apply(instance, PaintEntry::new));
     }
 
-    private List<FacadeEntry> facadeEntries() {
-        List<FacadeEntry> entries = new ArrayList<>(this.facades.size());
-        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<BlockState> entry :
-                this.facades.long2ObjectEntrySet()) {
-            entries.add(new FacadeEntry(entry.getLongKey(), entry.getValue()));
+    private List<PaintEntry> paintEntries() {
+        List<PaintEntry> entries = new ArrayList<>(this.paint.size());
+        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<CosmeticState> entry :
+                this.paint.long2ObjectEntrySet()) {
+            CosmeticState state = entry.getValue();
+            entries.add(new PaintEntry(
+                    entry.getLongKey(),
+                    java.util.Optional.ofNullable(state.donor()),
+                    state.faceMask()));
         }
         return entries;
     }
@@ -331,7 +352,7 @@ public class NetworkGraphData extends SavedData {
             long[] excluded,
             NetworkSettings.Saved settings,
             List<ColorGroup> colors,
-            List<FacadeEntry> facades,
+            List<PaintEntry> paint,
             List<XpEntry> xp,
             List<FeedEntry> feeds) {
         NetworkGraphData data = new NetworkGraphData(level);
@@ -351,8 +372,11 @@ public class NetworkGraphData extends SavedData {
                 data.wiring.place(position, group.kind());
             }
         }
-        for (FacadeEntry facade : facades) {
-            data.facades.put(facade.pos(), facade.donor());
+        for (PaintEntry entry : paint) {
+            CosmeticState state = new CosmeticState(entry.donor().orElse(null), entry.faceMask());
+            if (!state.isBlank()) {
+                data.paint.put(entry.pos(), state);
+            }
         }
         for (XpEntry entry : xp) {
             data.xpBanks.put(entry.pos(), entry.points());
@@ -556,7 +580,8 @@ public class NetworkGraphData extends SavedData {
 
     /** The donor a position is disguised as, or {@code null}. */
     public @Nullable BlockState facadeAt(long pos) {
-        return this.facades.get(pos);
+        CosmeticState state = this.paint.get(pos);
+        return state == null ? null : state.donor();
     }
 
     /**
@@ -566,32 +591,70 @@ public class NetworkGraphData extends SavedData {
      */
     public @Nullable BlockState setFacade(ServerLevel level, BlockPos pos, @Nullable BlockState donor) {
         long packed = pos.asLong();
-        BlockState previous = donor == null ? this.facades.remove(packed) : this.facades.put(packed, donor);
-        if (java.util.Objects.equals(previous, donor)) {
-            return previous;
+        CosmeticState before = this.paint.getOrDefault(packed, CosmeticState.EMPTY);
+        if (java.util.Objects.equals(before.donor(), donor)) {
+            return before.donor();
         }
+        this.store(level, pos, before.withDonor(donor));
+        return before.donor();
+    }
 
+    /**
+     * Which faces at {@code pos} draw their overlay (§8.1).
+     *
+     * @param state the block standing there, which is what the answer falls back to when nothing is painted
+     */
+    public int faceMaskAt(long pos, BlockState state) {
+        CosmeticState painted = this.paint.get(pos);
+        return painted == null ? FaceOverlay.defaultMask(state) : painted.effectiveMask(state);
+    }
+
+    /**
+     * Sets which faces draw their overlay, and tells everyone watching that chunk (§8.3).
+     *
+     * <p>A mask equal to the block's own default is stored as <em>no override at all</em>, so painting a face back
+     * to how it started leaves nothing behind. Without that, a player who toggled a face off and on again would
+     * have left a saved entry per block that says exactly what the absence of an entry already said.
+     */
+    public void setFaceMask(ServerLevel level, BlockPos pos, BlockState state, int mask) {
+        long packed = pos.asLong();
+        int clamped = FaceMask.clamp(mask);
+        CosmeticState before = this.paint.getOrDefault(packed, CosmeticState.EMPTY);
+        int stored = clamped == FaceOverlay.defaultMask(state) ? CosmeticState.NO_FACE_OVERRIDE : clamped;
+        if (before.faceMask() == stored) {
+            return;
+        }
+        this.store(level, pos, before.withFaceMask(stored));
+    }
+
+    /** Writes a paint record — or removes it when it has become blank — and syncs the one position. */
+    private void store(ServerLevel level, BlockPos pos, CosmeticState state) {
+        long packed = pos.asLong();
+        if (state.isBlank()) {
+            this.paint.remove(packed);
+        } else {
+            this.paint.put(packed, state);
+        }
         this.setDirty();
         PacketDistributor.sendToPlayersTrackingChunk(
                 level,
                 new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4),
-                new FacadeSyncPayload(List.of(new FacadeSyncPayload.Entry(packed, donor))));
-        return previous;
+                new CosmeticSyncPayload(List.of(new CosmeticSyncPayload.Entry(packed, state))));
     }
 
     /**
-     * Every facade in one chunk, for a player who has just started watching it.
+     * Every painted position in one chunk, for a player who has just started watching it.
      *
-     * <p>Walks the map rather than an index: facades are rare — a base has tens, not thousands — and a second
-     * spatial index for something this size would cost more to maintain than it saves.
+     * <p>Walks the map rather than an index: paint is rare — a base has tens of painted blocks, not thousands —
+     * and a second spatial index for something this size would cost more to maintain than it saves.
      */
-    public List<FacadeSyncPayload.Entry> facadesIn(net.minecraft.world.level.ChunkPos chunk) {
-        List<FacadeSyncPayload.Entry> entries = new ArrayList<>();
-        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<BlockState> entry :
-                this.facades.long2ObjectEntrySet()) {
+    public List<CosmeticSyncPayload.Entry> paintIn(net.minecraft.world.level.ChunkPos chunk) {
+        List<CosmeticSyncPayload.Entry> entries = new ArrayList<>();
+        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<CosmeticState> entry :
+                this.paint.long2ObjectEntrySet()) {
             long packed = entry.getLongKey();
             if (PackedPos.x(packed) >> 4 == chunk.x() && PackedPos.z(packed) >> 4 == chunk.z()) {
-                entries.add(new FacadeSyncPayload.Entry(packed, entry.getValue()));
+                entries.add(new CosmeticSyncPayload.Entry(packed, entry.getValue()));
             }
         }
         return entries;

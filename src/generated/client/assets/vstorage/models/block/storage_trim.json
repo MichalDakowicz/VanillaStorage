@@ -1,6 +1,6 @@
 {
-  "parent": "vstorage:block/tinted_cube_all",
+  "parent": "vstorage:block/vs_cube",
   "textures": {
-    "all": "vstorage:block/storage_trim"
+    "base": "vstorage:block/base"
   }
 }

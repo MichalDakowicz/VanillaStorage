@@ -7,6 +7,7 @@ import vstorage.VanillaStorage;
 import vstorage.crafting.CraftingUpgrade;
 import vstorage.item.ConfigCardItem;
 import vstorage.item.CraftingUpgradeItem;
+import vstorage.item.PaintBrushItem;
 import vstorage.item.StorageManualItem;
 import vstorage.item.TunerItem;
 import vstorage.item.WirelessTerminalItem;
@@ -34,6 +35,21 @@ public final class VSItems {
      */
     public static final DeferredItem<TunerItem> TUNER =
             ITEMS.registerItem("tuner", TunerItem::new, properties -> properties.stacksTo(1));
+
+    /**
+     * OVERVIEW §8.3 — appearance is one item's job, and it is not the Tuner's.
+     *
+     * <p>Round 4 split the two tools apart: the Tuner is the cable wrench (§4.16) and this is the paint. Before
+     * the split, applying a facade was "right-click one of our blocks while holding any block", which meant a
+     * player ferrying oak planks past their own network facaded a Hub instead of opening it — and the workaround
+     * was a gate saying "only with the Tuner in your other hand", which is a rule nobody could guess. Requiring
+     * the brush is the same protection stated as a tool instead of as an exception.
+     *
+     * <p>Single-stack because it is a tool. Not damageable: §8 pays for appearance in nothing at all, and a
+     * brush that wore out would make a wall of two hundred trims a supply problem.
+     */
+    public static final DeferredItem<PaintBrushItem> PAINT_BRUSH =
+            ITEMS.registerItem("paint_brush", PaintBrushItem::new, properties -> properties.stacksTo(1));
 
     /** OVERVIEW §11 — the guide book, with no third-party book mod behind it. */
     public static final DeferredItem<Item> STORAGE_MANUAL =

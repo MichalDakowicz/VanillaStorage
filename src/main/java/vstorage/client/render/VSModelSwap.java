@@ -10,15 +10,14 @@ import vstorage.block.NetworkNodeBlock;
 import vstorage.registry.VSBlocks;
 
 /**
- * Wraps our blocks' baked models so they can wear a facade (OVERVIEW §8).
+ * Wraps our blocks' baked models so they can be painted (OVERVIEW §8).
  *
- * <p>Every baked state of a facadeable block is replaced with a {@link FacadeModel} around the model that was
- * baked for it. When no facade is present the wrapper delegates and costs one map lookup; when one is, the
- * donor's model draws instead.
+ * <p>Every baked state of one of our blocks is replaced with a {@link PaintedBlockModel} around the model that
+ * was baked for it. With nothing painted and nothing hidden the wrapper delegates and costs one map lookup.
  *
- * <p>Done here rather than by shipping custom model JSON because the disguise is per <em>position</em>, and a
- * model file describes a state. The state's model is still the honest fallback — it is what you see with no
- * facade and what a Tuner-less player sees the moment one is stripped.
+ * <p>Done here rather than by shipping custom model JSON because paint is per <em>position</em> and a model file
+ * describes a state. The state's model is still the honest fallback — it is what you see unpainted and what you
+ * see the moment a facade is stripped.
  */
 public final class VSModelSwap {
     private VSModelSwap() {}
@@ -30,20 +29,21 @@ public final class VSModelSwap {
     private static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
         Map<BlockState, BlockStateModel> models = event.getBakingResult().blockStateModels();
         for (BlockState state : models.keySet().toArray(BlockState[]::new)) {
-            if (isFacadeable(state.getBlock())) {
-                models.computeIfPresent(state, (ignored, baked) -> new FacadeModel(baked));
+            if (isPaintable(state.getBlock())) {
+                models.computeIfPresent(state, (ignored, baked) -> new PaintedBlockModel(baked));
             }
         }
     }
 
     /**
-     * Which blocks can wear a disguise (§8).
+     * Which blocks are drawn through the wrapper (§8).
      *
-     * <p>The wiring blocks, which is the case the feature exists for — a trim run through a wall should read
-     * as the wall. The Armory Rack is deliberately not included: its own face is the thing that makes a room
-     * of them read as an armoury.
+     * <p>Every one of ours except the monitor, and the reason is wider than facades now: §8.1 made <em>hiding a
+     * face</em> a thing any decorated block can do, so a block left out of this list is not merely un-camouflagable
+     * — it also ignores the Paint Brush. The monitor stays out because it is a two-pixel plate whose whole front is
+     * the screen: there is no frame there for a donor to replace.
      */
-    private static boolean isFacadeable(Block block) {
+    private static boolean isPaintable(Block block) {
         return block instanceof NetworkNodeBlock && block != VSBlocks.STORAGE_MONITOR.get();
     }
 }

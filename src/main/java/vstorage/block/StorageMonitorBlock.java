@@ -99,7 +99,7 @@ public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock
      * while ferrying items cannot silently repoint the display.
      */
     @Override
-    protected InteractionResult useItemOn(
+    protected InteractionResult useNonPaintItemOn(
             ItemStack stack,
             BlockState state,
             Level level,
@@ -107,12 +107,12 @@ public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock
             Player player,
             InteractionHand hand,
             BlockHitResult hit) {
-        if (stack.isEmpty() || holdingTuner(player)) {
-            // With the Tuner in hand the click is a cosmetic one (see NetworkNodeBlock#cosmeticsUnlocked);
-            // without it, a monitor's job is to take what you are holding, and it should not eat a dye to
-            // repaint itself when you meant to deposit sixteen of them.
-            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        if (stack.isEmpty()) {
+            return super.useNonPaintItemOn(stack, state, level, pos, player, hand, hit);
         }
+        // A monitor's job is to take what you are holding, and every appearance gesture is behind the Paint Brush
+        // now (§8.3), which NetworkNodeBlock intercepts before this method is reached. So there is nothing left to
+        // exempt here: a dye in hand is sixteen dyes to deposit, not a repaint.
         if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)) {
             return InteractionResult.SUCCESS;
         }
