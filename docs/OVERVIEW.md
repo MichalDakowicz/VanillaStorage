@@ -27,7 +27,7 @@ extract routing, priorities, filters, and a configuration screen you never have 
 | Machines, processing chains, multiblocks | That is AE2/RS territory |
 | Channels / bandwidth bookkeeping | Punishes building, no fun payoff |
 | Glowing sci-fi textures | Art direction is vanilla 16×: wood, copper, iron |
-| Wrench-walking to configure anything | All tuning happens in one screen (§6) |
+| Wrench-walking to configure **settings** | All tuning happens in one screen (§6). Sole exception: the Tuner cuts and restores a pipe's connections (§4.16), which is *topology* rather than a setting — where wiring runs cannot be edited from a list of clusters, because the answer is a place |
 
 Unlimited range and cross-dimension access are **in scope**, but gated behind a real vanilla
 build cost — see §4.11.
@@ -140,7 +140,7 @@ must never be networked.
 
 ### 4.3 Storage Trim
 
-See §3.2.
+See §3.2. The slim, cuttable form of the same wiring is §4.16.
 
 ### 4.4 Storage Terminal
 
@@ -346,7 +346,8 @@ Three tiers, all without energy — you pay in build, not in batteries.
 
 | Item | Function |
 | --- | --- |
-| **Tuner** | The *only* handheld, and it holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, and shows conflict markers |
+| **Tuner** | Holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, shows conflict markers — and **cuts or restores a pipe's connections** (§4.16), which is the one thing in the mod a handheld configures. It no longer gates painting: that is the Paint Brush's job |
+| **Paint Brush** | Appearance, and only appearance. Applies and strips facades (§8), and opens the screen that decides which faces of a block show its role overlay — see §8 |
 | **Config Card** | Four whole node setups — filter, redstone mode, round-robin, stock amount — stored in data components. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click in air chooses a slot; sneak-scroll cycles; right-click reads or writes; sneak always reads |
 | **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
 | **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
@@ -529,6 +530,55 @@ recipe unavailable; the whole feature can also be removed by datapack. Pack auth
 too generous lose nothing else in the mod.
 
 ---
+
+### 4.16 Pipes — the slim wiring, and the one thing the Tuner configures
+
+*Planned from the start and lost out of this document somewhere along the way; restored in round 4 with the
+decisions that were open at the time.*
+
+A **pipe** is a Storage Trim that is thin instead of a full cube. Same wiring, same network, same rules — the
+difference is that a run of them across a room reads as a line rather than as a row of blocks, and that a pipe's
+connections can be **cut**.
+
+**Pipes and trims are one system.** A pipe touching a trim is connected; a build can be trims through the walls
+and pipes across the room and it is one network. Trims stay the full-block option because they are the ones you
+facade into a wall; pipes are the ones you want to see.
+
+**Every functional linking or IO block has a pipe form**, and nothing else does:
+
+| Pipe form | Of |
+| --- | --- |
+| Pipe | Storage Trim (§4.3) — plain wiring |
+| Link Pipe | Storage Link (§4.2) |
+| Import Pipe / Export Pipe / Stock Pipe | The three automation nodes (§4.7) |
+| Tool Pipe | Tool Link (§4.10) |
+
+Deliberately **not** the Network Hub, either terminal, the benches, the rack, the monitor or the wireless blocks.
+Those are things you stand at or look at; a pipe is something a run passes through. Every pipe form takes a
+facade (§8) exactly as its block form does, and a facaded pipe draws the donor block whole — a pipe you hid is
+hidden.
+
+**The Tuner cuts and restores connections.** Right-click a pipe's face with the Tuner and the link to the
+neighbour on that side is severed; right-click the same face again and it is restored. That is the whole of it,
+and it is the only thing in the mod a handheld tool configures — see the qualified non-goal in §1. The reason it
+has to be a tool is that the thing being configured is *a place*: "these two runs must not join" is not a
+sentence the Hub's list of clusters can express, because neither run is a cluster.
+
+- **Cutting really splits the network** if that face was the only path between the two halves (§3.3). Each half
+  then needs its own hub, and each half's terminal says so — the existing hubless and two-hub states already
+  cover it.
+- **There is no "restore all six" gesture.** *(Round 4, explicitly: "no restore all six, it will be annoying
+  because sometimes you need to be shifting to access the pipe".)* Sneak is needed to reach a pipe you are
+  standing on top of, so sneak cannot also mean something else here. Restoring a face is right-clicking that
+  face again.
+- **An import, export or stock pipe keeps its target from placement**, exactly as the block form does, so the
+  Tuner never has to re-point one. Cutting a connection and choosing a target are different jobs and only the
+  first needs a tool.
+
+**Why this is not a second logistics system.** Pipes carry nothing. The network is still adjacency (§3.3) and
+still has no channels, no bandwidth and no throughput of its own; a cut face is one bit of blockstate that the
+connectivity walk reads, and an uncut pipe is indistinguishable from a trim to every other part of the mod. The
+non-goals in §1 stand untouched.
 
 ## 5. Routing: priorities, filters, reserves
 
@@ -757,38 +807,92 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
 
 ---
 
-## 8. Cosmetics: trim-click camouflage, wood families, dyes
+## 8. Cosmetics: one base coat, faces, facades, dyes
 
-**Camouflage works like an armour trim: hold any block, right-click the facadeable block, done.**
-No GUI, no slot, no crafting step. Right-click with an empty hand + sneak to strip it back (the
-donor block pops out). Facadeable: trims, Storage Links, Tool Links, Import/Export/Stock nodes,
-terminal back faces, monitor frames.
+*Rewritten in round 4. The three decisions behind it were the user's, and they change this section more than
+anything since the first draft: **one base coat for the whole mod**, appearance comes from **facades only**, and
+a **Paint Brush** owns it.*
 
-- **A block with a screen or an action of its own is painted only with the Tuner in hand.** Trims, links and
-  Resonators have no competing use and are the blocks you paint by the hundred, so their gesture is bare. The
-  Hub, the terminals, the benches, the nodes, the uplink and the Tool Link all answer a plain right-click by
-  doing their job, and paint only when the mod's maintenance tool — which is already what reveals facades — is
-  held. Otherwise carrying building blocks past your own network repaints it, and reaching a screen depends on
-  having empty hands. Deliberately not the sneak modifier, which is how a player places a block against an
-  interactive one.
-- **Blocks with a block entity cannot be donors.** A facade is a picture, and a chest is not one; it is also
-  exactly the block somebody is most likely to be holding when they click a trim by accident, and eating it to
-  paint a wall is not a trade anybody agreed to.
+### 8.1 A block is a base coat plus a face
 
-- Rendering samples the donor block's baked quads, preserving biome tint and connected-texture
-  behaviour where the donor supports it. A whole storage wall can read as plain oak planks.
-- **Facades never hide the network from you.** Holding the Tuner (or any Vanilla Storage block)
-  switches facaded blocks to an X-ray outline overlay: the trim run, its colour, cluster bounds,
-  and link positions are all clearly visible while held, and invisible the moment you put it away.
-  Maintenance never means breaking walls to find a trim.
-- **Wood families** — trims, terminals, links, monitors, hub, docks in oak, spruce, birch, jungle,
-  acacia, dark oak, mangrove, cherry, pale oak, bamboo, crimson, warped, plus stone, deepslate, and
-  copper frames. A variant is a data component on one item (no 40-item creative tab); sneak-scroll
-  cycles a placed block through variants in world.
-- **Dye tinting** — 16 vanilla dyes on trims and frames by right-click.
+Every block's texture used to be its whole appearance, fifteen times over — a Storage Terminal's front was a
+picture of a frame *and* a screen, once per frame material. That is 405 files, and thirty more for every block
+added.
 
-Art rules: no emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes
-readable from 8 blocks. No hardcoded colours; all sprites in standard paths for resource packs.
+It is now two layers, composited by the model:
+
+| Layer | What it is | How many |
+| --- | --- | --- |
+| **Base coat** | The frame every block in the mod shares. One texture. | **1** |
+| **Face overlay** | A 16×16 with alpha saying what this block *is* — a screen, a grid, arrows, a rack. | **one per role** |
+
+A decorated face gets two quads at the same coordinates rather than one: the base coat, then the overlay a hair
+proud of it. Vanilla does exactly this for a lit furnace's front. It costs one extra quad per decorated face,
+which is nothing against a chunk mesh, and it takes the mod from 405 block textures to roughly fourteen — with a
+new block costing **one** file instead of thirty.
+
+Three things fall out of the split that could not be done before it:
+
+- **A facade replaces the base coat and leaves the overlay.** A terminal disguised as oak planks still has its
+  screen on the front, so a camouflaged wall stays usable instead of becoming a puzzle.
+- **A face can be hidden.** "Hide this face" means "do not draw this overlay" — see §8.3. With one flat texture
+  per face there was nothing to hide separately.
+- **A pipe is one overlay and a slim model** (§4.16) rather than a new texture set.
+
+### 8.2 Wood variants are gone; facades are the whole system
+
+*(Round 4: "remove scroll type changeing, replace with trimming fully".)* The fifteen frame materials and the
+sneak-scroll that cycled them are **removed**. `WoodVariant` is off the blockstate, the loot function that copied
+it is gone, and appearance is facades and dyes.
+
+The reasoning is that variants were a second appearance system competing with facades, and facades win on every
+axis: more choices, no scrolling, and they already worked on every block. Two consequences worth stating:
+
+- **An existing world's blocks change appearance once, on load**, falling back to the base coat. Nothing breaks;
+  they were only ever a texture.
+- **Sneak-scroll becomes free again**, which the Config Card (§4.12) is already using. Two features competing for
+  one gesture was going to be a problem shortly regardless.
+
+Dyes stay. Sixteen colours multiplied over one base coat is the cheap axis, and it survives the split untouched.
+
+### 8.3 The Paint Brush
+
+Appearance is one item's job now, and it is not the Tuner's. *(Round 4: the Tuner becomes the pipe wrench,
+§4.16.)*
+
+- **Right-click a block holding a block** — applies it as a facade.
+- **Right-click a block empty-handed** — opens the face screen below.
+- **Sneak-right-click** — strips the facade; the donor pops out.
+
+Facadeable: pipes and trims, Storage and Tool Links, the three nodes, terminal back faces, monitor frames — and
+every pipe form of those (§4.16).
+
+**Blocks with a block entity cannot be donors.** A facade is a picture and a chest is not one; it is also exactly
+the block somebody is most likely to be holding when they click a trim by accident, and eating it to paint a wall
+is not a trade anybody agreed to.
+
+**Rendering** samples the donor block's baked quads, preserving biome tint and connected-texture behaviour where
+the donor supports it. A whole storage wall can read as plain oak planks.
+
+**The face screen** lists a block's six faces and toggles each one's overlay on or off, with a **multi-sided**
+option so a face's decoration can appear on several sides at once, and a **copy from** control so a wall of
+terminals can be set once. Hiding a face hides the *overlay only* — the base coat stays, so the block is still a
+block, just an anonymous one *(round 4: "hide the overlay")*. Drawing nothing at all was the alternative and it
+was rejected: it looks like a hole in a wall and it stops the block being a full cube for lighting.
+
+### 8.4 Facades never hide the network from you
+
+Holding the Tuner switches facaded blocks to an outline overlay: the wiring run, its colour, cluster bounds and
+link positions, all clearly visible while held and invisible the moment you put it away. Maintenance never means
+breaking walls to find a trim. The outline traces the *silhouette* of each group rather than marking every block,
+so a run of six chests reads as one shape.
+
+### 8.5 Art rules
+
+No emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes readable from 8 blocks. No
+hardcoded colours; all sprites in standard paths for resource packs. **Every texture is drawn undyed** — every
+face carries a tint index and the dye is multiplied over it at render time, so a saturated texture cannot be dyed
+convincingly. See `docs/TEXTURES.md` for the full inventory and the per-face detail.
 
 ---
 
