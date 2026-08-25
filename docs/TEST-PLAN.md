@@ -1,9 +1,9 @@
 # Vanilla Storage — the test plan
 
-One plan, replacing the eight that came before it. Those had 675 rows across six sessions; this has 119 in one
+One plan, replacing the eight that came before it. Those had 675 rows across six sessions; this has 161 in one
 build, because 372 of those rows had never been run and a plan nobody has time for tests nothing.
 
-**How to use it.** Three lanes, in order. Each is self-contained and each ends somewhere sensible, so stopping
+**How to use it.** Four lanes, in order. Each is self-contained and each ends somewhere sensible, so stopping
 after any lane leaves a useful result rather than a half-finished one.
 
 | Lane               | What it is                                                       | Time         | Run it when                           |
@@ -11,12 +11,17 @@ after any lane leaves a useful result rather than a half-finished one.
 | **1 — Smoke**      | Does the mod work, and do the ten changes nobody has played yet  | ~25 min      | Every build                           |
 | **2 — Backlog**    | The five features that shipped and have **never** been in a game | ~20 min each | Once, then only after touching them   |
 | **3 — Regression** | What already passed once                                         | ~30 min      | Only if lane 1 turns up something odd |
+| **4 — Round 4**    | The rebuild after the last results were banked — none of it has been in a game | ~30 min | This build. It is where the bugs are  |
+
+**Lane 4 is the long one and it is fine to stop inside it.** It is split into three tables and each stands alone,
+so appearance / cables / everything-else can be three sittings. If you only have time for one table, do
+**cables** — it is the newest code and the only one that can split a network.
 
 Write in **Result**: `OK`, or _what actually happened_. Leave it blank if you did not get to it — blank means
 "not run", and that is a real and useful answer. **Do not write `cant check`**: if a row is blocked by an
 earlier failure, write `blocked by <row>` so it comes back next round instead of being explained away.
 
-★ marks a row that has **never been tested**. There are 70 of them.
+★ marks a row that has **never been tested**. There are 112 of them, and 42 are lane 4.
 
 ---
 
@@ -269,6 +274,74 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 114 | Storage Monitor: sneak-right-click with an item, then left- and right-click it | Assigns; left withdraws a stack, right deposits. Count drawn on the block face                         | if has no item it should be a simple right click without sneak, its more intuitive then shift right click to change, also inputting tries placeing and eats one item before a block update in front |
 | 115 | Armory Rack: try a stack of cobble, then a sword, then a shulker box           | Only max-stack-1 non-containers go in. 54 slots                                                        |                                                                                                                                                                                                     |
 | 116 | Break a full Armory Rack                                                       | Contents spill; the rack does not pocket them                                                          |                                                                                                                                                                                                     |
+
+## 4A. Round 4's rebuild — appearance, cables, and everything else with no play time ★ all new
+
+Nothing in this section has ever been in a game. It is the whole of what the round built after the test results
+were banked: one base coat and a role overlay per block (§8.1), the Paint Brush (§8.3), cables (§4.16), the
+Backpack Dock's bracket, the Config Card's four slots, the Wireless Crafting Terminal, and the JEI work.
+
+**Craft a Paint Brush first** — stick + copper ingot + any wool — because half of these rows need one, and it is
+the item most likely to be missing from a creative bar you have already set up.
+
+### Appearance (§8.1, §8.3)
+
+| #     | Do                                                                                                | Expect                                                                                                                    | Result |
+| ----- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 119 ★ | Look at a wall with a Terminal, a Crafting Terminal, an Artisan Bench and a Salvage Bench in it    | All four share one frame and are told apart **only** by the marking on their front. Say plainly whether that reads or not  |        |
+| 120 ★ | Look at the same wall from 8 blocks, then 20                                                       | Still four different blocks at 8. Say where it stops working                                                              |        |
+| 121 ★ | Hold a Terminal, a Hub, a Cable and an Import Node in your hotbar                                  | Four different icons. The Terminal's icon shows its **front**, not a screen on every side                                  |        |
+| 122 ★ | Paint Brush in hand, dye in the other, right-click a trim; then a Hub; then a Terminal             | All three take the dye. **The frame colours and the marking does not** — that is the whole point of the split              |        |
+| 123 ★ | Right-click a trim with a **dye in hand and no brush**                                             | Nothing happens. Every appearance change needs the brush now, and a Hub clicked with planks **opens** instead of painting  |        |
+| 124 ★ | Brush in hand, oak planks in the other, right-click a Storage Terminal's front                     | Wears oak planks — **and keeps its screen.** A camouflaged terminal must still be usable                                   |        |
+| 125 ★ | Sneak-right-click that terminal with the brush                                                     | Facade strips, the plank comes back                                                                                       |        |
+| 126 ★ | Brush in hand, **empty** other hand, right-click a Storage Link's top face; then the same face again | The marking on that face disappears, then comes back. The block stays a solid cube either way                             |        |
+| 127 ★ | Hide a face, then **reload the world**                                                             | Still hidden. Hide it, put it back, reload — nothing saved, nothing left behind                                            |        |
+| 128 ★ | Hold a chest and try to facade a trim with it (brush in hand)                                       | Refused with a message. A chest is not a picture and must never be eaten to paint a wall                                   |        |
+| 129 ★ | Break a facaded trim                                                                               | Trim and donor both drop                                                                                                  |        |
+| 130 ★ | Hold the Tuner near facaded wiring                                                                 | Yellow outline on the facaded blocks, copper on the plain ones — unchanged from last round, checked because §8 moved       |        |
+| 131 ★ | Place a Storage Monitor on a wall with a solid block **directly in front of where you stand**       | The screen is still drawn. It used to be culled by that block — the cullface was on the wrong quad                          |        |
+
+### Cables (§4.16)
+
+| #     | Do                                                                                                        | Expect                                                                                                                        | Result |
+| ----- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 132 ★ | Craft a Cable from a Storage Trim, and a Trim back from a Cable                                            | Both work, one for one, both ways                                                                                              |        |
+| 133 ★ | Run 6 Cables from a Hub, then a Trim on the end, then `/vstorage graph`                                    | One network. Cables and trims mix freely; the run reads as a line, not a row of blocks                                         |        |
+| 134 ★ | Look at a cable with neighbours on some sides and not others                                               | Arms only where something is. Walk into the gaps — **you cannot**, the collision matches what is drawn                         |        |
+| 135 ★ | Put a Link Cable against a chest wall                                                                      | It adopts the whole cluster like the block form, and an arm points at the chests                                               |        |
+| 136 ★ | Tuner: right-click the **side** of one cable in the middle of the run, aiming at the arm                    | That arm vanishes, on both cables. `/vstorage graph` shows **two** networks; the far half's terminal says it has no hub         |        |
+| 137 ★ | Right-click the **same side of the same cable** again                                                      | Restored. One network again. This is the only way back — there is no restore-all-six, on purpose                                |        |
+| 138 ★ | Cut a face, then **reload the world**                                                                      | Still cut, still two networks                                                                                                  |        |
+| 139 ★ | Cut a face, then break that cable and place a new one there                                                | The new cable is **whole**. Cuts go with the block they were on                                                                |        |
+| 140 ★ | Left-click a cable with the Tuner; then with your hand; then with a pickaxe                                | Tuner: gone in one swing, and it drops. Hand: slow, drops nothing. Pickaxe: normal                                             |        |
+| 141 ★ | Facade a cable with oak planks                                                                             | Draws as a **whole oak block** — no arms, no marking — and you cannot walk through it. A cable you hid is hidden                |        |
+| 142 ★ | Dye a run of cables                                                                                        | A coloured line. This is the form the dye reads best on                                                                        |        |
+| 143 ★ | Place an Import Cable facing a chest, set a filter, and let it run                                          | Identical to an Import Node: same filter screen, same rate, same redstone modes                                                |        |
+| 144 ★ | Config Card: write at an Import **Node**, read at an Import **Cable**                                       | Copies across. They are one block class, so a card must not care which form it was written at                                   |        |
+| 145 ★ | Place an Import Cable, then **reload**, then check it still pulls                                            | Still configured. This is the row that catches a missing block entity                                                          |        |
+| 146 ★ | Set `colorSegregation = true`, dye one cable in the middle of a run differently                              | The run splits, as a differently-dyed trim would                                                                               |        |
+| 147 ★ | Put a Tool Cable beside a furnace, open a terminal                                                          | The W button appears and opens the furnace, exactly as a Tool Link does                                                        |        |
+
+### Everything else round 4 built
+
+| #     | Do                                                                                              | Expect                                                                                                                     | Result |
+| ----- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 148 ★ | Hang a Backpack Dock, empty; then dock a pack                                                    | A bracket, not a cube — plate, two arms, a shelf. The pack sits **inside** it and is readable from across a room            |        |
+| 149 ★ | Dock a pack, **reload the world**, look at the dock                                              | The pack is still there and still drawn. Standing rule: every block that holds items gets a reload row                      |        |
+| 150 ★ | Walk into an empty dock, and stand on its shelf                                                  | You cannot walk through the middle of it. Collision matches the bracket                                                    |        |
+| 151 ★ | Config Card: right-click in air; sneak-scroll while holding it; write to slot 2, read from slot 1 | A chooser opens; the slot changes; each slot keeps its own setup                                                            |        |
+| 152 ★ | Write a Config Card made **before this round** (from an old world), then edit it                  | Reads as slot 1, then migrates on the next write                                                                           |        |
+| 153 ★ | Craft a Wireless Crafting Terminal, link it to a hub, open it, put items in the 3×3, close it     | Grid returns to the network, then to you. **Nothing on the floor**                                                          |        |
+| 154 ★ | Artisan Bench: open the planner on something with missing ingredients, hover a row, press R       | JEI shows **that row's** recipe. It used to show whatever grid cell was hidden behind the panel                             |        |
+| 155 ★ | Hover a row in the **Workstations** view and press R                                              | Nothing. A station row is a block at coordinates, not a recipe                                                              |        |
+| 156 ★ | Drag an item from JEI into the node filter, the Hub's Filter tab, the Hub's Reserves tab, and the Salvage Bench's Automation tab | All four take it. A highlight appears only where a drop does something                                     |        |
+| 157 ★ | Stock Node beside a furnace, target face set to **Top**                                          | Fills the furnace's **input** slot. On Facing it could only ever reach the fuel slot                                        |        |
+| 158 ★ | Priority tab, axis set to **Mirrored**: drag a cluster to 10, then nudge it with the stepper      | Insert 10 / extract −10, and the derived number is drawn in copper. A nudge re-derives rather than drifting                 |        |
+| 159 ★ | Tuner near a wall of 6 chests, then near a single chest in the open                               | One long box around the wall; twelve edges around the lone chest. Not a swarm per block                                     |        |
+| 160 ★ | Place a block **from a world saved before this round** — a trim, a terminal, anything             | Works, and looks different. This is the round's one migration: the frame material is gone and everything falls back to the base coat |        |
+
+---
 
 ## 3E. Config sweep — **one restart at the end**
 

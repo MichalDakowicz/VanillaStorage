@@ -87,6 +87,12 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
       cherry trim would drop as oak and the whole system would quietly stop working. Sneak-scroll sends a
       position, not a variant, so the server decides the result. Item icons are single-variant: a
       component-selected item model is a lot of machinery for an inventory square.)*
+
+      **Removed in round 4 (§8.2).** The whole system is gone — the enum, the blockstate property, the data
+      component, the loot function and the sneak-scroll — because it was a second appearance system competing
+      with facades and facades win on every axis. The row is left standing rather than deleted: it is the reason
+      a world saved before round 4 has blocks that change appearance once on load, and the reason sneak-scroll
+      was free for the Config Card to take.
 - [x] 1.16 Recipes + loot tables + models via datagen (§12)
       *(20 recipes, 4 loot tables, 4 blockstates, 60 block models, 6 item models, 9 tags. `save(output, String)`
       files recipes under `data/minecraft/` — the 15 terminal recipes needed an explicit `ResourceKey`. Verified
@@ -95,11 +101,11 @@ Soft dependency: JEI `30.9.0.57` for Minecraft 26.2 (`mezz.jei:jei-26.2-neoforge
       deleting each other's output — see the note at the end of Phase 1. The client log is where that shows up,
       as `Missing model for variant`, and nothing else complains; worth checking after any datagen change.)*
 
-      **Textures are placeholders.** `tools/placeholder_textures.py` writes 77 flat 16x16 PNGs — one silhouette
-      per block type so a hub reads differently from a link at distance, one base colour per wood family so the
-      variant system is visibly working. Deliberately ugly. The real 16x sprites (§8: vanilla palette, no
-      emissive, no animation) are still to be drawn; every path the datagen references is already correct, so
-      dropping real art in needs no code change.
+      **Textures are placeholders**, and after round 4 there are seventeen of them rather than 405: one shared
+      base coat plus one role overlay per block (§8.1). They are derived mechanically from the old oak set rather
+      than drawn — `docs/TEXTURES.md` records how, and the opacity of each overlay, which is the signal for which
+      ones most need real art. Every path the datagen references is already correct, so dropping real art in needs
+      no code change.
 
 > **1b is complete.** All four blocks, both items, variants, recipes, loot, models and tags are in and
 > verified in a real world by `vstest`'s `smoke.mcfunction`. One bug worth remembering came out of that:
@@ -569,6 +575,37 @@ Three of these are behaviour changes rather than fixes, so they are recorded her
   yet touched. A whole round of symptoms — "no recipe" for an iron pickaxe, a terminal stuck reading the
   network, `NoClassDefFoundError` on our own inner classes — came from exactly that and none of them were bugs.
 
+## Round 4 continued — the cosmetics rework and cables (2026-08-25)
+
+The four decisions the user made at the end of the round, in the order they had to be built because each changed
+the next. Everything here is in and builds; none of it has been in a game.
+
+- [x] R4.1 **One base coat plus a role overlay per block** (§8.1). 27 block textures → 17. A facade now replaces
+      the base coat and *leaves* the overlay, so a camouflaged terminal keeps its screen; a face can be hidden;
+      and a dyed block tints its frame and keeps its screen the colour it was drawn. The overlay is baked on
+      exactly the faces a block is designed with and hiding is a filter over those quads, because six booleans on
+      the blockstate would multiply every block in the mod by 64 — and because a block's inventory icon has no
+      position to look a per-block mask up for. API-NOTES §29, §30.
+- [x] R4.2 **Paint Brush** (§8.3), and every appearance gesture moved onto it. The old "hold the Tuner in your
+      other hand to paint" gate is gone with it: the brush *is* the gate, and what happens is decided by the other
+      hand — a block facades, a dye recolours, an empty hand toggles the clicked face, sneak strips.
+      `NetworkNodeBlock.useItemOn` is final and subclasses override `useNonPaintItemOn`, so a block added later
+      cannot silently be unpaintable.
+- [ ] R4.3 **The face screen** (§8.3) — a list of six faces, a **multi-sided** option and a **copy from** control
+      for a whole wall at once. Deferred with the UI round. Clicking the face you mean replaces it for now, so
+      nothing is blocked; multi-sided is the one part that also needs geometry §8.1 does not bake.
+- [x] R4.4 **Cables** (§4.16). Six forms, each extending its full block's own class so "same wiring, no new
+      logic" is true by construction. Arms and cuts are per position rather than blockstate properties — six
+      booleans would have cost about 23,000 extra blockstates. Cuts live in the saved graph beside the dyes and
+      really split a network. API-NOTES §31 (`hasDynamicShape`, whose absence is silent), §32 (a shape may not
+      read a client-only class).
+- [x] R4.5 **Backpack Dock bracket** (`docs/TEXTURES.md` §4.1). Plate, two arms, a shelf, a matching collision
+      shape and no new textures. The pack it holds had already been visible for a feature; this is the silhouette
+      it hangs in.
+- [ ] R4.6 **Network-item search** — a searchable list of what the network *holds*, wherever an item can be
+      picked. The dragging half is done; what is left is a sync path neither `HubMenu` nor `NodeMenu` has, since
+      neither is sent the item list. That packet is the real cost, not the widget. Deferred with the UI round.
+
 ## Phase 4 — Reach and integration §14
 - [x] 4.1 `Resonator` — 32-block wireless radius (§4.11)
 - [x] 4.2 `Wireless Terminal` item + hub linking
@@ -735,8 +772,8 @@ The graph's own tests are Minecraft-free and instant, so the game-facing half is
   what the item index believes plus its measured cost per tick. Every line is logged as well as replied, so a
   headless run is readable from the log. They are the text form of the Diagnostics tab (§6, tab 6).
 - `vstest`'s `smoke.mcfunction` drives a real world through build → cut → hub conflict → resolve → break a
-  container → grow the cluster → break the link → wood-variant round trip → stock a cluster and let the diff
-  scan find it, with the expectation written before each check. Drop it in a world datapack and read the server
+  container → grow the cluster → break the link → a cable run joined to a trim and then split → stock a cluster
+  and let the diff scan find it, with the expectation written before each check. Drop it in a world datapack and read the server
   log. **`forceload` first** — `setblock` fails silently in an unloaded chunk, which is how the first run of
   this looked like a mod bug and was not one.
 - `docs/dev/vstest/` **is** the datapack, laid out the way the loader reads it: `pack.mcmeta` at its root,

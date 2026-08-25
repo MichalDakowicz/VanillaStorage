@@ -163,8 +163,8 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "tooltip.vstorage.wireless_terminal.detail": "Right-click a Network Hub to link it, then right-click anywhere in range to open it. Range comes from the network: a Resonator, or a Beacon Uplink, or an uplink and an Echo Anchor for other dimensions.",
   "tooltip.vstorage.wireless_crafting_terminal": "The whole Crafting Terminal, in your hand.",
   "tooltip.vstorage.wireless_crafting_terminal.detail": "The Wireless Terminal with a 3×3 under it. Links and reaches exactly the same way. Closing it puts the grid back into the network, then into your inventory — nothing is left behind.",
-  "tooltip.vstorage.tuner": "Excludes a container from the network, and reveals wiring while held.",
-  "tooltip.vstorage.tuner.detail": "An excluded container joins no cluster and does not bridge the ones beside it.",
+  "tooltip.vstorage.tuner": "Cuts cable connections, excludes containers, and reveals wiring while held.",
+  "tooltip.vstorage.tuner.detail": "Right-click a cable's side to cut its connection to that neighbour, and the same side again to restore it — cutting can split a network in two. Left-click a cable and it comes away in one swing. Right-click a container to exclude it: an excluded container joins no cluster and does not bridge the ones beside it.",
   "tooltip.vstorage.paint_brush": "Everything about how the mod's blocks look.",
   "tooltip.vstorage.paint_brush.detail": "Hold it and right-click one of our blocks. A block in your other hand becomes its disguise; a dye recolours it; an empty other hand hides or shows the face you clicked. Sneak-right-click strips the disguise and hands the block back.",
 

@@ -10,6 +10,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -40,6 +41,15 @@ import vstorage.registry.VSTags;
  * private chest out of a mass without moving it.
  */
 public class TunerItem extends Item {
+    /**
+     * Fast enough that a cable comes away in one swing at any hardness the cable forms use.
+     *
+     * <p>Vanilla's break time is {@code hardness * 30 / speed} ticks for a correct tool, so a hardness-3 cable at
+     * this speed is under a tick. A plain large number rather than a tier's worth of speed: the Tuner is not a
+     * pickaxe and the point is "instant", not "fast".
+     */
+    private static final float CABLE_MINING_SPEED = 100.0F;
+
     public TunerItem(Properties properties) {
         super(properties);
     }
@@ -82,6 +92,39 @@ public class TunerItem extends Item {
                 nowExcluded ? 0.8F : 1.2F);
 
         return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /**
+     * A cable comes apart in the Tuner's hand (§4.16).
+     *
+     * <p>Round 4 asked for this in the same breath as the cables themselves: <em>"add a wrench that could unlink
+     * and break them instant with a right click, normanlly breakable too but needs time"</em>. Both halves are
+     * here — by hand a cable takes as long as the block it is the thin form of, and with the Tuner it comes away
+     * at once.
+     *
+     * <p><b>Left-click rather than right-click, and that is a deviation worth naming.</b> Right-click is the cut
+     * gesture, decided later in the same round and load-bearing enough to qualify §1's non-goal; one button
+     * cannot mean both "sever this join" and "take the whole block". Mining is what left-click already means
+     * everywhere in the game, and a wrench that takes a cable off in one swing is the thing that was asked for.
+     *
+     * <p>Only cables. A trim is the block you place hundreds of and mine with a pickaxe; making the Tuner a
+     * universal instant-miner for our blocks would be a tool that empties a base by accident.
+     */
+    @Override
+    public float getDestroySpeed(ItemStack stack, BlockState state) {
+        return state.getBlock() instanceof CableBlock ? CABLE_MINING_SPEED : super.getDestroySpeed(stack, state);
+    }
+
+    /**
+     * And it drops what it broke.
+     *
+     * <p>Needed because every cable form is {@code requiresCorrectToolForDrops}, inherited from the block it is
+     * the thin form of. Without this the Tuner would break a cable instantly and destroy it, which is the exact
+     * shape of §5.6's one rule — reject, never void — applied to a block instead of an item.
+     */
+    @Override
+    public boolean isCorrectToolForDrops(ItemStack stack, BlockState state) {
+        return state.getBlock() instanceof CableBlock || super.isCorrectToolForDrops(stack, state);
     }
 
     /**

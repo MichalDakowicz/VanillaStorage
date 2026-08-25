@@ -346,7 +346,7 @@ Three tiers, all without energy — you pay in build, not in batteries.
 
 | Item | Function |
 | --- | --- |
-| **Tuner** | Holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, shows conflict markers — and **cuts or restores a cable's connections** (§4.16), which is the one thing in the mod a handheld configures. It no longer gates painting: that is the Paint Brush's job |
+| **Tuner** | Holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, shows conflict markers — and **cuts or restores a cable's connections** (§4.16), which is the one thing in the mod a handheld configures. It also **takes a cable off in one swing** (left-click), while everything else in the mod is mined normally. It no longer gates painting: that is the Paint Brush's job |
 | **Paint Brush** | Appearance, and only appearance, and **the only way to change any of it**. What happens is decided by the other hand: a block facades, a dye recolours, an empty hand toggles the clicked face's overlay, and sneak strips the facade. See §8.3 |
 | **Config Card** | Four whole node setups — filter, redstone mode, round-robin, stock amount — stored in data components. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click in air chooses a slot; sneak-scroll cycles; right-click reads or writes; sneak always reads |
 | **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
@@ -575,6 +575,12 @@ sentence the Hub's list of clusters can express, because neither run is a cluste
 - **An import, export or stock cable keeps its target from placement**, exactly as the block form does, so the
   Tuner never has to re-point one. Cutting a connection and choosing a target are different jobs and only the
   first needs a tool.
+- **The Tuner also takes a cable off in one swing.** *(Round 4, asked for with the cables themselves: "add a
+  wrench that could unlink and break them instant with a right click, normanlly breakable too but needs time".)*
+  By hand a cable takes as long as the block it is the thin form of; with the Tuner it comes away at once, and it
+  drops. **Left-click, not right-click** — right-click is the cut gesture above, and one button cannot mean both
+  "sever this join" and "take the whole block". Cables only: a Tuner that instant-mined every block of ours would
+  empty a base by accident.
 
 **Why this is not a second logistics system.** Cables carry nothing. The network is still adjacency (§3.3) and
 still has no channels, no bandwidth and no throughput of its own; a cut face is one bit of saved state that the
