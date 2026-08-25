@@ -788,7 +788,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         // §4.10 — the Workstations view, drawn here for the same reason and above the planner in the same way
         // the planner is above the grid: whatever is open owns the frame.
         if (this.stations != null && this.stations.isOpen()) {
-            this.stations.draw(graphics, this.leftPos, this.topPos, this.menu.imageWidth());
+            this.stations.draw(graphics, mouseX, mouseY, this.leftPos, this.topPos, this.menu.imageWidth());
             return;
         }
 

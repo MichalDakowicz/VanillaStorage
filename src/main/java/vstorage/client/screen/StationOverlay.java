@@ -95,7 +95,7 @@ final class StationOverlay {
 
     // ---------------------------------------------------------------- drawing
 
-    void draw(GuiGraphicsExtractor graphics, int left, int top, int panelWidth) {
+    void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int left, int top, int panelWidth) {
         graphics.nextStratum();
         int x = left + (panelWidth - WIDTH) / 2;
         int y = top + 20;
@@ -136,9 +136,31 @@ final class StationOverlay {
             if (index >= rows.size()) {
                 break;
             }
-            this.drawRow(graphics, rows.get(index), x, listTop + 2 + slot * ROW_HEIGHT);
+            int rowY = listTop + 2 + slot * ROW_HEIGHT;
+            // Stripe and hover, the same three states every list in the mod draws. The hover matters on this one
+            // in particular: every row is clickable and opens a station somewhere else in the world, and until
+            // now nothing said which row the cursor was about to open.
+            VSPanel.row(
+                    graphics,
+                    x + 7,
+                    rowY - 1,
+                    WIDTH - 14,
+                    ROW_HEIGHT,
+                    (index & 1) == 1,
+                    this.rowAt(mouseX, mouseY, left, top, panelWidth) == index,
+                    false);
+            this.drawRow(graphics, rows.get(index), x, rowY);
         }
         graphics.disableScissor();
+
+        VSPanel.scrollbar(
+                graphics,
+                x + WIDTH - 7 - VSPanel.SCROLLBAR_WIDTH,
+                listTop + 1,
+                listHeight - 2,
+                rows.size(),
+                visible,
+                this.scrollRow);
     }
 
     /**
@@ -173,7 +195,10 @@ final class StationOverlay {
             colour = VSPanel.TEXT;
         }
 
-        graphics.text(this.font, label, x + 30, rowY + 1, colour, false);
+        // Clipped, because a modded workstation's name can be long and the row's right-hand end is now a
+        // scrollbar gutter rather than empty panel.
+        int textWidth = WIDTH - 40 - VSPanel.SCROLLBAR_WIDTH;
+        graphics.text(this.font, VSPanel.clip(this.font, label, textWidth), x + 30, rowY + 1, colour, false);
         graphics.text(
                 this.font,
                 Component.literal(at.getX() + ", " + at.getY() + ", " + at.getZ()),
@@ -181,6 +206,26 @@ final class StationOverlay {
                 rowY + 11,
                 VSPanel.TEXT_DIM,
                 false);
+    }
+
+    /**
+     * The row under the mouse, or −1.
+     *
+     * <p>One hit test, used by both the hover highlight and the click. They were the same three lines of
+     * arithmetic written once; sharing it is what stops the highlight and the click ever pointing at different
+     * rows, which on a list whose rows open a screen somewhere else in the world would be the worst kind of
+     * disagreement.
+     */
+    private int rowAt(double mouseX, double mouseY, int left, int top, int panelWidth) {
+        int x = left + (panelWidth - WIDTH) / 2;
+        int y = top + 20;
+        int localX = (int) mouseX - x;
+        int localY = (int) mouseY - y;
+        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
+        if (localX < 7 || localX >= WIDTH - 7 || localY < LIST_TOP || localY >= LIST_TOP + listHeight) {
+            return -1;
+        }
+        return this.scrollRow + (localY - LIST_TOP - 2) / ROW_HEIGHT;
     }
 
     // ------------------------------------------------------------------ input
@@ -213,7 +258,7 @@ final class StationOverlay {
         if (rows == null) {
             return true;
         }
-        int index = this.scrollRow + (localY - LIST_TOP - 2) / ROW_HEIGHT;
+        int index = this.rowAt(mouseX, mouseY, left, top, panelWidth);
         if (index < 0 || index >= rows.size()) {
             return true;
         }

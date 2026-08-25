@@ -312,6 +312,19 @@ final class PlannerOverlay {
             int rowY = listTop + 2 + slot * ROW_HEIGHT;
             int indent = x + 9 + row.depth() * 6;
 
+            // The alternating stripe every list in the mod has. It earns its place here more than anywhere: a
+            // plan is a *tree*, drawn as indented rows of similar length, and without something to track along
+            // the eye loses which line it was on halfway across.
+            VSPanel.row(
+                    graphics,
+                    x + 7,
+                    rowY - 1,
+                    WIDTH - 14,
+                    ROW_HEIGHT,
+                    (index & 1) == 1,
+                    false,
+                    false);
+
             ItemStack icon = row.resource().toStack(1);
             graphics.item(icon, indent, rowY - 1);
 
@@ -326,6 +339,15 @@ final class PlannerOverlay {
             this.drawChips(graphics, row, x, rowY);
         }
         graphics.disableScissor();
+
+        VSPanel.scrollbar(
+                graphics,
+                x + WIDTH - 7 - VSPanel.SCROLLBAR_WIDTH,
+                listTop + 1,
+                listHeight - 2,
+                rows.size(),
+                visible,
+                this.scrollRow);
     }
 
     /**
