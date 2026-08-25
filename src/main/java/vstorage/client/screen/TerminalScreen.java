@@ -482,8 +482,30 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      */
     public record HoveredCell(ItemResource resource, int x, int y) {}
 
-    /** The cell under the mouse, in screen coordinates, or {@code null}. */
+    /**
+     * The cell under the mouse, in screen coordinates, or {@code null}.
+     *
+     * <p><b>Whatever is drawn on top owns the answer.</b> The planner and the Workstations view are panels over
+     * the grid, so asking the grid what the mouse is over while one of them is open returns an item the player
+     * cannot even see — and round 4 reported the consequence as the Artisan Bench not working with JEI, because
+     * the planner is the bench's crafting interface and pressing R on one of its ingredient rows looked up a
+     * grid cell hidden behind the panel.
+     *
+     * <p>The planner answers for its own rows. The Workstations view answers with nothing: its rows are blocks
+     * at coordinates rather than network items, and a recipe lookup on "Furnace at 12, 64, -8" would be JEI
+     * being told about a thing that is not what the row means.
+     */
     public @org.jspecify.annotations.Nullable HoveredCell hoveredCell(double mouseX, double mouseY) {
+        if (this.stations != null && this.stations.isOpen()) {
+            return null;
+        }
+        if (this.planner != null && this.planner.isOpen()) {
+            PlannerOverlay.Hovered hovered = this.planner.hovered(
+                    mouseX, mouseY, this.leftPos, this.topPos, this.menu.imageWidth());
+            return hovered == null
+                    ? null
+                    : new HoveredCell(hovered.resource(), hovered.x(), hovered.y());
+        }
         int index = this.cellAt(mouseX, mouseY);
         if (index < 0) {
             return null;
@@ -759,10 +781,15 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         // same reason the reserve dialog is: this pass runs outside the panel's translation and above the slots.
         if (this.planner != null && this.planner.isOpen()) {
             this.planner.draw(graphics, this.leftPos, this.topPos, this.menu.imageWidth());
-            ItemResource hovered = this.planner.hovered(mouseX, mouseY, this.leftPos, this.topPos, this.menu.imageWidth());
+            PlannerOverlay.Hovered hovered =
+                    this.planner.hovered(mouseX, mouseY, this.leftPos, this.topPos, this.menu.imageWidth());
             if (hovered != null) {
                 graphics.setTooltipForNextFrame(
-                        this.font, List.of(hovered.getHoverName()), Optional.empty(), mouseX, mouseY);
+                        this.font,
+                        List.of(hovered.resource().getHoverName()),
+                        Optional.empty(),
+                        mouseX,
+                        mouseY);
             }
             return;
         }

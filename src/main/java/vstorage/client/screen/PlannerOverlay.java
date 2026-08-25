@@ -672,8 +672,30 @@ final class PlannerOverlay {
         return true;
     }
 
-    /** The item under the mouse, for JEI and for tooltips. Null when the mouse is not over a row's icon. */
-    @Nullable ItemResource hovered(double mouseX, double mouseY, int left, int top, int panelWidth) {
+    /**
+     * An ingredient row's icon under the mouse: what it is, and where its 16x16 cell sits on screen.
+     *
+     * <p>The rectangle is here because JEI needs one. Its overlay draws a highlight around whatever it thinks
+     * you are pointing at, and a lookup with no area gets highlighted in the wrong place — which for a panel
+     * drawn *over* the item grid means highlighting a grid cell that has nothing to do with the row you asked
+     * about.
+     */
+    record Hovered(ItemResource resource, int x, int y) {}
+
+    /**
+     * The item under the mouse, for JEI and for tooltips. Null when the mouse is not over a row's icon.
+     *
+     * <p>Round 4: "crafting in the artisian bench still isnt compatible with jei". The planner <em>is</em> the
+     * bench's crafting interface (§4.6) — it is where you ask for something to be made and where its missing
+     * ingredients are listed — and JEI could not see a single row of it. Pressing R over "12 iron ingots
+     * missing" looked up whatever grid cell happened to be behind the panel instead, which is worse than doing
+     * nothing: the wrong recipe with no sign that it was the wrong one.
+     *
+     * <p>This method already existed and its javadoc already claimed to be "for JEI". Nothing called it from
+     * there; {@code VSJeiPlugin} only ever asked the terminal about its grid. What was missing was the
+     * rectangle and one line in {@code TerminalScreen.hoveredCell}.
+     */
+    @Nullable Hovered hovered(double mouseX, double mouseY, int left, int top, int panelWidth) {
         CraftPlanPayload plan = this.menu.plan();
         if (plan == null) {
             return null;
@@ -686,12 +708,18 @@ final class PlannerOverlay {
             return null;
         }
 
-        int index = this.scrollRow + (localY - 2) / ROW_HEIGHT;
+        int offset = (localY - 2) / ROW_HEIGHT;
+        int index = this.scrollRow + offset;
         if (index < 0 || index >= plan.rows().size()) {
             return null;
         }
         PlanEntry row = plan.rows().get(index);
         int indent = x + 9 + row.depth() * 6;
-        return mouseX >= indent && mouseX < indent + 16 ? row.resource() : null;
+        if (mouseX < indent || mouseX >= indent + 16) {
+            return null;
+        }
+        // The row's own top, recomputed from the same three constants the drawing pass uses rather than from
+        // the mouse: a rectangle derived from the cursor would follow the cursor inside the row.
+        return new Hovered(row.resource(), indent, y + LIST_TOP + 2 + offset * ROW_HEIGHT);
     }
 }
