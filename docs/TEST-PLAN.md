@@ -261,6 +261,14 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 183 ★ | Priority tab with four or more clusters                                                      | Every row is **two lines**: name (and its group) on top, "n containers · m types · used / total slots" underneath, fill bar and % stacked at the right |        |
 | 184 ★ | Drag a row to reorder, and use the − / + steppers                                        | Both still hit the row you aimed at — the rows are taller than they were |        |
 | 185 ★ | Diagnostics tab                                                                              | Opens with **three figures and bars** (scan cost, last scanning tick, rebuilds/min), then the table. The scan bar is measured against 0.5 ms |        |
+| 186 ★ | Armory Rack: put a few tools in, look at the header and the line under the slots              | "n / 54 slots" in the header, and a line saying it takes gear only. Its inventory is its own card |        |
+| 187 ★ | Artisan Bench with no upgrades, then with each upgrade in turn                               | Four rows of **chip + sentence** in a well. The chip changes (Off/On, ×1/×4, 20t/5t) and the sentence still explains it |        |
+| 188 ★ | Queue a big craft from a terminal, then open the bench                                       | The line under the effects says **n jobs running**. With nothing queued it says none |        |
+| 189 ★ | Config Card: right-click in the air with one slot written and one blank                      | Each slot shows entries and redstone mode under its number; the well under the grid describes whichever slot the mouse is over |        |
+| 190 ★ | Stock Node with three items in its list                                                      | Each row has its own **− n +**. Nudge one: only that row changes, and the number goes bright once it differs from the header's |        |
+| 191 ★ | Same node: set row 2 to 16, then break and replace the node with a Config Card written from it | The per-row amounts come back. A card written **before** this round writes every row on the single amount |        |
+| 192 ★ | Watch a Stock Node with rows at different amounts actually run                                | Each row settles at its own number, not all at the header's |        |
+| 193 ★ | Any node's title row                                                                          | "8 items every 0.4s", matching the server's `nodeBatch` / `nodeInterval`. Change them in the config and reopen |        |
 
 ## 3B. Hub screen (§6)
 

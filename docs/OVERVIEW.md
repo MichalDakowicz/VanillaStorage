@@ -209,7 +209,15 @@ Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `max
 - **Export Node** — pushes filtered network items into the container it faces.
 - **Stock Node** — "keep 64 iron ingots in this chest"; with an Artisan Bench it crafts to maintain
   stock.
+  - **Per row, with the node's amount as the default** *(round 5 — this replaces the single amount this section
+    used to promise)*. "Keep 64 torches and 16 diamonds here" is one Stock Node in every player's head and was
+    two in the mod. The header's number is what every row starts at; a row that wants something else carries its
+    own stepper. Stored as a list parallel to the filter's items, optional and empty by default, so a node or a
+    Config Card written before this reads back as "every row on the single amount" — which is what it did.
 - Redstone modes on all three: Always / High / Low / Pulse.
+- **The node's rate is on its own screen** *(round 5)*: "8 items every 0.4s", in the title row. Both numbers are
+  server config, which the client is never told (§13.6), so "why is this node slow" was a question only the
+  server's config file could answer.
 - **Which face of the container a node reaches through** — Facing (the block it points at, the default and the
   only behaviour before round 4), Top, Side, or Bottom. *(Added in round 4: "works but make it better by
   allowing to input into the top slot also".)* It matters because vanilla maps a furnace's three slots onto

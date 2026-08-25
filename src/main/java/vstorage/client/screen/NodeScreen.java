@@ -80,6 +80,7 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements Ite
     /** The picker button's width, and what the entry box gives up for it. The Hub's is the same size. */
     private static final int PICKER_BUTTON_WIDTH = 14;
 
+
     /** How far below the box the dropdown's top edge sits: clear of the box's own baseline. */
     private static final int PICKER_DROP_GAP = 13;
 
@@ -94,6 +95,21 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements Ite
 
     /** The gutter a list leaves on its right for the scrollbar, whether or not one is showing. */
     private static final int GUTTER = VSPanel.SCROLLBAR_WIDTH + 3;
+
+    /**
+     * A Stock Node's per-row Keep stepper, in columns measured from the list's right edge (§4.7).
+     *
+     * <p>The amount used to be one number for the whole node, in the header. "Keep 64 torches and 16 diamonds
+     * here" is one Stock Node in every player's head and was two in the mod; the header's number is now the
+     * default every row starts at, and a row that wants something else says so on the row.
+     */
+    private static final int KEEP_MINUS_X = CONTENT_WIDTH - GUTTER - 46;
+
+    private static final int KEEP_VALUE_X = CONTENT_WIDTH - GUTTER - 38;
+
+    private static final int KEEP_PLUS_X = CONTENT_WIDTH - GUTTER - 12;
+
+    private static final int KEEP_BUTTON_WIDTH = 10;
 
     /** How long a refused {@code #tag} entry keeps saying so. Long enough to read, short enough to forget. */
     private static final int REFUSAL_TICKS = 60;
@@ -289,6 +305,22 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements Ite
                 VSPanel.LABEL,
                 false);
 
+        // §4.7 — how fast this node runs, in the title row. "Why is this slow" was a question only the
+        // server's config file could answer: a node moves a batch every interval by design, and neither number
+        // was anywhere a player could see. A chip, because it is a fact about the block rather than a setting
+        // on it — nothing here changes it.
+        Component rate = Component.translatable(
+                "gui.vstorage.node.rate",
+                this.menu.rateBatch(),
+                String.format(java.util.Locale.ROOT, "%.1f", this.menu.rateInterval() / 20.0F));
+        graphics.text(
+                this.font,
+                rate,
+                CONTENT_X + CONTENT_WIDTH - 16 - this.font.width(rate),
+                this.titleLabelY,
+                VSPanel.TEXT_DIM,
+                false);
+
         NodeSettings settings = this.menu.settings();
         ItemFilter filter = settings.filter();
         boolean stock = this.isStock();
@@ -394,9 +426,46 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements Ite
                 graphics.text(
                         this.font, Component.literal(row.sigil), CONTENT_X + 8, y + 4, VSPanel.TEXT_DIM, false);
             }
+            if (this.isStock()) {
+                // Only on a Stock Node: the other two roles have nothing to keep, and a stepper that edited a
+                // number they never read would be a control that does nothing.
+                graphics.text(
+                        this.font,
+                        Component.literal("\u2212"),
+                        CONTENT_X + KEEP_MINUS_X,
+                        y + 4,
+                        VSPanel.TEXT,
+                        false);
+                Component keep = Component.literal(
+                        VSPanel.shortCount(this.menu.settings().stockFor(index)));
+                graphics.text(
+                        this.font,
+                        keep,
+                        CONTENT_X + KEEP_VALUE_X + (24 - this.font.width(keep)) / 2,
+                        y + 4,
+                        // Dim while the row is on the node's own default, bright once it has an amount of its
+                        // own: the difference between "this row is following the header" and "this row was set".
+                        index < this.menu.settings().stockOverrides().size()
+                                        && this.menu.settings().stockOverrides().get(index)
+                                                != vstorage.settings.NodeSettings.USE_DEFAULT_STOCK
+                                ? VSPanel.TEXT
+                                : VSPanel.TEXT_DIM,
+                        false);
+                graphics.text(
+                        this.font,
+                        Component.literal("+"),
+                        CONTENT_X + KEEP_PLUS_X,
+                        y + 4,
+                        VSPanel.TEXT,
+                        false);
+            }
+
             graphics.text(
                     this.font,
-                    VSPanel.clip(this.font, row.label, CONTENT_WIDTH - 24 - GUTTER),
+                    VSPanel.clip(
+                            this.font,
+                            row.label,
+                            (this.isStock() ? KEEP_MINUS_X - 4 : CONTENT_WIDTH - GUTTER) - 24),
                     CONTENT_X + 22,
                     y + 4,
                     VSPanel.LABEL,
@@ -503,6 +572,11 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements Ite
 
         int row = this.rowAt((int) event.x() - this.leftPos, (int) event.y() - this.topPos);
         if (row >= 0) {
+            // The steppers first: a click on one of them is not a click on the row, and clicking a row removes
+            // it. Getting that order wrong would make nudging an amount delete the entry.
+            if (this.clickKeepStepper(row, (int) event.x() - this.leftPos)) {
+                return true;
+            }
             ItemFilter edited = removeEntry(this.menu.settings().filter(), row);
             if (edited != null) {
                 this.send(this.menu.settings().withFilter(edited));
@@ -612,6 +686,31 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements Ite
     private void toggleComponents() {
         ItemFilter filter = this.menu.settings().filter();
         this.send(this.menu.settings().withFilter(filter.withComponentSensitive(!filter.componentSensitive())));
+    }
+
+    /**
+     * A click on one row's Keep stepper, or the news that it was not one (§4.7).
+     *
+     * <p>Steps from what the row currently holds — which is the node's default until the row has an amount of
+     * its own — so the first press moves from 64 to 80 rather than from nothing to 16.
+     */
+    private boolean clickKeepStepper(int row, int localX) {
+        if (!this.isStock()) {
+            return false;
+        }
+        int step = this.minecraft != null && this.minecraft.hasShiftDown() ? 1 : 16;
+        int direction;
+        if (localX >= CONTENT_X + KEEP_MINUS_X && localX < CONTENT_X + KEEP_MINUS_X + KEEP_BUTTON_WIDTH) {
+            direction = -1;
+        } else if (localX >= CONTENT_X + KEEP_PLUS_X && localX < CONTENT_X + KEEP_PLUS_X + KEEP_BUTTON_WIDTH) {
+            direction = 1;
+        } else {
+            return false;
+        }
+        this.send(this.menu
+                .settings()
+                .withStockFor(row, this.menu.settings().stockFor(row) + direction * step));
+        return true;
     }
 
     /** Sixteen a click, or one with shift — the same step-and-fine-step pairing the priority ladder uses. */

@@ -269,7 +269,7 @@ public class AutomationNodeBlockEntity extends BlockEntity implements MenuProvid
             int batch,
             long gameTime) {
         List<ItemResource> targets = this.exportTargets(data, network, current, gameTime);
-        return this.push(level, data, network, container, current, targets, batch, Integer.MAX_VALUE);
+        return this.push(level, data, network, container, current, targets, batch, false);
     }
 
     /**
@@ -289,14 +289,17 @@ public class AutomationNodeBlockEntity extends BlockEntity implements MenuProvid
             ResourceHandler<ItemResource> container,
             NodeSettings current,
             int batch) {
-        return this.push(level, data, network, container, current, current.filter().items(), batch, current.stockAmount());
+        // §4.7 — each row holds to its own amount, falling back to the node's single one. See
+        // NodeSettings#stockFor for why the promise changed.
+        return this.push(level, data, network, container, current, current.filter().items(), batch, true);
     }
 
     /**
      * The shared half of Export and Stock: pick a target, ask both ends how much they can manage, move that.
      *
-     * @param stockTarget the amount the container should end up holding, or {@link Integer#MAX_VALUE} for
-     *                    "as much as it will take" — which is the only difference between the two roles
+     * @param stock whether this is a Stock Node, which holds each row to its own amount (§4.7), rather than an
+     *              Export Node, which pushes as much as the container will take. That is the only difference
+     *              between the two roles.
      */
     private boolean push(
             ServerLevel level,
@@ -306,7 +309,7 @@ public class AutomationNodeBlockEntity extends BlockEntity implements MenuProvid
             NodeSettings current,
             List<ItemResource> targets,
             int batch,
-            int stockTarget) {
+            boolean stock) {
         int size = targets.size();
         for (int offset = 0; offset < size; offset++) {
             int index = NodeMath.candidate(this.cursor, size, offset);
@@ -316,7 +319,10 @@ public class AutomationNodeBlockEntity extends BlockEntity implements MenuProvid
             }
 
             int wanted = batch;
-            if (stockTarget != Integer.MAX_VALUE) {
+            // Per row, because a Stock Node's rows may each want a different amount. Read inside the loop for
+            // that reason: hoisting it out is what made "keep 64 of everything" the only sentence it could say.
+            int stockTarget = stock ? current.stockFor(index) : Integer.MAX_VALUE;
+            if (stock) {
                 wanted = NodeMath.shortfall(countIn(container, resource), stockTarget, batch);
                 if (wanted <= 0) {
                     continue;
