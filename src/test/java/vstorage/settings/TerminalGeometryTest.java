@@ -61,6 +61,32 @@ class TerminalGeometryTest {
         }
     }
 
+    /**
+     * The equipment card costs the composition nothing (§7).
+     *
+     * <p>It stands beside the inventory card, so the moment it is taller than one the whole screen grows and
+     * {@link TerminalGeometry#rowsThatFit} starts handing back a shorter grid. That is what a header line or a
+     * second well for the offhand would buy, and this is the assertion that would catch it.
+     */
+    @Test
+    void theEquipmentCardFitsInsideTheInventoryCardsHeight() {
+        assertTrue(
+                TerminalGeometry.EQUIP_HEIGHT <= TerminalGeometry.INVENTORY_CARD_HEIGHT,
+                "the equipment card is taller than the inventory card, which costs the grid a row");
+        assertEquals(
+                TerminalGeometry.height(6, false),
+                TerminalGeometry.inventoryCardTop(6, false) + TerminalGeometry.INVENTORY_CARD_HEIGHT);
+    }
+
+    /** The left column holds both the rail and the equipment card, and the rail still hugs the mod's card. */
+    @Test
+    void theRailIsPushedToTheRightOfTheLeftColumn() {
+        assertEquals(TerminalGeometry.LEFT_COLUMN + TerminalGeometry.GAP, TerminalGeometry.PANEL_LEFT);
+        assertEquals(TerminalGeometry.LEFT_COLUMN - TerminalGeometry.TILE, TerminalGeometry.RAIL_LEFT);
+        assertTrue(TerminalGeometry.EQUIP_LEFT + TerminalGeometry.EQUIP_WIDTH <= TerminalGeometry.LEFT_COLUMN);
+        assertTrue(TerminalGeometry.RAIL_LEFT >= 0);
+    }
+
     /** The whole point of the class: what it says fits, fits — and it is the tallest such grid. */
     @Test
     void whatFitsActuallyFits() {

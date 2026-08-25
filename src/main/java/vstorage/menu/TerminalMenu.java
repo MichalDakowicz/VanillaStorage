@@ -7,15 +7,19 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.ArmorSlot;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
@@ -66,6 +70,24 @@ public class TerminalMenu extends AbstractNetworkMenu {
     public static final int GRID_LEFT = TerminalGeometry.GRID_LEFT;
     public static final int GRID_TOP = TerminalGeometry.GRID_TOP;
     public static final int CELL = TerminalGeometry.CELL;
+
+    /** The worn slots, top to bottom, in the order a player reads a body (§7). */
+    private static final EquipmentSlot[] ARMOUR_SLOTS = {
+        EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
+
+    /**
+     * The outline drawn in an empty armour slot.
+     *
+     * <p>Vanilla's own sprites, taken from {@code InventoryMenu} rather than copied as strings: they are what
+     * says which of the five slots is which, so the equipment card needs no header of its own — and a resource
+     * pack that restyles the inventory's armour slots restyles these for free.
+     */
+    private static final java.util.Map<EquipmentSlot, Identifier> EMPTY_ARMOUR_ICONS = java.util.Map.of(
+            EquipmentSlot.HEAD, InventoryMenu.EMPTY_ARMOR_SLOT_HELMET,
+            EquipmentSlot.CHEST, InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE,
+            EquipmentSlot.LEGS, InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS,
+            EquipmentSlot.FEET, InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS);
 
     /**
      * The grid this player asked for (§7, §14 2.4).
@@ -214,6 +236,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 networkDimension);
         this.wireless = wireless;
         this.layout = layout;
+        // §7 — the worn gear, in a card of its own beside the pack. Added before the crafting grid, because the
+        // grid captures its own slot indices from menu.slots.size() as it is built and everything after it
+        // would shift if these arrived later.
+        this.addEquipmentSlots(inventory, layout, crafting);
         // §4.5 — the Crafting Terminal is this terminal with a 3x3 under it, so it is a section of this menu
         // rather than a second one. The grid's slots are added after the player's, which is what makes the
         // index ranges quickMoveStack tests below stable: inventory first, then the nine, then the result.
@@ -223,6 +249,59 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (this.crafting != null && this.craftingBlock() instanceof CraftingTerminalBlockEntity terminal) {
             this.crafting.loadFrom(terminal.grid());
         }
+    }
+
+    /**
+     * The four armour slots and the offhand, in a card of their own beside the player's pack (§7).
+     *
+     * <p><b>This is a new capability rather than a new arrangement of an old one</b>, which is why it is called
+     * out here: everything else round 5 did to this screen moved something that was already on it. A terminal
+     * could not swap armour before. It earns the exception because the terminal is the screen a player stands
+     * at to reorganise, and "close the terminal, open the inventory, drag the chestplate, reopen the terminal"
+     * is four steps for the one thing the screen already in front of you is about.
+     *
+     * <p>Vanilla's own {@link ArmorSlot}, not a plain {@code Slot} with a predicate. It is what refuses a
+     * chestplate in the boots slot, what honours the curse that stops armour coming off, and what calls
+     * {@code onEquipItem} so the equip sound plays and the attributes update. A hand-written equivalent would
+     * be one that silently stops matching the next time equipment changes shape — and equipment has changed
+     * shape twice in the 1.21–26.2 span.
+     *
+     * <p>The offhand is an anonymous slot for the same reason vanilla's is: there is no {@code ArmorSlot} for
+     * it, because anything at all may be held there, and the only equipment-ish behaviour it needs is the
+     * {@code onEquipItem} call.
+     */
+    private void addEquipmentSlots(Inventory inventory, TerminalLayout layout, boolean crafting) {
+        Player owner = inventory.player;
+        int left = TerminalGeometry.equipSlotsLeft();
+        int top = TerminalGeometry.equipSlotsTop(layout.rows(), crafting);
+
+        for (int i = 0; i < ARMOUR_SLOTS.length; i++) {
+            EquipmentSlot equipment = ARMOUR_SLOTS[i];
+            this.addSlot(new ArmorSlot(
+                    inventory,
+                    owner,
+                    equipment,
+                    // Vanilla's own mapping of equipment slot to container index rather than the literal 39-i
+                    // its InventoryMenu writes: the numbers above the main inventory have moved before, and a
+                    // literal here would put a helmet in the saddle slot the next time they do.
+                    equipment.getIndex(Inventory.INVENTORY_SIZE),
+                    left,
+                    top + i * TerminalGeometry.CELL,
+                    EMPTY_ARMOUR_ICONS.get(equipment)));
+        }
+
+        this.addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, left, top + 4 * TerminalGeometry.CELL) {
+            @Override
+            public void setByPlayer(ItemStack stack, ItemStack previous) {
+                owner.onEquipItem(EquipmentSlot.OFFHAND, previous, stack);
+                super.setByPlayer(stack, previous);
+            }
+
+            @Override
+            public Identifier getNoItemIcon() {
+                return InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD;
+            }
+        });
     }
 
     /** The Crafting Terminal this menu was opened on, server side, or {@code null}. */

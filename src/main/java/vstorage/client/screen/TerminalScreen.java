@@ -704,6 +704,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
 
         this.drawInventoryCard(graphics);
+        this.drawEquipmentCard(graphics);
         this.drawScrollCard(graphics);
         this.drawStationTiles(graphics, mouseX, mouseY);
         this.drawGrip(graphics);
@@ -777,6 +778,27 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 firstRow + 56,
                 wellWidth,
                 TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+    }
+
+    /**
+     * The worn gear, in a narrow card under the icon rail (§7).
+     *
+     * <p>No header, unlike every other card on this screen. Vanilla's empty-slot sprites already name all five
+     * — a helmet outline, a chestplate, leggings, boots, a shield — and a word above them would be a word for
+     * something the picture says better. It is also the only way the card fits: a header line is eleven pixels
+     * and the card has exactly the inventory card's height to work in before the whole composition grows and
+     * the item grid loses a row.
+     */
+    private void drawEquipmentCard(GuiGraphicsExtractor graphics) {
+        int left = this.leftPos + TerminalGeometry.EQUIP_LEFT;
+        int top = this.topPos + this.menu.inventoryCardTop();
+        VSPanel.panel(graphics, left, top, TerminalGeometry.EQUIP_WIDTH, TerminalGeometry.EQUIP_HEIGHT);
+        VSPanel.inset(
+                graphics,
+                left + TerminalGeometry.EQUIP_PAD,
+                top + TerminalGeometry.EQUIP_PAD,
+                TerminalGeometry.EQUIP_WIDTH - TerminalGeometry.EQUIP_PAD * 2,
+                TerminalGeometry.EQUIP_HEIGHT - TerminalGeometry.EQUIP_PAD * 2);
     }
 
     /**

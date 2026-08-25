@@ -4,8 +4,8 @@ package vstorage.settings;
  * Where every part of a terminal sits, for a grid of a given size (OVERVIEW §7).
  *
  * <p><b>A terminal is several detached tiles, not one slab.</b> The mod's own card, the player's inventory
- * card, an icon rail down the left, the scrollbar in a card of its own and the workstation tiles beside it each
- * carry their own frame, and each ends where its own content ends. Drawing them as one panel meant one width
+ * card, an icon rail down the left with the equipment card under it, the scrollbar in a card of its own and the
+ * workstation tiles beside it each carry their own frame, and each ends where its own content ends. Drawing them as one panel meant one width
  * governed both halves — a nine-wide grid gave the inventory a 176-pixel strip with 14 pixels of nothing in it,
  * and a sixteen-wide grid gave it 302 with 140 — which is what made the old screen read as a chest with a grid
  * stuck to the bottom of it. Two cards cannot disagree about a width they no longer share.
@@ -48,11 +48,52 @@ public final class TerminalGeometry {
     /** The search box's own height, and the well it sits in is two more. */
     public static final int SEARCH_HEIGHT = 12;
 
-    /** The icon rail: the left-hand column of tiles. */
-    public static final int RAIL_LEFT = 0;
+    /** How many slots the equipment card holds: four armour, then the offhand (§7). */
+    public static final int EQUIP_SLOTS = 5;
 
-    /** The mod's own card starts past the rail. */
-    public static final int PANEL_LEFT = TILE + GAP;
+    /**
+     * The equipment card's inner margin, which is narrower than {@link #CARD_PAD}.
+     *
+     * <p>Three rather than five because this card's height is not free: it stands beside the inventory card and
+     * has to end no lower, or the whole composition grows and {@link #rowsThatFit} hands back a shorter grid.
+     * At five the five slots are 108 pixels against the inventory card's 101, which costs a row of the item
+     * grid at 1080p — see {@link #EQUIP_HEIGHT}.
+     */
+    public static final int EQUIP_PAD = 3;
+
+    /** The equipment card: one column of slots, its well, and its margins. */
+    public static final int EQUIP_WIDTH = EQUIP_PAD * 2 + WELL_PAD * 2 + CELL;
+
+    /**
+     * The equipment card, top to bottom — and it must stay under {@link #INVENTORY_CARD_HEIGHT}.
+     *
+     * <p><b>One well of five, not four and one.</b> Vanilla's own inventory puts the offhand somewhere else
+     * entirely, and separating the two here — a second well with a border of its own — is 104 pixels against
+     * the inventory card's 101. Three pixels of separation is not worth a row of the item grid on the window
+     * most people play on, and vanilla's empty-slot sprites already say which slot is which: a shield outline
+     * under four pieces of armour is not something anyone mistakes for a fifth piece of armour.
+     */
+    public static final int EQUIP_HEIGHT = EQUIP_PAD * 2 + WELL_PAD * 2 + EQUIP_SLOTS * CELL;
+
+    /**
+     * The left-hand column, which holds both the icon rail and the equipment card.
+     *
+     * <p>Wide enough for the wider of the two. The rail's tiles keep their {@link #TILE} width and are pushed
+     * to the column's right edge (see {@link #RAIL_LEFT}), so the rail still sits exactly {@link #GAP} from the
+     * mod's card the way it did before there was anything else in this column — the alternative, centring them,
+     * would have moved the rail away from the thing it operates to line it up with a card it has nothing to do
+     * with.
+     */
+    public static final int LEFT_COLUMN = Math.max(TILE, EQUIP_WIDTH);
+
+    /** The equipment card's own left edge, which is the whole composition's (§7). */
+    public static final int EQUIP_LEFT = 0;
+
+    /** The icon rail: the left-hand column of tiles, right-aligned in {@link #LEFT_COLUMN}. */
+    public static final int RAIL_LEFT = LEFT_COLUMN - TILE;
+
+    /** The mod's own card starts past the left column. */
+    public static final int PANEL_LEFT = LEFT_COLUMN + GAP;
 
     // ---------------------------------------------------------------- inside the mod's card
 
@@ -202,6 +243,21 @@ public final class TerminalGeometry {
     /** Where the player's first inventory slot goes — what the menu passes to vanilla's slot placer. */
     public static int inventoryTop(int rows, boolean crafting) {
         return inventoryCardTop(rows, crafting) + INVENTORY_INSET_Y;
+    }
+
+    /** The equipment card's first slot, panel-local. The menu places five real {@code Slot}s from this. */
+    public static int equipSlotsLeft() {
+        return EQUIP_LEFT + EQUIP_PAD + WELL_PAD;
+    }
+
+    /**
+     * The equipment card's first slot's top edge.
+     *
+     * <p>The card's own top is the inventory card's, so the two read as one row of the composition rather than
+     * as a tile that happens to be nearby.
+     */
+    public static int equipSlotsTop(int rows, boolean crafting) {
+        return inventoryCardTop(rows, crafting) + EQUIP_PAD + WELL_PAD;
     }
 
     public static int height(int rows, boolean crafting) {
