@@ -279,6 +279,7 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
   "gui.vstorage.hub.axis.insert": "Insert",
   "gui.vstorage.hub.axis.extract": "Extract",
   "gui.vstorage.hub.axis.linked": "Both",
+  "gui.vstorage.hub.axis.mirrored": "Mirrored",
   "gui.vstorage.hub.axis_hint": "Dragging rewrites: %s",
   "gui.vstorage.hub.tab.filter": "Cluster",
   "gui.vstorage.hub.filter.pick": "Pick a cluster in the Priority tab first",

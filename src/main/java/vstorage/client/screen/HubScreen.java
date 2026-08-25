@@ -119,6 +119,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
 
     private static final int WARN_COLOUR = 0xFFE0A030;
 
+    /** Copper, for a number this screen worked out rather than one the player set. See {@link Axis#MIRRORED}. */
+    private static final int DERIVED_COLOUR = 0xFFC87A45;
+
     /**
      * The Priority ladder's stepper pair, which brackets the two priority numbers rather than sitting out at
      * the right-hand end like the Reserves table's does (§6, tab 2).
@@ -163,7 +166,27 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
     private enum Axis {
         INSERT("gui.vstorage.hub.axis.insert"),
         EXTRACT("gui.vstorage.hub.axis.extract"),
-        LINKED("gui.vstorage.hub.axis.linked");
+        LINKED("gui.vstorage.hub.axis.linked"),
+
+        /**
+         * Insert as written, extract as its negation (§5.1, §5.2).
+         *
+         * <p>Asked for in round 4: <i>"priority auto reverse value import/export toggle (so if import is 10
+         * export is -10)"</i>, and the reason it earns a place on this button is the reason the user gave for
+         * it: <i>"if you have a cluster that holds a set item and it overflows, why take items from the correct
+         * to store cluster if it would be better to empty the overflow first"</i>.
+         *
+         * <p>That is the whole argument. The cluster you most want a stack to land in is the one you least want
+         * it taken out of, and the overflow chest that receives last should be drained first. §5.2 makes insert
+         * and extract independent precisely so that shape can be expressed, and until now expressing it meant
+         * two passes over the same ladder with the axis flipped in between. Mirrored makes it one drag, and the
+         * sign carries the meaning: positive is eager, negative is reluctant.
+         *
+         * <p>Mirrored around zero rather than around the ladder's own middle, which was the alternative. Zero is
+         * a fixed point a player can reason about; the middle of the ladder moves every time a cluster is added,
+         * so the same drag would mean something different next week.
+         */
+        MIRRORED("gui.vstorage.hub.axis.mirrored");
 
         private final String translationKey;
 
@@ -179,7 +202,52 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
             return this != INSERT;
         }
 
-        /** The number the ladder sorts by. LINKED sorts by insert, since the two are being kept equal. */
+        /**
+         * Whether the extract number is <em>derived</em> rather than typed.
+         *
+         * <p>Only the mirrored axis derives one, and the ladder draws a derived number in a different colour so
+         * it reads as computed rather than as something the player set. A number that changes when you edit a
+         * different number, drawn identically to one that does not, is the screen keeping a secret.
+         */
+        boolean derivesExtract() {
+            return this == MIRRORED;
+        }
+
+        /**
+         * Writes an absolute priority, however this axis means it.
+         *
+         * <p>One method rather than two {@code writes*} booleans at every call site, because mirrored is the
+         * first axis where the two numbers are not the same number: a caller that tested the booleans and then
+         * assigned the same value to both would silently turn mirrored into linked.
+         */
+        ClusterSettings write(ClusterSettings settings, int value) {
+            return switch (this) {
+                case INSERT -> settings.withInsertPriority(value);
+                case EXTRACT -> settings.withExtractPriority(value);
+                case LINKED -> settings.withInsertPriority(value).withExtractPriority(value);
+                case MIRRORED -> settings.withInsertPriority(value).withExtractPriority(-value);
+            };
+        }
+
+        /**
+         * Nudges by a signed step, however this axis means it.
+         *
+         * <p>Mirrored nudges the insert number and re-derives extract from the result, rather than nudging both
+         * by the same delta — which would drift the two apart the moment a cluster's extract had been set by
+         * hand under a different axis.
+         */
+        ClusterSettings nudge(ClusterSettings settings, int delta) {
+            return switch (this) {
+                case INSERT -> settings.withInsertPriority(settings.insertPriority() + delta);
+                case EXTRACT -> settings.withExtractPriority(settings.extractPriority() + delta);
+                case LINKED -> settings
+                        .withInsertPriority(settings.insertPriority() + delta)
+                        .withExtractPriority(settings.extractPriority() + delta);
+                case MIRRORED -> this.write(settings, settings.insertPriority() + delta);
+            };
+        }
+
+        /** The number the ladder sorts by. LINKED and MIRRORED both sort by insert, which is what they write. */
         int of(ClusterSettings settings) {
             return this == EXTRACT ? settings.extractPriority() : settings.insertPriority();
         }
@@ -871,7 +939,10 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                     Component.literal(Integer.toString(info.settings().extractPriority())),
                     CONTENT_X + 32,
                     y + 3,
-                    this.axis.writesExtract() ? authoredColour : VSPanel.TEXT_DIM,
+                    // Copper when the mirrored axis derived it, so it reads as computed rather than typed.
+                    this.axis.derivesExtract()
+                            ? DERIVED_COLOUR
+                            : this.axis.writesExtract() ? authoredColour : VSPanel.TEXT_DIM,
                     false);
 
             Component name = info.online()
@@ -2197,16 +2268,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
             if (event.hasShiftDown()) {
                 delta *= 5;
             }
-            ClusterSettings settings = info.settings();
-            // Whichever axes the ladder is currently writing, which is the same rule the drag uses: a nudge and
-            // a drag that disagreed about what "priority" meant would be two ladders in one list.
-            if (this.axis.writesInsert()) {
-                settings = settings.withInsertPriority(settings.insertPriority() + delta);
-            }
-            if (this.axis.writesExtract()) {
-                settings = settings.withExtractPriority(settings.extractPriority() + delta);
-            }
-            this.send(info, settings);
+            // Through the axis, which is the same rule the drag uses: a nudge and a drag that disagreed about
+            // what "priority" meant would be two ladders in one list.
+            this.send(info, this.axis.nudge(info.settings(), delta));
             this.inspected = info.linkPos();
             return true;
         }
@@ -2309,13 +2373,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
         for (int i = 0; i < rows.size(); i++) {
             ClusterInfo info = rows.get(i);
             int priority = (rows.size() - 1 - i) * PRIORITY_STEP;
-            ClusterSettings settings = info.settings();
-            if (this.axis.writesInsert()) {
-                settings = settings.withInsertPriority(priority);
-            }
-            if (this.axis.writesExtract()) {
-                settings = settings.withExtractPriority(priority);
-            }
+            ClusterSettings settings = this.axis.write(info.settings(), priority);
             if (!settings.equals(info.settings()) || !info.authored()) {
                 this.send(info, settings);
             }

@@ -582,6 +582,20 @@ Insert and extract priorities are independent fields, so drawers can be insert-f
 extract-first, or split. Classic setup: drawers +20/+20, chests 0/0, shulker archive −10/−50,
 overflow chest −100/0.
 
+**The Priority ladder can write them mirrored.** *(Round 4, at the user's request.)* §6 tab 2's axis button
+has a fourth position, **Mirrored**, where setting insert to 10 sets extract to −10 in the same edit. The
+argument for it is the user's own: *"if you have a cluster that holds a set item and it overflows, why take
+items from the correct to store cluster if it would be better to empty the overflow first"*. The cluster you
+most want a stack to land in is the one you least want it taken out of, and the overflow chest that receives
+last should be drained first — so the two numbers are usually each other's negation, and expressing that used
+to mean two passes over the same ladder with the axis flipped between them.
+
+Mirrored around **zero**, not around the ladder's own middle. Zero is a fixed point a player can reason
+about and the sign carries the meaning — positive is eager, negative is reluctant; the middle of the ladder
+moves every time a cluster is added, so the same drag would mean something different next week. The derived
+number is drawn in copper rather than white, so a number the screen worked out never looks like one the
+player typed.
+
 ### 5.3 Item Reserves — per item, network-wide
 
 Reserves live on the **item**, not on a container, and are edited in one table in the Hub screen:
