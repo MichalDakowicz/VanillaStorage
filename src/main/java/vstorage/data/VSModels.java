@@ -153,7 +153,7 @@ public class VSModels extends ModelProvider {
             TextureSlot.SIDE);
 
     /**
-     * A plain cube: the pipe, the trim, the link and the hub.
+     * A plain cube: the cable, the trim, the link and the hub.
      *
      * <p>One model, where there used to be fifteen. §8.2 removed the frame materials, so there is nothing left
      * for the blockstate to dispatch on and the block is a single model with a single texture — which is the

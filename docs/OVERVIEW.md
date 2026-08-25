@@ -27,7 +27,7 @@ extract routing, priorities, filters, and a configuration screen you never have 
 | Machines, processing chains, multiblocks | That is AE2/RS territory |
 | Channels / bandwidth bookkeeping | Punishes building, no fun payoff |
 | Glowing sci-fi textures | Art direction is vanilla 16×: wood, copper, iron |
-| Wrench-walking to configure **settings** | All tuning happens in one screen (§6). Sole exception: the Tuner cuts and restores a pipe's connections (§4.16), which is *topology* rather than a setting — where wiring runs cannot be edited from a list of clusters, because the answer is a place |
+| Wrench-walking to configure **settings** | All tuning happens in one screen (§6). Sole exception: the Tuner cuts and restores a cable's connections (§4.16), which is *topology* rather than a setting — where wiring runs cannot be edited from a list of clusters, because the answer is a place |
 
 Unlimited range and cross-dimension access are **in scope**, but gated behind a real vanilla
 build cost — see §4.11.
@@ -346,7 +346,7 @@ Three tiers, all without energy — you pay in build, not in batteries.
 
 | Item | Function |
 | --- | --- |
-| **Tuner** | Holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, shows conflict markers — and **cuts or restores a pipe's connections** (§4.16), which is the one thing in the mod a handheld configures. It no longer gates painting: that is the Paint Brush's job |
+| **Tuner** | Holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, shows conflict markers — and **cuts or restores a cable's connections** (§4.16), which is the one thing in the mod a handheld configures. It no longer gates painting: that is the Paint Brush's job |
 | **Paint Brush** | Appearance, and only appearance. Applies and strips facades (§8), and opens the screen that decides which faces of a block show its role overlay — see §8 |
 | **Config Card** | Four whole node setups — filter, redstone mode, round-robin, stock amount — stored in data components. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click in air chooses a slot; sneak-scroll cycles; right-click reads or writes; sneak always reads |
 | **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
@@ -531,34 +531,34 @@ too generous lose nothing else in the mod.
 
 ---
 
-### 4.16 Pipes — the slim wiring, and the one thing the Tuner configures
+### 4.16 Cables — the slim wiring, and the one thing the Tuner configures
 
 *Planned from the start and lost out of this document somewhere along the way; restored in round 4 with the
 decisions that were open at the time.*
 
-A **pipe** is a Storage Trim that is thin instead of a full cube. Same wiring, same network, same rules — the
-difference is that a run of them across a room reads as a line rather than as a row of blocks, and that a pipe's
+A **cable** is a Storage Trim that is thin instead of a full cube. Same wiring, same network, same rules — the
+difference is that a run of them across a room reads as a line rather than as a row of blocks, and that a cable's
 connections can be **cut**.
 
-**Pipes and trims are one system.** A pipe touching a trim is connected; a build can be trims through the walls
-and pipes across the room and it is one network. Trims stay the full-block option because they are the ones you
-facade into a wall; pipes are the ones you want to see.
+**Cables and trims are one system.** A cable touching a trim is connected; a build can be trims through the walls
+and cables across the room and it is one network. Trims stay the full-block option because they are the ones you
+facade into a wall; cables are the ones you want to see.
 
-**Every functional linking or IO block has a pipe form**, and nothing else does:
+**Every functional linking or IO block has a cable form**, and nothing else does:
 
-| Pipe form | Of |
+| Cable form | Of |
 | --- | --- |
-| Pipe | Storage Trim (§4.3) — plain wiring |
-| Link Pipe | Storage Link (§4.2) |
-| Import Pipe / Export Pipe / Stock Pipe | The three automation nodes (§4.7) |
-| Tool Pipe | Tool Link (§4.10) |
+| Cable | Storage Trim (§4.3) — plain wiring |
+| Link Cable | Storage Link (§4.2) |
+| Import Cable / Export Cable / Stock Cable | The three automation nodes (§4.7) |
+| Tool Cable | Tool Link (§4.10) |
 
 Deliberately **not** the Network Hub, either terminal, the benches, the rack, the monitor or the wireless blocks.
-Those are things you stand at or look at; a pipe is something a run passes through. Every pipe form takes a
-facade (§8) exactly as its block form does, and a facaded pipe draws the donor block whole — a pipe you hid is
+Those are things you stand at or look at; a cable is something a run passes through. Every cable form takes a
+facade (§8) exactly as its block form does, and a facaded cable draws the donor block whole — a cable you hid is
 hidden.
 
-**The Tuner cuts and restores connections.** Right-click a pipe's face with the Tuner and the link to the
+**The Tuner cuts and restores connections.** Right-click a cable's face with the Tuner and the link to the
 neighbour on that side is severed; right-click the same face again and it is restored. That is the whole of it,
 and it is the only thing in the mod a handheld tool configures — see the qualified non-goal in §1. The reason it
 has to be a tool is that the thing being configured is *a place*: "these two runs must not join" is not a
@@ -568,16 +568,16 @@ sentence the Hub's list of clusters can express, because neither run is a cluste
   then needs its own hub, and each half's terminal says so — the existing hubless and two-hub states already
   cover it.
 - **There is no "restore all six" gesture.** *(Round 4, explicitly: "no restore all six, it will be annoying
-  because sometimes you need to be shifting to access the pipe".)* Sneak is needed to reach a pipe you are
+  because sometimes you need to be shifting to access the pipe".)* Sneak is needed to reach a cable you are
   standing on top of, so sneak cannot also mean something else here. Restoring a face is right-clicking that
   face again.
-- **An import, export or stock pipe keeps its target from placement**, exactly as the block form does, so the
+- **An import, export or stock cable keeps its target from placement**, exactly as the block form does, so the
   Tuner never has to re-point one. Cutting a connection and choosing a target are different jobs and only the
   first needs a tool.
 
-**Why this is not a second logistics system.** Pipes carry nothing. The network is still adjacency (§3.3) and
+**Why this is not a second logistics system.** Cables carry nothing. The network is still adjacency (§3.3) and
 still has no channels, no bandwidth and no throughput of its own; a cut face is one bit of blockstate that the
-connectivity walk reads, and an uncut pipe is indistinguishable from a trim to every other part of the mod. The
+connectivity walk reads, and an uncut cable is indistinguishable from a trim to every other part of the mod. The
 non-goals in §1 stand untouched.
 
 ## 5. Routing: priorities, filters, reserves
@@ -837,7 +837,7 @@ Three things fall out of the split that could not be done before it:
   screen on the front, so a camouflaged wall stays usable instead of becoming a puzzle.
 - **A face can be hidden.** "Hide this face" means "do not draw this overlay" — see §8.3. With one flat texture
   per face there was nothing to hide separately.
-- **A pipe is one overlay and a slim model** (§4.16) rather than a new texture set.
+- **A cable is one overlay and a slim model** (§4.16) rather than a new texture set.
 
 ### 8.2 Wood variants are gone; facades are the whole system
 
@@ -857,15 +857,15 @@ Dyes stay. Sixteen colours multiplied over one base coat is the cheap axis, and 
 
 ### 8.3 The Paint Brush
 
-Appearance is one item's job now, and it is not the Tuner's. *(Round 4: the Tuner becomes the pipe wrench,
+Appearance is one item's job now, and it is not the Tuner's. *(Round 4: the Tuner becomes the cable wrench,
 §4.16.)*
 
 - **Right-click a block holding a block** — applies it as a facade.
 - **Right-click a block empty-handed** — opens the face screen below.
 - **Sneak-right-click** — strips the facade; the donor pops out.
 
-Facadeable: pipes and trims, Storage and Tool Links, the three nodes, terminal back faces, monitor frames — and
-every pipe form of those (§4.16).
+Facadeable: cables and trims, Storage and Tool Links, the three nodes, terminal back faces, monitor frames — and
+every cable form of those (§4.16).
 
 **Blocks with a block entity cannot be donors.** A facade is a picture and a chest is not one; it is also exactly
 the block somebody is most likely to be holding when they click a trim by accident, and eating it to paint a wall

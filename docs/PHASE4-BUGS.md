@@ -399,7 +399,7 @@ to one that does not, is the screen keeping a secret.
 
 ### `7579433` — The spec catches up with four decisions
 
-No code. §4.16 is new and restores **pipes**; §1's non-goal is qualified rather than deleted; §8 is rewritten
+No code. §4.16 is new and restores **cables**; §1's non-goal is qualified rather than deleted; §8 is rewritten
 around one base coat. See [Decisions](#decisions-the-user-has-made) for what was settled and why.
 
 ### `63aaacf` — The fifteen frame materials are gone
@@ -443,14 +443,14 @@ re-litigating it, and so the reasoning survives the conversation it was decided 
 
 The premise this document doubted in `4f28a43` was right and the doubt was wrong. The user: _"so if cables werent
 in overview that was somewhere lost along the way, they were initially planed"_. They are restored as **§4.16
-Pipes** rather than treated as new scope.
+Cables** rather than treated as new scope.
 
 | Question | Decision |
 | --- | --- |
-| What is a pipe? | A Storage Trim that is thin instead of a full cube. Same wiring, same network, **no new logic** — the network is still adjacency (§3.3), still no channels or bandwidth. |
-| Pipes and trims together? | **Freely mixed.** One network. Trims stay the full-block option you facade into a wall; pipes are the ones you want to see. |
-| Which blocks get a pipe form? | _"all functionall block have a pipe variant … but not blocks like the terminal, hub, just the linking blocks or with export/import utility"_ — so Trim, Storage Link, Import, Export, Stock and Tool Link. Not the hub, either terminal, the benches, the rack, the monitor or the wireless blocks: those are things you stand at. |
-| Facades? | _"also facaded versions of all pipes needed"_ — every pipe form takes one, and a facaded pipe draws the donor block whole. |
+| What is a cable? | A Storage Trim that is thin instead of a full cube. Same wiring, same network, **no new logic** — the network is still adjacency (§3.3), still no channels or bandwidth. |
+| Cables and trims together? | **Freely mixed.** One network. Trims stay the full-block option you facade into a wall; cables are the ones you want to see. |
+| Which blocks get a cable form? | _"all functionall block have a cable variant … but not blocks like the terminal, hub, just the linking blocks or with export/import utility"_ — so Trim, Storage Link, Import, Export, Stock and Tool Link. Not the hub, either terminal, the benches, the rack, the monitor or the wireless blocks: those are things you stand at. |
+| Facades? | _"also facaded versions of all cables needed"_ — every cable form takes one, and a facaded cable draws the donor block whole. |
 
 ### The wrench is the Tuner, and it configures topology only
 
@@ -460,17 +460,17 @@ and gains the job; the Paint Brush takes the "hold the Tuner to paint" job off i
 one nameable thing.
 
 **§1's non-goal is qualified, not deleted.** The table forbade "wrench-walking to configure anything"; it now
-forbids configuring *settings*, with pipe topology as the one stated exception. The distinction is real and worth
+forbids configuring *settings*, with cable topology as the one stated exception. The distinction is real and worth
 keeping stated: _"these two runs must not join"_ is not a sentence the Hub's list of clusters can express, because
 the answer is a place and neither run is a cluster.
 
-- Right-click a pipe's face cuts the link to that neighbour; right-click it again restores it.
+- Right-click a cable's face cuts the link to that neighbour; right-click it again restores it.
 - **No restore-all-six gesture**, at the user's explicit request: _"no restore all six, it will be annoying
-  because sometimes you need to be shifting to access the pipe"_. Sneak is how you reach a pipe you are standing
+  because sometimes you need to be shifting to access the pipe"_. Sneak is how you reach a cable you are standing
   on, so sneak cannot also mean something else here.
 - Cutting really splits the network when that face was the only path (§3.3). Each half then needs its own hub, and
   the existing hubless and two-hub states already say so.
-- An import, export or stock pipe keeps its target from placement, as the block form does, so the Tuner never
+- An import, export or stock cable keeps its target from placement, as the block form does, so the Tuner never
   re-points one. Cutting and targeting are different jobs and only the first needs a tool.
 
 ### One base coat, and faces on top of it
@@ -485,7 +485,7 @@ at the same coordinates, which is what vanilla does for a lit furnace's front.
 - **405 → about 14 textures**, and a new block costs **one** file instead of thirty.
 - A facade replaces the base coat and **leaves the overlay**, so a terminal disguised as oak planks still has its
   screen. Today a facade has to hide the whole texture.
-- A pipe is one overlay and a slim model, not a texture set — which is most of why pipes got cheap between the
+- A cable is one overlay and a slim model, not a texture set — which is most of why cables got cheap between the
   doubt in `4f28a43` and now.
 - The user picks the actual base texture once the recipes are final, so the plumbing can land against a
   placeholder and nothing is blocked on drawing.
@@ -508,21 +508,15 @@ _"around 0, and to the system it makes sense when you think about it"_ — with 
 Nothing here is declined. Each has a decision already made where one was needed, so picking it up does not mean
 re-deciding it.
 
-### Defects and small requests
-
-| Row / note                                                                        | What is needed                                                                                                                                                                                                                          | Notes toward it |
-| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **16** — keybind flagged as conflicting with Jump                                 | **No code change.** The user answered their own row: "flagged as conflict but thats normal behaviour". The expectation in the test plan is wrong, not the mod. Fix the _plan's_ Expect column when the plan is next edited, and say so. |
-
 ### The build order, and why it is this order
 
 Three of the four decisions above change each other, so the sequence is not arbitrary:
 
 | # | Work | Size | Why here |
 | --- | --- | --- | --- |
-| 1 | **Base coat and overlays** (§8.1) | Large | Everything else depends on it. Splitting the texture into background plus role overlay is what makes "hide a face" mean anything and what makes a pipe one overlay rather than a texture set. New model templates and a datagen pass; can land against placeholder overlays, so nothing waits on art. |
+| 1 | **Base coat and overlays** (§8.1) | Large | Everything else depends on it. Splitting the texture into background plus role overlay is what makes "hide a face" mean anything and what makes a cable one overlay rather than a texture set. New model templates and a datagen pass; can land against placeholder overlays, so nothing waits on art. |
 | 2 | **Paint Brush** (§8.3) | Medium | Needs the overlays to exist before "hide this face" is expressible. New item, plus the face screen drawn in the review artifact. Takes the "hold the Tuner to paint" gate off the Tuner. |
-| 3 | **Pipes** (§4.16) | Large | Six blocks — Pipe, Link Pipe, Import/Export/Stock Pipe, Tool Pipe — plus six cut-state booleans read by the connectivity walk, plus the Tuner gesture. Cheap on the base coat and expensive without it, which is the whole argument for doing 1 first. |
+| 3 | **Cables** (§4.16) | Large | Six blocks — Cable, Link Cable, Import/Export/Stock Cable, Tool Cable — plus six cut-state booleans read by the connectivity walk, plus the Tuner gesture. Cheap on the base coat and expensive without it, which is the whole argument for doing 1 first. |
 | 4 | **Network-item search** | Medium | The dragging half is done (`65ac702`). What is left is a searchable list of what the network *holds*, which needs a sync path neither `HubMenu` nor `NodeMenu` has — neither is sent the item list. That packet is the real cost, not the widget. |
 | 5 | **Backpack Dock bracket** | Small | `docs/TEXTURES.md` §4.1. The renderer is done (`2a82df2`) so the pack is already visible; what is left is the block's own silhouette — a template, a model and a collision shape. One model now rather than fifteen, since the variants went. |
 
@@ -578,7 +572,7 @@ Then, in order:
    costs the user a second answer to a question they already gave.
 2. **Base coat and overlays** is step 1 of the build order above, and the notes toward it are there so this does
    not start from scratch. It can ship against placeholder overlays.
-3. **Then the Paint Brush, then pipes.** The order matters — see the table.
+3. **Then the Paint Brush, then cables.** The order matters — see the table.
 4. **Do not re-run the test plan rows already marked fixed** until a new build is in the user's hands: they run
    the game, we do not. When the branch is ready, the rows to send back are 7, 26, 27, 31, 46–53, 61–65, 76–82,
    85, 86, 95, 98, 99, 101, 109–114.
