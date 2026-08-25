@@ -81,6 +81,20 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
 
     private static final int ROW_HEIGHT = 16;
 
+    /**
+     * The Priority ladder's rows, which are two lines rather than one (§6, tab 2).
+     *
+     * <p>A cluster's row used to be a name, two priorities, a count, a bar and a mode — and the three things
+     * that say what the cluster actually <em>is</em> (how many containers, how many item types, how full in
+     * slots) were in a tooltip. A tooltip is where you put what somebody might want; the ladder is a list whose
+     * whole job is comparing clusters, and you cannot compare things you have to hover one at a time.
+     *
+     * <p>It costs visible rows: seven instead of eight at this height. That is the trade the reference layout
+     * makes and it is the right way round — a screen that shows eight rows you have to hover is showing one
+     * row, eight times.
+     */
+    private static final int LADDER_ROW_HEIGHT = 22;
+
     /** The button strip's own row: below the content, above the inventory label, overlapping neither. */
     private static final int BUTTON_ROW_Y = CONTENT_Y + CONTENT_HEIGHT + 3;
 
@@ -162,6 +176,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
     private static final int PICKER_DROP_GAP = 13;
 
     private static final int LADDER_PLUS_X = 49;
+
+    /** The ladder's columns, past the steppers: the name and its second line, the fill bar, the mode. */
+    private static final int LADDER_NAME_X = 62;
+
+    private static final int LADDER_BAR_X = CONTENT_WIDTH - 108;
+
+    private static final int LADDER_BAR_WIDTH = 40;
+
+    private static final int LADDER_MODE_X = CONTENT_WIDTH - 62;
 
     private static final int MINUS_X = CONTENT_WIDTH - 68;
     private static final int PLUS_X = CONTENT_WIDTH - 30;
@@ -700,21 +723,36 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                 .reversed()
                 .thenComparingLong(ClusterInfo::linkPos));
         this.ladder = rows;
-        this.scrollRow = Math.min(this.scrollRow, Math.max(0, rows.size() - CONTENT_HEIGHT / ROW_HEIGHT));
+        this.scrollRow = Math.min(
+                this.scrollRow, Math.max(0, rows.size() - CONTENT_HEIGHT / LADDER_ROW_HEIGHT));
     }
 
     // ----------------------------------------------------------------- drawing
 
+    /**
+     * Two cards, not one panel (§7).
+     *
+     * <p>The Hub's card ends where its button strip does; the player's inventory is a card of its own, nine
+     * slots wide. As one panel the bottom third of this screen was an inventory strip floating in 138 pixels of
+     * empty grey, because a 320-pixel panel and a 162-pixel inventory cannot both be the right width.
+     */
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         super.extractBackground(graphics, mouseX, mouseY, partial);
-        VSPanel.panel(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
+        VSPanel.panel(graphics, this.leftPos, this.topPos, this.imageWidth, HubMenu.CARD_HEIGHT);
         VSPanel.inset(
                 graphics,
                 this.leftPos + CONTENT_X,
                 this.topPos + CONTENT_Y,
                 CONTENT_WIDTH,
                 CONTENT_HEIGHT);
+        InventoryCard.draw(
+                graphics,
+                this.font,
+                this.playerInventoryTitle,
+                this.leftPos,
+                this.topPos + HubMenu.CARD_HEIGHT + vstorage.settings.TerminalGeometry.GAP,
+                HubMenu.CARD_PAD);
         for (Slot slot : this.menu.slots) {
             VSPanel.slot(graphics, this.leftPos + slot.x, this.topPos + slot.y);
         }
@@ -722,14 +760,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        // The inventory's label belongs to its own card and is drawn with it, in the background pass — this
+        // pass is scissored to the Hub's content well a few lines below, which would clip it away.
         graphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, VSPanel.LABEL, false);
-        graphics.text(
-                this.font,
-                this.playerInventoryTitle,
-                this.inventoryLabelX,
-                this.inventoryLabelY,
-                VSPanel.LABEL,
-                false);
 
         this.drawTabs(graphics, mouseX - this.leftPos, mouseY - this.topPos);
 
@@ -938,14 +971,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
             return;
         }
 
-        int rows = CONTENT_HEIGHT / ROW_HEIGHT;
+        int rows = CONTENT_HEIGHT / LADDER_ROW_HEIGHT;
         for (int i = 0; i < rows; i++) {
             int index = this.scrollRow + i;
             if (index >= this.ladder.size()) {
                 break;
             }
             ClusterInfo info = this.ladder.get(index);
-            int y = CONTENT_Y + 2 + i * ROW_HEIGHT;
+            int y = CONTENT_Y + 2 + i * LADDER_ROW_HEIGHT;
             boolean hovered = this.rowAt(mouseX, mouseY) == index;
 
             // Through VSPanel.row so the stripe, the hover and the selection wash are the same three things
@@ -956,30 +989,31 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                     CONTENT_X + 2,
                     y - 1,
                     CONTENT_WIDTH - 4,
-                    ROW_HEIGHT - 1,
+                    LADDER_ROW_HEIGHT - 1,
                     (index & 1) == 1,
                     hovered,
                     this.selected.contains(info.linkPos()));
             if (info.linkPos() == this.dragging) {
-                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, ROW_HEIGHT - 1, 0xFFFFFFFF);
+                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, LADDER_ROW_HEIGHT - 1, 0xFFFFFFFF);
             } else if (info.linkPos() == this.inspected) {
                 // The Filter tab acts on whatever was last clicked here, and until the first test round there
                 // was no way to see which row that was — "if you click a cluster it doesn't have a way to show
                 // it's selected". A copper outline, so it reads as picked rather than as dragged.
-                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, ROW_HEIGHT - 1, 0xFFE0703A);
+                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, LADDER_ROW_HEIGHT - 1, 0xFFE0703A);
             }
 
             // The steppers, at the same coordinates the click test uses so the buttons are where they look
-            // like they are however many digits a priority has (§6, tab 2; round 4's row 95).
+            // like they are however many digits a priority has (§6, tab 2; round 4's row 95). Centred on the
+            // row's full height rather than on its first line: they act on the row, not on the name.
             graphics.text(
                     this.font,
                     Component.literal("\u2212"),
                     CONTENT_X + LADDER_MINUS_X,
-                    y + 3,
+                    y + 7,
                     VSPanel.TEXT,
                     false);
             graphics.text(
-                    this.font, Component.literal("+"), CONTENT_X + LADDER_PLUS_X, y + 3, VSPanel.TEXT, false);
+                    this.font, Component.literal("+"), CONTENT_X + LADDER_PLUS_X, y + 7, VSPanel.TEXT, false);
 
             // Both numbers, always, with the one being edited bright: a ladder that showed only the priority
             // it writes would hide the other half of every row's behaviour, and "why does this drawer fill
@@ -989,46 +1023,78 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                     this.font,
                     Component.literal(Integer.toString(info.settings().insertPriority())),
                     CONTENT_X + 15,
-                    y + 3,
+                    y + 7,
                     this.axis.writesInsert() ? authoredColour : VSPanel.TEXT_DIM,
                     false);
             graphics.text(
                     this.font,
                     Component.literal(Integer.toString(info.settings().extractPriority())),
                     CONTENT_X + 32,
-                    y + 3,
+                    y + 7,
                     // Copper when the mirrored axis derived it, so it reads as computed rather than typed.
                     this.axis.derivesExtract()
                             ? DERIVED_COLOUR
                             : this.axis.writesExtract() ? authoredColour : VSPanel.TEXT_DIM,
                     false);
 
+            // Line one: what this cluster is called, its group, and how it routes.
             Component name = info.online()
                     ? info.typeName()
                     : info.typeName().copy().withStyle(ChatFormatting.DARK_GRAY);
-            graphics.text(
-                    this.font,
-                    VSPanel.clip(this.font, name, 84),
-                    CONTENT_X + 62,
-                    y + 3,
-                    VSPanel.TEXT,
-                    false);
+            int nameX = CONTENT_X + LADDER_NAME_X;
+            int nameWidth = LADDER_BAR_X - LADDER_NAME_X - 6;
+            graphics.text(this.font, VSPanel.clip(this.font, name, nameWidth), nameX, y + 1, VSPanel.TEXT, false);
 
+            String group = info.settings().group();
+            if (!ClusterSettings.NO_GROUP.equals(group)) {
+                // Beside the name rather than in a column of its own: a group is part of what to call this
+                // cluster, and a column would be empty on every ungrouped row.
+                int used = Math.min(nameWidth, this.font.width(name.getString()));
+                graphics.text(
+                        this.font,
+                        VSPanel.clip(this.font, Component.literal(group), nameWidth - used - 4),
+                        nameX + used + 4,
+                        y + 1,
+                        VSPanel.SELECT,
+                        false);
+            }
+
+            // Line two: the three facts that say what this cluster actually is. They were a tooltip, which is
+            // the wrong place for anything a list exists to compare — you cannot compare things you have to
+            // hover one at a time.
             graphics.text(
                     this.font,
-                    Component.literal(VSPanel.shortCount(info.items())),
-                    CONTENT_X + 150,
-                    y + 3,
+                    VSPanel.clip(
+                            this.font,
+                            Component.translatable(
+                                    "gui.vstorage.hub.ladder.detail",
+                                    info.containers(),
+                                    VSPanel.shortCount(info.items()),
+                                    info.usedSlots(),
+                                    info.totalSlots()),
+                            nameWidth),
+                    nameX,
+                    y + 11,
                     VSPanel.TEXT_DIM,
                     false);
 
-            VSPanel.bar(graphics, CONTENT_X + 182, y + 3, 30, 7, info.fillFraction());
-
+            // The fill bar and its percentage, stacked, so the bar has a number under it rather than beside it.
+            VSPanel.bar(graphics, CONTENT_X + LADDER_BAR_X, y + 2, LADDER_BAR_WIDTH, 7, info.fillFraction());
+            Component percent = Component.literal(Math.round(info.fillFraction() * 100.0F) + "%");
             graphics.text(
                     this.font,
-                    VSPanel.clip(this.font, Component.translatable(modeKey(info.settings().mode())), 86),
-                    CONTENT_X + 216,
-                    y + 3,
+                    percent,
+                    CONTENT_X + LADDER_BAR_X + (LADDER_BAR_WIDTH - this.font.width(percent)) / 2,
+                    y + 11,
+                    VSPanel.TEXT_DIM,
+                    false);
+
+            Component mode = Component.translatable(modeKey(info.settings().mode()));
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(this.font, mode, CONTENT_WIDTH - LADDER_MODE_X - 6),
+                    CONTENT_X + LADDER_MODE_X,
+                    y + 7,
                     VSPanel.TEXT_DIM,
                     false);
         }
@@ -1241,6 +1307,32 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                 // it means, and doing nothing is the honest answer to that.
             }
         }
+    }
+
+    /**
+     * One of the three figures at the top of the Diagnostics tab: a label, the number, and a bar.
+     *
+     * <p>The bar is what turns a measurement into a verdict. "0.21 ms" means nothing to most players; a bar a
+     * fifth of the way along a budget does.
+     */
+    private void diagnosticStat(
+            GuiGraphicsExtractor graphics,
+            int x,
+            int y,
+            int width,
+            String labelKey,
+            String value,
+            float fraction,
+            int colour) {
+        graphics.text(
+                this.font,
+                VSPanel.clip(this.font, Component.translatable(labelKey), width - 6),
+                x,
+                y,
+                VSPanel.TEXT_DIM,
+                false);
+        graphics.text(this.font, Component.literal(value), x, y + 11, colour, false);
+        VSPanel.bar(graphics, x, y + 23, width - 8, 5, Math.clamp(fraction, 0.0F, 1.0F));
     }
 
     private static String modeKey(ClusterMode mode) {
@@ -2072,25 +2164,43 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
         }
         int offline = this.menu.clusters().size() - online;
 
+        // §10 — the three numbers this tab exists for, before the table rather than inside it. Scan cost is
+        // what anybody opens this tab to find out, and it was the first of fourteen identical rows: a figure
+        // that decides whether this mod is what is costing you tick time should not have to be found.
+        //
+        // Each bar is the figure against the budget §10 commits to, because a number only means something next
+        // to the promise it is being held against.
         int y = CONTENT_Y + 6;
-        y = this.diagnosticRow(
+        int statWidth = (CONTENT_WIDTH - 12) / 3;
+        this.diagnosticStat(
                 graphics,
+                CONTENT_X + 6,
                 y,
+                statWidth,
                 "gui.vstorage.hub.diag.scan",
-                Component.literal(String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanAverageMillis())),
+                String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanAverageMillis()),
+                (float) (diagnostics.scanAverageMillis() / NetworkDiagnostics.SCAN_BUDGET_MILLIS),
                 diagnostics.withinScanBudget() ? OK_COLOUR : WARN_COLOUR);
-        y = this.diagnosticRow(
+        this.diagnosticStat(
                 graphics,
+                CONTENT_X + 6 + statWidth,
                 y,
+                statWidth,
                 "gui.vstorage.hub.diag.scan_peak",
-                Component.literal(String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanLastMillis())),
+                String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanLastMillis()),
+                (float) (diagnostics.scanLastMillis() / NetworkDiagnostics.SCAN_BUDGET_MILLIS),
                 VSPanel.TEXT_DIM);
-        y = this.diagnosticRow(
+        this.diagnosticStat(
                 graphics,
+                CONTENT_X + 6 + statWidth * 2,
                 y,
+                statWidth,
                 "gui.vstorage.hub.diag.rebuilds",
-                Component.literal(String.format(java.util.Locale.ROOT, "%.0f / min", diagnostics.rebuildsPerMinute())),
+                String.format(java.util.Locale.ROOT, "%.0f / min", diagnostics.rebuildsPerMinute()),
+                (float) (diagnostics.rebuildsPerMinute() / 60.0),
                 VSPanel.TEXT);
+        y += 34;
+
         y = this.diagnosticRow(
                 graphics,
                 y,
@@ -2239,8 +2349,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                         info.settings().insertPriority(),
                         info.settings().extractPriority())
                 .withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("gui.vstorage.hub.containers", info.containers())
-                .withStyle(ChatFormatting.GRAY));
+        // The container count used to be here and is now the row's second line, where it can be compared with
+        // the rows above and below it. A tooltip that repeats the row is a tooltip that teaches the player it
+        // is not worth opening.
         if (!info.authored()) {
             lines.add(Component.translatable("gui.vstorage.hub.default").withStyle(ChatFormatting.DARK_GRAY));
         }
@@ -2253,14 +2364,19 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
         graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
     }
 
-    /** The ladder or reserve row under a screen position, or -1. */
+    /**
+     * The Priority ladder's row under a screen position, or -1.
+     *
+     * <p>The ladder's alone, and its rows are taller than every other list's — see {@link #LADDER_ROW_HEIGHT}.
+     * Every caller is a ladder gesture: the hover, the tooltip, the click and the drop.
+     */
     private int rowAt(double mouseX, double mouseY) {
         int x = (int) mouseX - this.leftPos - CONTENT_X;
         int y = (int) mouseY - this.topPos - CONTENT_Y - 2;
         if (x < 0 || x >= CONTENT_WIDTH || y < 0 || y >= CONTENT_HEIGHT) {
             return -1;
         }
-        return this.scrollRow + y / ROW_HEIGHT;
+        return this.scrollRow + y / LADDER_ROW_HEIGHT;
     }
 
     @Override
@@ -2285,7 +2401,8 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
             }
             default -> 0;
         };
-        int max = Math.max(0, size - CONTENT_HEIGHT / ROW_HEIGHT);
+        int max = Math.max(
+                0, size - CONTENT_HEIGHT / (this.tab == Tab.PRIORITY ? LADDER_ROW_HEIGHT : ROW_HEIGHT));
         this.scrollRow = Math.clamp(this.scrollRow - (int) Math.signum(scrollY), 0, max);
         return true;
     }

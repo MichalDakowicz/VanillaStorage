@@ -122,7 +122,29 @@ public final class TerminalGeometry {
 
     /** The inventory card, which is nine slots wide however wide the grid is. */
     public static int inventoryCardWidth() {
-        return CARD_PAD * 2 + WELL_PAD * 2 + 9 * CELL;
+        return inventoryCardWidth(CARD_PAD);
+    }
+
+    // The same four numbers for a screen whose card uses a different inner margin — the Hub's is wider,
+    // because a 320-pixel panel with a 5-pixel margin reads as a poster with no border. They live here rather
+    // than beside the drawing code because a menu places real slots from them, and a menu runs on the server.
+
+    public static int inventoryCardWidth(int pad) {
+        return pad * 2 + WELL_PAD * 2 + 9 * CELL;
+    }
+
+    public static int inventoryCardHeight(int pad) {
+        return pad * 2 + LINE + INVENTORY_BLOCK;
+    }
+
+    /** How far below the card's top edge the first inventory slot sits. */
+    public static int inventorySlotsTop(int pad) {
+        return pad + LINE + WELL_PAD;
+    }
+
+    /** How far right of the card's left edge the first inventory slot sits. */
+    public static int inventorySlotsLeft(int pad) {
+        return pad + WELL_PAD;
     }
 
     /** The right-hand column: the scrollbar's card, and the workstation tiles under it. */

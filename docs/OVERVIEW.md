@@ -761,6 +761,18 @@ correct behaviour by joining a tag — no code change.
 
 Everything configurable lives here. No wrench, no walking, no per-block screens.
 
+**Round 5's layout pass.** The Hub is two cards now — its own, and the player's inventory as a card of its own
+(§7) — and two of its tabs changed shape:
+
+- **The Priority ladder's rows are two lines.** Name and group on top; how many containers, how many item types
+  and how full in slots underneath, with the fill bar and its percentage stacked at the right. Those three facts
+  were a tooltip, which is the wrong place for anything a list exists to compare: you cannot compare things you
+  have to hover one at a time. It costs a visible row — seven instead of eight — and that is the right way
+  round, because a list of eight rows you have to hover is one row shown eight times.
+- **Diagnostics opens with three figures**, not fourteen identical ones: scan cost per tick, the last scanning
+  tick, and structural rebuilds per minute, each with a bar against §10's own budget. Scan cost is what anybody
+  opens this tab to find out, and it should not have to be found among thirteen other rows.
+
 **Tab 1 — Map.** A live 2D graph of the network: cluster nodes sized by slot count, trims as edges,
 terminals and nodes as icons, hub at centre. Nodes are colour-coded by fill (green → amber → red)
 and greyed when offline. Click a node to select it; the inspector panel opens on the right. Ctrl-

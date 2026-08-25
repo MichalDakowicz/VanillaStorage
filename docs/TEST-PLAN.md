@@ -257,6 +257,10 @@ Everything here passed at least once. Run it if lane 1 was odd, or before a rele
 | 179 ★ | Crafting Terminal: lay out a recipe with one item per slot, press **↓** (Refill)          | Every occupied slot fills to a **full stack** from the network. Empty slots stay empty. Then shift-craft and it runs many times |        |
 | 180 ★ | Same screen: the 3×3's header, well, arrow and result                                    | A **Crafting** header over its own well, a long arrow, then the result. Clear (**x**) still empties it into the network |        |
 | 181 ★ | Open the planner (craft mode + click an item) and the Workstations list                      | Both still open centred over the screen and still take every click while they are up |        |
+| 182 ★ | Open the Hub and look at the bottom of the screen                                            | The player's inventory is its **own card**, ending after nine slots — not a strip in a 320-wide panel |        |
+| 183 ★ | Priority tab with four or more clusters                                                      | Every row is **two lines**: name (and its group) on top, "n containers · m types · used / total slots" underneath, fill bar and % stacked at the right |        |
+| 184 ★ | Drag a row to reorder, and use the − / + steppers                                        | Both still hit the row you aimed at — the rows are taller than they were |        |
+| 185 ★ | Diagnostics tab                                                                              | Opens with **three figures and bars** (scan cost, last scanning tick, rebuilds/min), then the table. The scan bar is measured against 0.5 ms |        |
 
 ## 3B. Hub screen (§6)
 
