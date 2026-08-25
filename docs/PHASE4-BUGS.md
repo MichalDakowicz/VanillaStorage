@@ -300,7 +300,6 @@ re-deciding it.
 | Row / note                                                                        | What is needed                                                                                                                                                                                                                          | Notes toward it |
 | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | **16** — keybind flagged as conflicting with Jump                                 | **No code change.** The user answered their own row: "flagged as conflict but thats normal behaviour". The expectation in the test plan is wrong, not the mod. Fix the _plan's_ Expect column when the plan is next edited, and say so. |
-| **8** — Tuner: "how about an outline instead of particles with a VERY slight hue" | A request. `client/VSReveal.java` is the particle pass. An outline means a render-type pass over the revealed positions rather than particles; scope it before starting — it is bigger than it sounds and the particles work.           |
 
 ### The UI work, which is the user's stated priority
 
@@ -320,16 +319,16 @@ the Hub has tabs, steppers, cluster picking, and all five of its lists now use t
    search well, a proper icon column for sort/craft/stations rather than a row of text buttons, and empty states.
 2. **`PlannerOverlay`** and **`StationOverlay`** (~700 and ~260 lines) — both draw lists over the grid and both
    predate the kit.
-3. **Backpack Dock as a model with visible contents** — designed in `docs/TEXTURES.md` §4.1, not built. It needs
-   a `BlockEntityRenderer` and no new textures.
+3. **The Backpack Dock's bracket silhouette** — `docs/TEXTURES.md` §4.1. Its renderer is done (`2a82df2`), so
+   the pack is already visible; what is left is the block's own shape, which needs a new template, fifteen models
+   and a collision-shape change.
 
 ### Features asked for and not started
 
 | Note                                                                                                                                                                                                            | Size          | First step                                                                                                                                                                                                             |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Cables** — import/export/stock cables per OVERVIEW and any link block to have a cable variant, plus a **wrench** that unlinks and breaks them instantly on right-click (and breaks normally, slowly, by hand) | Large         | Read what OVERVIEW already says about cables before designing; the user says they "were wanted in overview.md".                                                                                                        |
-| **Artisan Bench crafting not JEI-compatible**                                                                                                                                                                   | Medium        | `compat/jei/CraftingTransferHandler` covers the terminal's 3×3. The bench's planner needs its own transfer handler.                                                                                                    |
-| **JEI drag + network-item search everywhere an item can be picked**                                                                                                                                             | Medium        | Wanted in every filter editor (node, hub filter, salvage automation, dock). Argues for one shared "item picker" widget in `client/screen/` rather than four.                                                           |
+| **Network-item search everywhere an item can be picked**                                                                                                                                                        | Medium        | The **dragging** half is done (`65ac702`). What is left is a searchable list of what the network actually holds, which needs a sync path neither `HubMenu` nor `NodeMenu` has — neither is sent the item list. That packet is the real cost here, not the widget. |
 
 ---
 
@@ -363,6 +362,12 @@ than the mod:
   Space _is_ a conflict with Jump and vanilla is right to say so; the plan should not expect otherwise.
 - **Row 103** — the plan asserts "priority wins over the top-up pass", which contradicts §5.1 and the code. See
   the `dd0b323` entry above.
+
+**New rows the next round needs**, for work that had no row because the feature did not exist: the Config Card's
+four slots, its sneak-scroll and its picker; the Wireless Crafting Terminal, including that closing it returns the
+grid; R and U over a crafting-planner row; a JEI drag into each of the three filters that now take one; a Stock
+Node set to Top against a furnace; and a Backpack Dock with and without a pack in it, **including after a
+reload** — the standing rule about every block that holds items.
 
 One thing to be careful of, because it has cost three results before: **never run `runData` or `runServerData`
 while a dev client is open.**
