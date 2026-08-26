@@ -644,6 +644,29 @@ user answered in that document.
 - [ ] R5.8 **The Sophisticated backpack strip's wide button** (§9.1). Left as the three-icon row it is, at the
       user's direction. It is the only lab bullet whose cost is entirely inside somebody else's GUI framework.
 
+## Round 6 — appearance
+- [x] R6.1 **The base coat joins itself** (§8.6), at the user's request after looking at Rechiseled's connected
+      copper. A run of our blocks draws one continuous frame instead of a stack of framed boxes. One authored
+      texture became five; the four extra are derived mechanically by `docs/dev/gen-base-coat-tiles.ps1` and reach
+      the atlas through `assets/vstorage/atlases/blocks.json`, so no model file names them and no model changed.
+      - **The rule asked for was "same dye and same network", and it turned out to be the same predicate as "same
+        dye".** `NetworkGraphData.connects` has no traversal in it for face-adjacent positions, cuts are cable-only
+        and cables do not join, and the tile table only consults a diagonal when both of that quadrant's edges are
+        already joined — so the diagonal is always reachable by an L of same-dye neighbours. The consequence is
+        the reason this is not a §10 problem: **no client copy of the graph, no packet, no re-mesh on a network
+        merge.** The argument is written out in §8.6 and the load-bearing half is pinned by
+        `BaseCoatTileTest.diagonalOnlyMattersInsideACorner` — if that test ever fails, §8.6 needs the graph after
+        all.
+      - The neighbourhood is in `PaintedBlockModel.createGeometryKey`, which is the round-4 mistake about the face
+        and arm masks waiting to be made a third time. Without it a wall's join lines would be right in one chunk
+        and wrong in the next.
+      - **Not drawn.** All five tiles are still the placeholder inherited from `storage_trim.png`, a 1px border on
+        a flat fill, and the corner tile is therefore four single pixels. It is geometrically correct and it is not
+        art. `docs/TEXTURES.md` §5 says what drawing them properly involves.
+- [ ] R6.2 **Vanilla containers do not join.** A cluster of chests and barrels is the mod's core metaphor (§3.1)
+      but their textures are not ours to redraw, so a trim beside a chest still frames itself. Nothing to do here
+      unless the answer is a facade-shaped one; recorded so the asymmetry is a decision rather than an oversight.
+
 ## Phase 4 — Reach and integration §14
 - [x] 4.1 `Resonator` — 32-block wireless radius (§4.11)
 - [x] 4.2 `Wireless Terminal` item + hub linking

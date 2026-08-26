@@ -10,20 +10,23 @@ updated, the file is what is wrong.
 
 ## Where this stands right now
 
-**The fifteen frame materials are gone** (§8.2), and then the base coat landed (§8.1):
+**The fifteen frame materials are gone** (§8.2), then the base coat landed (§8.1), then the base coat learned to
+join itself (§8.6):
 
-|                | Round 3 | After §8.2 | **Now (§8.1)** |
-| -------------- | ------- | ---------- | -------------- |
-| Block textures | 405     | 27         | **17**         |
-| Block models   | 255     | 17         | **23**         |
-| Templates      | 3       | 3          | **8**          |
-| Recipes        | ~90     | 30         | **43**         |
+|                | Round 3 | After §8.2 | After §8.1 | **Now (§8.6)** |
+| -------------- | ------- | ---------- | ---------- | -------------- |
+| Block textures | 405     | 27         | 17         | **21**         |
+| Block models   | 255     | 17         | 23         | **23**         |
+| Templates      | 3       | 3          | 8          | **8**          |
+| Recipes        | ~90     | 30         | 43         | **43**         |
 
-Seventeen files, and they are **one base coat plus sixteen role overlays**. A new block costs one file: an
-overlay. The base coat is shared by every block in the mod, so redrawing it redraws the whole set at once — which
-is the point, and also the reason the user chose to pick it last, once the recipes are final.
+Twenty-one files, and they are **one base coat in five tiles plus sixteen role overlays**. A new block still costs
+one file: an overlay. The base coat is shared by every block in the mod, so redrawing it redraws the whole set at
+once — which is the point, and also the reason the user chose to pick it last, once the recipes are final. §8.6
+raised the base coat's own cost from one file to five, and left every other number alone: the four extra tiles are
+chosen at render time, so no model names them and no model had to change.
 
-**Every one of the seventeen is a placeholder derived from the old oak set, not drawn.** The derivation was
+**Every one of the twenty-one is a placeholder derived from the old oak set, not drawn.** The derivation was
 mechanical: `overlay/<role>.png` is the pixels of the old decorated face that differed from that block's own
 undecorated side texture, and `base.png` is the old `storage_trim.png` unchanged. That gives something with the
 right silhouette in the right place, and it means the opacity column below is a genuinely useful signal — an
@@ -72,11 +75,32 @@ work at 16×16, with alpha, over a background it does not control, from eight bl
 
 ### 2.1 The base coat
 
-| File             | Used by                    | Tint           | Faces                      |
-| ---------------- | -------------------------- | -------------- | -------------------------- |
-| `block/base.png` | **every block in the mod** | `tintindex: 0` | all six, on every template |
+Five files, one authored and four derived. Only the first is named by a model; §8.6 picks between them per face —
+and, at an inside corner, per quarter of a face — from the neighbours a block has.
 
-_1 file._
+| File                       | Frame drawn on         | Used where                                              |
+| -------------------------- | ---------------------- | ------------------------------------------------------- |
+| `block/base.png`           | all four edges         | a lone block; also **every item icon and particle**     |
+| `block/base/row.png`       | top and bottom         | a horizontal run                                        |
+| `block/base/column.png`    | left and right         | a vertical run                                          |
+| `block/base/interior.png`  | nothing                | buried in a wall                                        |
+| `block/base/corner.png`    | the corner elbows only | an inside corner, the frame turning round a notch        |
+
+All five carry `tintindex: 0` by inheritance — they are drawn on the same quads, so the dye multiplies over
+whichever tile got chosen — and all five are on all six faces of every template.
+
+**`block/base.png` is the only one a model or a resource pack has to know about.** The other four reach the atlas
+through `assets/vstorage/atlases/blocks.json`, because nothing references them at bake time. A pack that replaces
+only `base.png` gets a mod whose lone blocks are repainted and whose walls are not, which is a legible half-way
+state rather than a crash.
+
+**The four derived ones come from `docs/dev/gen-base-coat-tiles.ps1`**, not from a drawing. It reads `base.png`,
+finds the fill in the middle and the inset band around it, and writes out the same picture with the relevant edges
+of the band replaced by fill. That works because the placeholder is a flat fill inside a uniform 1px border. It
+will **not** work on a real base coat with a bevel or a brushed field: when somebody draws one per §8.5, all five
+are drawn as a set and the script is deleted. See §5 below.
+
+_5 files._
 
 ### 2.2 Role overlays
 
@@ -149,13 +173,14 @@ they are not part of any texture, and `overlay/monitor.png` is the background th
 
 ### 2.4 Grand total
 
-| Group                 | Files  |
-| --------------------- | ------ |
-| Base coat             | 1      |
-| Role overlays         | 16     |
-| **Block textures**    | **17** |
-| Item textures (below) | 13     |
-| **Everything**        | **30** |
+| Group                       | Files  |
+| --------------------------- | ------ |
+| Base coat — authored        | 1      |
+| Base coat — derived (§8.6)  | 4      |
+| Role overlays               | 16     |
+| **Block textures**          | **21** |
+| Item textures (below)       | 13     |
+| **Everything**              | **34** |
 
 ---
 
@@ -245,6 +270,19 @@ and they are a separate block rather than a thinner trim for exactly this reason
 - **Draw the base coat undyed.** It carries the tint index; a saturated base coat cannot be dyed. Greys with a
   hint of the material's hue is the right register — look at how vanilla's own `white_wool` behaves under a banner
   tint.
+- **Draw all five base-coat tiles as one set, and delete the generator.** §8.6 needs the same frame with its
+  edges opened in four different combinations, and they only read as one surface if the frame's inner profile is
+  identical in all five. Draw `base.png` first — it is the lone block, the item icon and the particle — then take
+  its edges off rather than redrawing the middle. `docs/dev/gen-base-coat-tiles.ps1` can only do that while the
+  interior is a flat fill, so it goes the moment the interior has anything in it.
+  - The pixel to be careful with is **`corner.png`**. It is not "the frame with all edges off"; it is the frame's
+    *turn* — the pixels where a horizontal run's edge and a vertical run's edge would have met. Get it wrong and
+    every inside corner in a base has a notch or a spur, which is the one artefact of this whole system that a
+    player will notice from across a room.
+  - A worked example of the target, at a thicker frame than ours: Rechiseled's `copper_block_polished` (Fusion's
+    `pieced` layout, five tiles in one 80×16 strip). Its frame is 3px — an outer raised lip lit from the top-left,
+    then a 1px inverted line inside it so the middle reads as sunken — over a seamless 45° brushed field. **Look,
+    do not copy**: that repository ships no licence, so its pixels are not ours to take.
 - **Draw the overlays in their own colours.** They carry no tint index, so they are _not_ dyed, and they are the
   half of the block that is allowed to be saturated. That is the whole reason for the split.
 - **The overlay is what identifies the block.** A Storage Terminal, a Crafting Terminal, an Artisan Bench and a

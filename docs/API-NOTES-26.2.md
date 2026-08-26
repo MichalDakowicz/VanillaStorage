@@ -1028,3 +1028,66 @@ For §7's equipment card on the terminal. All verified against the decompiled `I
 - **`InputEvent.MouseScrollingEvent`** (NeoForge, game bus, client) carries `getScrollDeltaY()` and is
   cancellable with `setCanceled(true)`. Cancel it *only* when the gesture applied, or the player's hotbar scroll
   is stolen everywhere.
+
+## 35. Building a `BakedQuad` by hand, for the joining base coat (§8.6)
+
+All verified against the decompiled sources, not remembered. §8.6 needs to take a baked base-coat quad apart and
+emit quarter-quads pointing at a different sprite, and every piece of that turned out to be reachable without
+reflection or a mixin.
+
+- **`BakedQuad` is a `record`**, in `net.minecraft.client.resources.model.geometry`, so it can simply be
+  constructed:
+  ```java
+  new BakedQuad(pos0, pos1, pos2, pos3, uv0, uv1, uv2, uv3, direction, materialInfo, bakedNormals, bakedColors)
+  ```
+  Positions are `org.joml.Vector3fc` (use `Vector3f` to build one). There is a ten-argument convenience
+  constructor that defaults `bakedNormals` to `BakedNormals.UNSPECIFIED` and `bakedColors` to
+  `BakedColors.DEFAULT` — **prefer the twelve-argument one when copying an existing quad**, or a model that had
+  baked normals loses them.
+- **UVs are packed into a `long`, two floats per vertex.** The codec is
+  `net.minecraft.client.model.geom.builders.UVPair` — an unrelated-looking class for what it does:
+  ```java
+  long packed = UVPair.pack(u, v);
+  float u = UVPair.unpackU(packed);   // high 32 bits
+  float v = UVPair.unpackV(packed);   // low 32 bits
+  ```
+  These are *atlas* coordinates, not 0–16 model coordinates and not sprite-local ones.
+- **`TextureAtlasSprite` maps between the two.** `getU0()`/`getU1()`/`getV0()`/`getV1()` are the sprite's extent
+  in the atlas; `getU(float offset)` and `getV(float offset)` take an offset **in 0..1** and return the atlas
+  coordinate — the body is literally `u0 + (u1 - u0) * offset`. So moving a UV from one sprite to another of the
+  same pixel size is:
+  ```java
+  float local = (atlasU - from.getU0()) / (from.getU1() - from.getU0());
+  float moved = to.getU(local);
+  ```
+- **`BakedQuad.MaterialInfo` is a record too**, carrying `(sprite, layer, itemRenderType, tintIndex, shade,
+  lightEmission, ambientOcclusion)`. Swapping the sprite means copying the rest across. The six-argument
+  constructor is deprecated by NeoForge in favour of the seven-argument one.
+- **Sprite lookup at render time is `AtlasManager`**, not `Minecraft#getTextureAtlas`:
+  ```java
+  Minecraft.getInstance().getAtlasManager().get(new SpriteId(atlasLocation, Identifier));
+  ```
+  `SpriteId` is a record `(atlasLocation, texture)` in `net.minecraft.client.resources.model.sprite`;
+  `AtlasManager implements SpriteGetter`. **`TextureAtlas.LOCATION_BLOCKS` is `@Deprecated` in 26.2** with no
+  named replacement in the class — take the atlas from a sprite you already have
+  (`quad.materialInfo().sprite().atlasLocation()`) instead, which is more correct anyway.
+- **`FaceBakery.defaultFaceUV(from, to, facing)`** is where a face's implicit 0–16 UVs come from, and
+  `bakeQuad(...)` applies `modelState.inverseFaceTransformation(facing)` to them. That is the reason §8.6 derives
+  a face's u and v axes from the quad's own geometry rather than from a table: **a blockstate rotation rotates the
+  UVs**, so which world direction "right on the texture" means is not a property of the face.
+
+### Stitching a sprite no model references
+
+A sprite only reaches the atlas if something asks for it, and §8.6's four extra tiles are chosen at render time,
+so no model file names them. The vanilla answer is an atlas definition, and mod definitions are merged with
+vanilla's rather than replacing them — `assets/<namespace>/atlases/blocks.json`:
+
+```json
+{ "sources": [ { "type": "minecraft:directory", "source": "block/base", "prefix": "block/base/" } ] }
+```
+
+`DirectoryLister` is `record (String sourcePath, String idPrefix)` with the JSON field names **`source`** and
+**`prefix`** (not `source_path`/`id_prefix`). It builds `FileToIdConverter("textures/" + source, ".png")`, so
+`textures/block/base/interior.png` becomes the sprite `<namespace>:block/base/interior`. The registered source
+types are in `SpriteSources.bootstrap()`: `single`, `directory`, `filter`, `unstitch`, `paletted_permutations`,
+plus whatever NeoForge's `RegisterSpriteSourcesEvent` adds.

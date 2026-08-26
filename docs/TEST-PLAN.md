@@ -126,6 +126,38 @@ Build the base and check the ten things that changed in the last round. If this 
 | 24 ★ | Hub screen → Diagnostics, with a job running and a Resonator placed                  | Rows for **Crafting jobs** and **Wireless reach**. Neither existed before                                                 |                                                |
 | 25 ★ | Same screen with no jobs and no wireless blocks                                      | Those two rows are **absent**, not showing zero                                                                           |                                                |
 
+## 1D. The joining base coat (§8.6) ★ all new — ~6 min, no play time
+
+Round 6's only feature. **Every row is looking at a texture**, so do them with the sun up and the blocks unpainted
+unless a row says otherwise. The art is still the placeholder 1px border, so a "join" looks like *the border going
+away along that edge* — not like a seam or a bevel. If you cannot see the border at all, that is row 214 failing.
+
+| #     | Do                                                                                                    | Expect                                                                                                                        | Result |
+| ----- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 214 ★ | Place **one** Storage Trim on the ground, on its own, and look at it                                  | All four edges of every face have the border. Exactly as it looked before this round                                          |        |
+| 215 ★ | Place a second trim beside it                                                                         | The border **disappears along the join** on both blocks. The outside of the pair still has its border all the way round       |        |
+| 216 ★ | Extend to a straight run of five                                                                      | One continuous frame round the whole run. **No border lines inside it anywhere**                                              |        |
+| 217 ★ | Build a solid 3×3 wall of trims                                                                       | The middle block has no border on the face you are looking at. The eight round it are framed only on the outside              |        |
+| 218 ★ | Take the **middle** block of that 3×3 out                                                             | The hole is outlined. The four diagonal blocks each show a **single corner pixel** turning the frame round it                 |        |
+| 219 ★ | Look at the same wall from the side and from above                                                     | Same behaviour on every face. In particular the **top** face of the run is framed as one strip, not per block                 |        |
+| 220 ★ | Put a **Storage Terminal** in the middle of a trim wall                                                | Its frame joins the trims. Its screen overlay is **unchanged and still on its front** — the join must not move or hide it     |        |
+| 221 ★ | Rotate that terminal to face each of the four directions (break and replace)                           | The join is correct in all four. **This is the row that catches a UV-rotation bug** — a wrong one shows a border on a joined edge, or a missing one on a lone edge |        |
+| 222 ★ | Dye half of a straight run red, leave the rest undyed                                                  | The frame **breaks exactly at the colour change**: both halves are framed along that join                                     |        |
+| 223 ★ | Dye the other half red too                                                                            | The frame closes up again into one run                                                                                        |        |
+| 224 ★ | Dye one block blue in the middle of a red run                                                          | Frames on both sides of it, and round the blue block itself                                                                   |        |
+| 225 ★ | Facade one block in the middle of a joined run with any vanilla block                                  | The facaded block draws the donor whole; its **neighbours close their frames against it**                                     |        |
+| 226 ★ | Strip that facade off (§8.3)                                                                           | The run joins back up immediately, no relog                                                                                   |        |
+| 227 ★ | Hide a face on a joined block with the Paint Brush's face screen                                       | The **overlay** goes; the joining frame stays exactly as it was. Hiding a decoration may not revert the frame                 |        |
+| 228 ★ | Build a run that **crosses a chunk boundary** (F3 for the border), then break a block on one side      | Both sides update. A stale join line on the far side of the seam is the bug this row exists for                                |        |
+| 229 ★ | Place a **cable** (any) beside a joined trim run                                                       | The cable is untouched — core and arms, no join line — and the trim beside it **keeps** its border on that face               |        |
+| 230 ★ | Place a **Storage Monitor** flat against a joined trim wall                                            | Same: the monitor is unaffected and the trim behind/beside it stays framed towards it                                         |        |
+| 231 ★ | Place an **Armory Rack** and a **Backpack Dock** beside a joined run                                   | Neither joins. Both keep their own frame, and the run frames itself against them                                              |        |
+| 232 ★ | Look at any trim in your **hand, hotbar and the JEI list**                                             | The item icon is the **lone block** picture, all four edges framed, whatever the world looks like                             |        |
+| 233 ★ | Break a joined block and watch the particles                                                           | Particles look like the base coat, same as before. Nothing missing-texture purple                                             |        |
+| 234 ★ | Save and quit to title, reload the world, look at the same wall                                        | Identical. Joins are derived from blockstates, so a reload must change nothing                                                |        |
+| 235 ★ | Build a 10×10 wall of trims and watch F3's frame time while placing the last few                       | No stutter beyond what placing any block costs. **This is the §10 row** — a wall must not get slower as it grows              |        |
+| 236 ★ | Turn `colorSegregation` **on** in the config, restart, look at a mixed-dye run                         | The frame still breaks at the colour change, and now the network does too (`/vstorage graph` shows two networks)              |        |
+
 ---
 
 # Lane 2 — The backlog

@@ -924,7 +924,7 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 
 ---
 
-## 8. Cosmetics: one base coat, faces, facades, dyes
+## 8. Cosmetics: one base coat, faces, facades, dyes, joins
 
 *Rewritten in round 4. The three decisions behind it were the user's, and they change this section more than
 anything since the first draft: **one base coat for the whole mod**, appearance comes from **facades only**, and
@@ -1081,6 +1081,89 @@ carries the tint index and the dye is multiplied over it at render time, so a sa
 convincingly. **The overlays carry no tint index at all**, which is the point of the split: a dyed terminal tints
 its frame and keeps its screen the colour it was drawn. See `docs/TEXTURES.md` for the full inventory and the
 per-face detail.
+
+### 8.6 The base coat joins itself
+
+*(Round 6, the user's request: "i would love to make the blocks connected".)* A run of our blocks draws as **one
+continuous frame** rather than as a stack of separately-framed boxes. A storage wall reads as a wall; the join
+lines appear only at the edges of the run and around the notches in it.
+
+**One authored texture becomes five.** §8.1 made the base coat a single file shared by every block in the mod, and
+that is exactly what makes this cheap — the whole mod's connected frame is five 16×16 pictures, not five per
+block and not the classic forty-seven per block:
+
+| Tile | Frame drawn on | Used where |
+| --- | --- | --- |
+| `block/base` | all four edges | a block standing on its own — also every item icon and every particle |
+| `block/base/row` | top and bottom | a horizontal run |
+| `block/base/column` | left and right | a vertical run |
+| `block/base/interior` | nothing | buried in a wall |
+| `block/base/corner` | the corner elbows only | an inside corner, the frame turning round a notch |
+
+**A face is drawn as four quadrants, not as one of forty-seven whole tiles.** Each quadrant asks three questions —
+is the neighbour along u joined, along v, and diagonally between them — and those eight combinations map onto the
+five pictures above. Forty-seven tiles would be forty-seven pictures to draw and to keep mutually consistent for
+ever, against five. A face whose four quadrants agree is emitted as the single quad it was baked with, which is
+almost every face in a real base, so a wall of trims stays at six quads a block and only the blocks at a corner
+pay for four (§10).
+
+#### What joins
+
+Two neighbouring blocks join when **all** of these hold:
+
+- both are ours, carry the `color` blockstate, and want to join — which leaves out the Armory Rack and the
+  Backpack Dock (no `color`, not on the wiring graph, furniture rather than wiring) and the Storage Monitor (a
+  two-pixel plate with no 16×16 frame to continue into);
+- **neither is a cable.** A cable is a six-pixel core and three arms; a join line drawn across that reads as
+  damage (§4.16);
+- **neither is wearing a facade.** A facade replaces the base coat (§8.1), so there is no frame of ours on either
+  side of the join;
+- **their dyes are equal.**
+
+That last one is the interesting one, because the rule asked for was *same network*, and for the neighbours a
+connected texture looks at, **same dye and same network are the same predicate**:
+
+- `NetworkGraphData.connects` joins two *face-adjacent* positions unless a cable cut separates them or
+  `colorSegregation` says their colours may not meet. A network is one connected component of exactly that
+  relation (§3.3), so between adjacent blocks "same network" has no input beyond cuts and colour — there is no
+  traversal to do.
+- Cuts are a cable gesture (§4.16) and cables never join a base coat, so cuts drop out.
+- With `colorSegregation` on, the graph joins colours that *may* meet, which includes undyed to anything. This
+  test wants them *equal*, which is stricter — so every join drawn is a join the graph also made. With the option
+  off the graph joins everything adjacent and it holds trivially. The stricter test is also the visually correct
+  one: a frame line that vanishes across a colour change reads as a missing texture, not as a join.
+- The twelve diagonal neighbours are not face-adjacent, so none of the above reaches them directly. It does not
+  have to. **The diagonal is only consulted when both of that quadrant's edges are already joined** — that is a
+  property of the tile table, pinned by `BaseCoatTileTest.diagonalOnlyMattersInsideACorner` — and those two edges
+  are an L of face-adjacent same-dye blocks that reaches the diagonal. So wherever the answer can depend on a
+  diagonal, that diagonal is on this block's network.
+
+The consequence is worth stating plainly, because it is the reason this is not a §10 risk: **there is no client
+copy of the wiring graph, no sync packet, and no re-mesh when a network merges or splits.** Every input is a
+blockstate, and vanilla already re-meshes a chunk section when one of those changes — including the neighbouring
+section across a chunk boundary, which is what makes a wall update on both sides of a seam with nothing being told
+to invalidate. Sending the network id would also have been wrong on its own terms: `WiringGraph` renumbers
+components on every merge, so the id is not stable enough to key a mesh on.
+
+#### What it deliberately does not do
+
+- **It does not signal network health.** A wall with no hub, or with two, still draws as one wall. Inertness is
+  said with a red outline and a chat line (§3.3, §8.4). A texture that quietly changed shape when a hub broke
+  would be a diagnostic nobody could read, and §8.4's promise is that appearance never hides the network from you
+  — not that appearance reports on it.
+- **It does not join to a facade, or to vanilla chests and barrels.** A cluster of vanilla containers is the mod's
+  core metaphor (§3.1) but their textures are not ours to redraw.
+- **It has no config toggle.** One appearance, and the way to break a wall up deliberately is to dye part of it —
+  which is a gesture that already exists, is visible in the world, and under `colorSegregation` already means
+  something.
+
+#### Where the art stands
+
+`block/base` is still the placeholder inherited from `storage_trim.png` — a one-pixel border on a flat fill — and
+the other four are **derived from it mechanically** by `docs/dev/gen-base-coat-tiles.ps1`, the same way the role
+overlays in `docs/TEXTURES.md` were. That is deliberate: four hand-drawn variants of a placeholder is four things
+to redraw twice. The generator works only while the base coat is a flat fill inside a uniform inset band; the
+moment somebody draws a real base coat per §8.5, all five have to be drawn as a set and the script goes.
 
 ---
 
