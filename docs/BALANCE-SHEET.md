@@ -9,7 +9,7 @@ out of date.
 |                      |                                                          |
 | -------------------- | -------------------------------------------------------- |
 | **Registered**       | 23 blocks, 13 items — 36 things                          |
-| **Recipes**          | 55 files: 46 crafting, 9 `vstorage:uncraft`              |
+| **Recipes**          | 45 files: 36 crafting, 9 `vstorage:uncraft`              |
 | **Textures**         | 30 files: 1 base coat, 16 role overlays, 13 item sprites |
 | **Block-item icons** | none needed — every block item uses its own block model  |
 
@@ -84,7 +84,7 @@ is a pattern nobody should have to learn.
 
 ### Storage Chip
 
-> The single gate the whole mod is priced in. **31 of the 46 crafting recipes take at least one**, so this recipe is the master dial: change it and the entire curve moves with it.
+> The single gate the whole mod is priced in. **31 of the 36 crafting recipes take at least one**, so this recipe is the master dial: change it and the entire curve moves with it.
 
 |             |                                                                                                                 |
 | ----------- | --------------------------------------------------------------------------------------------------------------- |
@@ -741,17 +741,22 @@ four plain Cables and the yield multiplied by four; everything between the corne
 recipes sit side by side in JEI and read as the same craft at two thicknesses. The corners were always the tier
 dial and never carried meaning — this is what that slot is for.
 
-**And the ratio is derived, not chosen.** Four cables come out of the same non-corner materials as one block, so
-the conversion between them can only be **four cables to one block, in both directions**. Any other number is
-free material: at 2:1 you would craft four cables, convert to two blocks, and have doubled everything but the
-corners.
+**There is no conversion between a cable and its block, in either direction.** Every cable is crafted, and only
+crafted — six recipes for six blocks, and that is the whole of §2.6. The pairs that used to exist are gone for two
+reasons. They were never recipes, only a mirror, so they gave a reader nothing the block's own grid did not
+already say. And a two-way swap is a standing exploit surface: the yields on the two sides have to stay exactly
+reciprocal or the pair prints material, and the version this replaces had already broken that — one block in for
+two cables out, one cable back for one block, which multiplies chips without limit. A rule nobody can violate is
+better than an invariant somebody has to remember.
 
-⚠ **The reciprocity is the invariant, not the number 4.** One block in for _n_ cables out means it must take _n_
-cables to get the block back. The table this replaces broke that — one block for two cables, one cable back for
-one block — which multiplies chips without limit. If a yield changes, both directions change with it.
+⚠ **The consequence, stated plainly: a cube and its cable are separate crafts, and the chip does not come back.**
+Turn an Import Node into a run of Import Cable and you craft the cable from scratch; the node stays a node. §4.16
+still says a Link Cable _is_ a Storage Link, and that remains true of what they **do** — same graph, same rules,
+same marking — but it is no longer a claim that one becomes the other in your inventory. Placement is now the
+decision, made once, at craft time.
 
-The **plain Cable is the exception and the primitive**: nothing slimmer exists to put in its corners, so it has
-a recipe of its own shape and does not convert with the Storage Trim at all. The five below are built out of it.
+The **plain Cable is the primitive**: nothing slimmer exists to put in its corners, so it has a recipe of its own
+shape rather than a borrowed one. The five below are built out of it.
 
 **Every functional linking or IO block has a cable form, and nothing else does** — not the hub, not
 either terminal, not the benches, the rack, the monitor or the wireless blocks. Those are things you
@@ -833,42 +838,6 @@ that it is also the corner material for the other five now, so halving it raises
 
 The Storage Link yields two, so its cable form yields eight — the only one of the five that does. Everything but the corners is the Storage Link's recipe unchanged.
 
-**Shapeless** · yields **4** · from the block · `recipe/link_cable_from_block.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│ Storage Link  │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend       | Item                    | ×   |
-| ------------ | ----------------------- | --- |
-| Storage Link | `vstorage:storage_link` | 1   |
-
-**Shapeless** · and back again · `recipe/storage_link_from_cable.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│  Link Cable   │  Link Cable   │  Link Cable   │
-├───────────────┼───────────────┼───────────────┤
-│  Link Cable   │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend     | Item                  | ×   |
-| ---------- | --------------------- | --- |
-| Link Cable | `vstorage:link_cable` | 4   |
-
 ---
 
 #### Tool Cable
@@ -901,42 +870,6 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 | Iron         | `minecraft:iron_ingot`     | 2   |
 | Iron Block   | `minecraft:iron_block`     | 1   |
 | Storage Chip | `vstorage:storage_chip`    | 1   |
-
-**Shapeless** · yields **4** · from the block · `recipe/tool_cable_from_block.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│   Tool Link   │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend    | Item                 | ×   |
-| --------- | -------------------- | --- |
-| Tool Link | `vstorage:tool_link` | 1   |
-
-**Shapeless** · and back again · `recipe/tool_link_from_cable.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│  Tool Cable   │  Tool Cable   │  Tool Cable   │
-├───────────────┼───────────────┼───────────────┤
-│  Tool Cable   │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend     | Item                  | ×   |
-| ---------- | --------------------- | --- |
-| Tool Cable | `vstorage:tool_cable` | 4   |
 
 ---
 
@@ -973,42 +906,6 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 
 **This is the cheapest way to own an import face in the mod**, and deliberately so: four of them for one node's materials. §4.16 wants a cable to be the shape you use for a run, so a run has to be cheaper per face than a wall of cubes.
 
-**Shapeless** · yields **4** · from the block · `recipe/import_cable_from_block.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│  Import Node  │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend      | Item                   | ×   |
-| ----------- | ---------------------- | --- |
-| Import Node | `vstorage:import_node` | 1   |
-
-**Shapeless** · and back again · `recipe/import_node_from_cable.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│ Import Cable  │ Import Cable  │ Import Cable  │
-├───────────────┼───────────────┼───────────────┤
-│ Import Cable  │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend       | Item                    | ×   |
-| ------------ | ----------------------- | --- |
-| Import Cable | `vstorage:import_cable` | 4   |
-
 ---
 
 #### Export Cable
@@ -1041,42 +938,6 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 | Iron         | `minecraft:iron_ingot`  | 2   |
 | Dropper      | `minecraft:dropper`     | 1   |
 | Storage Chip | `vstorage:storage_chip` | 1   |
-
-**Shapeless** · yields **4** · from the block · `recipe/export_cable_from_block.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│  Export Node  │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend      | Item                   | ×   |
-| ----------- | ---------------------- | --- |
-| Export Node | `vstorage:export_node` | 1   |
-
-**Shapeless** · and back again · `recipe/export_node_from_cable.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│ Export Cable  │ Export Cable  │ Export Cable  │
-├───────────────┼───────────────┼───────────────┤
-│ Export Cable  │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend       | Item                    | ×   |
-| ------------ | ----------------------- | --- |
-| Export Cable | `vstorage:export_cable` | 4   |
 
 ---
 
@@ -1112,42 +973,6 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 | Storage Chip | `vstorage:storage_chip`    | 1   |
 
 The one place the mirror is not literal: the Stock Node has an **Export Node** in the middle and this has an **Export Cable**, because the slim form of a thing built out of another thing should be built out of that thing's slim form. It is also why this is the only cable whose chip cost is not a clean fraction.
-
-**Shapeless** · yields **4** · from the block · `recipe/stock_cable_from_block.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│  Stock Node   │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend     | Item                  | ×   |
-| ---------- | --------------------- | --- |
-| Stock Node | `vstorage:stock_node` | 1   |
-
-**Shapeless** · and back again · `recipe/stock_node_from_cable.json`
-
-```text
-┌───────────────┬───────────────┬───────────────┐
-│  Stock Cable  │  Stock Cable  │  Stock Cable  │
-├───────────────┼───────────────┼───────────────┤
-│  Stock Cable  │               │               │
-├───────────────┼───────────────┼───────────────┤
-│               │               │               │
-└───────────────┴───────────────┴───────────────┘
-```
-
-_Shapeless — the layout above is only a way of drawing it; any arrangement crafts._
-
-| Legend      | Item                   | ×   |
-| ----------- | ---------------------- | --- |
-| Stock Cable | `vstorage:stock_cable` | 4   |
 
 ---
 
@@ -1623,35 +1448,35 @@ per monitor would price a label board like a warehouse.
 
 Paste over §12's table. Everything here is what the grids above say; nothing is rounded.
 
-| Item                           | Sketch                                                                                                                                                                |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Storage Chip**               | amethyst shard + copper ingot + redstone                                                                                                                              |
-| Storage Trim ×4                | 4 copper blocks + 4 copper nuggets + redstone                                                                                                                         |
-| Storage Link ×2                | 2 copper blocks + 4 iron + 2 chests + chip                                                                                                                            |
-| **Network Hub**                | **4 chips** + 2 redstone blocks + copper block + diamond + amethyst block                                                                                             |
-| Storage Terminal               | chest + chip + comparator + 2 redstone + 4 copper                                                                                                                     |
-| Crafting Terminal              | Storage Terminal + crafting table + chip + 2 redstone + 4 copper                                                                                                      |
-| Artisan Bench                  | crafter + 2 chips + redstone block + iron block + 4 copper                                                                                                            |
-| Salvage Bench                  | grindstone + iron block + 2 iron + chip + 4 copper                                                                                                                    |
-| Resonator                      | amethyst block + 3 amethyst shards + chip + 4 copper                                                                                                                  |
-| Beacon Uplink                  | Resonator + diamond block + 2 diamonds + 4 amethyst blocks + chip (plus the beacon: 164 mineral blocks)                                                               |
-| Echo Anchor                    | 4 echo shards + 4 amethyst blocks + chip                                                                                                                              |
-| Tool Link                      | iron block + 2 iron + amethyst shard + chip + 4 copper (one recipe — see §4.10 on why not per station)                                                                |
-| Storage Monitor                | item frame + glass pane + 2 iron + chip + 4 copper                                                                                                                    |
-| Armory Rack                    | chest + iron block + 2 iron + chip + 4 copper                                                                                                                         |
-| Backpack Dock                  | chest + 3 leather + chip + 4 copper                                                                                                                                   |
-| Import / Export Node           | hopper / dropper + 2 iron + redstone + chip + 4 copper                                                                                                                |
-| Stock Node                     | Export Node + comparator + 2 redstone blocks + chip + 4 copper                                                                                                        |
-| Tuner                          | amethyst shard + iron ingot + stick, in a column                                                                                                                      |
-| Paint Brush                    | any wool + copper ingot + stick, in a column (§8.3 — still the cheapest tool in the mod)                                                                              |
-| Storage Manual                 | book + chip                                                                                                                                                           |
-| Config Card ×4                 | 4 paper + chip                                                                                                                                                        |
-| Wireless Terminal              | Storage Terminal + ender pearl + 2 amethyst blocks + chip                                                                                                             |
-| Wireless Crafting Terminal     | Wireless Terminal + crafting table + chip (§4.12 — an upgrade of the plain one, not a parallel branch)                                                                |
-| The five crafting upgrades     | chip + amethyst shard + bookshelf / lapis block / redstone block / copper block / iron block                                                                          |
-| Backpack Terminal Upgrade      | Sophisticated upgrade base + chip + amethyst block                                                                                                                    |
-| **Cable** (§4.16)              | 6 copper ingots around 1 redstone → **16** — the rail shape, and no conversion with the Storage Trim                                                                  |
-| **The five functional cables** | **their block's recipe with Cables in the corners, four out** (the Link's eight), and a 4:1 conversion with the block both ways — Link, Tool Link and the three nodes |
+| Item                           | Sketch                                                                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Storage Chip**               | amethyst shard + copper ingot + redstone                                                                                                                                 |
+| Storage Trim ×4                | 4 copper blocks + 4 copper nuggets + redstone                                                                                                                            |
+| Storage Link ×2                | 2 copper blocks + 4 iron + 2 chests + chip                                                                                                                               |
+| **Network Hub**                | **4 chips** + 2 redstone blocks + copper block + diamond + amethyst block                                                                                                |
+| Storage Terminal               | chest + chip + comparator + 2 redstone + 4 copper                                                                                                                        |
+| Crafting Terminal              | Storage Terminal + crafting table + chip + 2 redstone + 4 copper                                                                                                         |
+| Artisan Bench                  | crafter + 2 chips + redstone block + iron block + 4 copper                                                                                                               |
+| Salvage Bench                  | grindstone + iron block + 2 iron + chip + 4 copper                                                                                                                       |
+| Resonator                      | amethyst block + 3 amethyst shards + chip + 4 copper                                                                                                                     |
+| Beacon Uplink                  | Resonator + diamond block + 2 diamonds + 4 amethyst blocks + chip (plus the beacon: 164 mineral blocks)                                                                  |
+| Echo Anchor                    | 4 echo shards + 4 amethyst blocks + chip                                                                                                                                 |
+| Tool Link                      | iron block + 2 iron + amethyst shard + chip + 4 copper (one recipe — see §4.10 on why not per station)                                                                   |
+| Storage Monitor                | item frame + glass pane + 2 iron + chip + 4 copper                                                                                                                       |
+| Armory Rack                    | chest + iron block + 2 iron + chip + 4 copper                                                                                                                            |
+| Backpack Dock                  | chest + 3 leather + chip + 4 copper                                                                                                                                      |
+| Import / Export Node           | hopper / dropper + 2 iron + redstone + chip + 4 copper                                                                                                                   |
+| Stock Node                     | Export Node + comparator + 2 redstone blocks + chip + 4 copper                                                                                                           |
+| Tuner                          | amethyst shard + iron ingot + stick, in a column                                                                                                                         |
+| Paint Brush                    | any wool + copper ingot + stick, in a column (§8.3 — still the cheapest tool in the mod)                                                                                 |
+| Storage Manual                 | book + chip                                                                                                                                                              |
+| Config Card ×4                 | 4 paper + chip                                                                                                                                                           |
+| Wireless Terminal              | Storage Terminal + ender pearl + 2 amethyst blocks + chip                                                                                                                |
+| Wireless Crafting Terminal     | Wireless Terminal + crafting table + chip (§4.12 — an upgrade of the plain one, not a parallel branch)                                                                   |
+| The five crafting upgrades     | chip + amethyst shard + bookshelf / lapis block / redstone block / copper block / iron block                                                                             |
+| Backpack Terminal Upgrade      | Sophisticated upgrade base + chip + amethyst block                                                                                                                       |
+| **Cable** (§4.16)              | 6 copper ingots around 1 redstone → **16** — the rail shape, and no conversion with the Storage Trim                                                                     |
+| **The five functional cables** | **their block's recipe with Cables in the corners, four out** (the Link's eight) — Link, Tool Link and the three nodes. No conversion with the block in either direction |
 
 §12's closing line — _"Trims are deliberately cheap. The real gates are the hub, the Tool Links, and the beacon
 tier"_ — is now half true and needs rewriting with it. The hub and the beacon tier are still the gates; the Tool
@@ -1725,8 +1550,9 @@ occupant:
 **Every cable is a quarter of its cube, and that is the design rather than a discount.** §4.16's argument is
 that a cable is the shape you use for a _run_ and a cube is the shape you use for a _point_, so a run has to be
 cheaper per face or nobody would ever build one. Four out of the same non-corner materials is what makes a
-hundred-block import bus affordable, and it is also what fixes the conversion at 4:1 (§2.6). The plain Cable is
-the only one that pays nothing, because the Storage Trim it stands beside pays nothing either.
+hundred-block import bus affordable. Nothing converts either way (§2.6), so that four is the only route to a
+cable and the only number that matters. The plain Cable is the only one that pays nothing, because the Storage
+Trim it stands beside pays nothing either.
 
 The Hub being alone at 4 is the point: it is the one block nothing works without (§4.1), so it should be the one
 recipe a player has to save up for, and the four chips in its corners say so at a glance in JEI.
