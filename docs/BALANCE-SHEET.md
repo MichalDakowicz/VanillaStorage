@@ -58,9 +58,10 @@ Three more things the shape cannot say. **The Storage Trim is the one block with
 chip, no identity ingredient, four copper blocks around a redstone, which is what wiring should look like. **The
 plain Cable does not use the position rule at all**, because it is not priced like a block: it is six copper in
 two columns around a redstone for sixteen, the vanilla rail shape, and a bulk recipe has no room for a tier dial
-in its corners (§2.6). And **items are not shaped like blocks**: the two hand tools are a vanilla tool column, the two wireless terminals a column
-and a plus, and anything that is a chip plus one vanilla partner stays shapeless, because a two-ingredient shape
-is a pattern nobody should have to learn.
+in its corners (§2.6). And **items are not shaped like blocks**: the two hand tools run on a **diagonal**, head at the top right and haft at the
+bottom left — the way a brush or a wand is held rather than the way a pickaxe is crafted — the two wireless
+terminals are a plus and a ring, and anything that is a chip plus one vanilla partner stays shapeless, because a
+two-ingredient shape is a pattern nobody should have to learn.
 
 ### Find a thing
 
@@ -84,14 +85,14 @@ is a pattern nobody should have to learn.
 
 ### Storage Chip
 
-> The single gate the whole mod is priced in. **31 of the 36 crafting recipes take at least one**, so this recipe is the master dial: change it and the entire curve moves with it.
+> The single gate the whole mod is priced in. **30 of the 36 crafting recipes take at least one**, so this recipe is the master dial: change it and the entire curve moves with it.
 
-|             |                                                                                                                 |
-| ----------- | --------------------------------------------------------------------------------------------------------------- |
-| **Stack**   | 64                                                                                                              |
-| **Texture** | `item/storage_chip.png`                                                                                         |
-| **Art**     | drawn                                                                                                           |
-| **Used by** | 31 recipes — the 21 blocks that are neither the Storage Trim nor the plain Cable, and ten of the thirteen items |
+|             |                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Stack**   | 64                                                                                                                              |
+| **Texture** | `item/storage_chip.png`                                                                                                         |
+| **Art**     | drawn                                                                                                                           |
+| **Used by** | 30 recipes — the 20 blocks that are none of the Storage Trim, the plain Cable or the Armory Rack, and ten of the thirteen items |
 
 **Shapeless** · `recipe/storage_chip.json`
 
@@ -312,7 +313,7 @@ Four per craft is what makes a wall of it affordable. It is also the block a fac
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│  Copper       │ Redstone Blk. │  Copper       │
+│  Copper       │ Redstone Blk  │  Copper       │
 ├───────────────┼───────────────┼───────────────┤
 │ Storage Chip  │    Crafter    │  Storage Chip │
 ├───────────────┼───────────────┼───────────────┤
@@ -326,6 +327,7 @@ Four per craft is what makes a wall of it affordable. It is also the block a fac
 | Redstone Blk | `minecraft:redstone_block` | 1   |
 | Storage Chip | `vstorage:storage_chip`    | 2   |
 | Crafter      | `minecraft:crafter`        | 1   |
+| Iron Block   | `minecraft:iron_block`     | 1   |
 
 A crafter in the middle, which is the honest answer to what an Artisan Bench is — and it no longer eats a Crafting Terminal on the way, because §12's chain (Terminal → Crafting Terminal → Bench) meant a player who wanted the bench had to craft two screens they would then wall up behind it. Its four upgrade slots take the five items in §3.3.
 
@@ -460,19 +462,20 @@ Eleven diamonds and twenty-three amethyst shards makes this the dearest recipe i
 ┌───────────────┬───────────────┬───────────────┐
 │ Amethyst Blk  │  Echo Shard   │ Amethyst Blk  │
 ├───────────────┼───────────────┼───────────────┤
-│  Echo Shard   │  Echo Shard   │  Echo Shard   │
+│  Echo Shard   │  Netherite    │  Echo Shard   │
 ├───────────────┼───────────────┼───────────────┤
 │ Amethyst Blk  │ Storage Chip  │ Amethyst Blk  │
 └───────────────┴───────────────┴───────────────┘
 ```
 
-| Legend       | Item                       | ×   |
-| ------------ | -------------------------- | --- |
-| Amethyst Blk | `minecraft:amethyst_block` | 4   |
-| Echo Shard   | `minecraft:echo_shard`     | 4   |
-| Storage Chip | `vstorage:storage_chip`    | 1   |
+| Legend       | Item                        | ×   |
+| ------------ | --------------------------- | --- |
+| Amethyst Blk | `minecraft:amethyst_block`  | 4   |
+| Echo Shard   | `minecraft:echo_shard`      | 3   |
+| Netherite    | `minecraft:netherite_ingot` | 1   |
+| Storage Chip | `vstorage:storage_chip`     | 1   |
 
-Echo shards are Ancient City loot only, so this is the one block in the mod gated by exploration rather than by mining — four shards you cannot farm, in a cross around a fifth. The four amethyst block corners are what puts it in the wireless family rather than in the fixtures.
+**Two gates that are not materials, in one recipe.** Echo shards are Ancient City loot and cannot be farmed; the netherite ingot in the middle is four scrap out of the Nether. Nothing else in the mod asks for two separate pieces of exploration, which is right for the one block that reaches across dimensions — you have to have been to the places it lets you stop travelling to. The four amethyst block corners keep it in the wireless family rather than the fixtures, and three shards are what is left of the cross now that the centre is the dearer thing.
 
 ---
 
@@ -530,9 +533,9 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│    Copper     │  Glass Pane   │    Copper     │
+│    Copper     │  Comparator   │    Copper     │
 ├───────────────┼───────────────┼───────────────┤
-│     Iron      │  Item Frame   │     Iron      │
+│   Glass Pane  │  Item Frame   │   Glass Pane  │
 ├───────────────┼───────────────┼───────────────┤
 │    Copper     │ Storage Chip  │    Copper     │
 └───────────────┴───────────────┴───────────────┘
@@ -541,8 +544,8 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 | Legend       | Item                     | ×   |
 | ------------ | ------------------------ | --- |
 | Copper       | `minecraft:copper_ingot` | 4   |
-| Glass Pane   | `minecraft:glass_pane`   | 1   |
-| Iron         | `minecraft:iron_ingot`   | 2   |
+| Comparator   | `minecraft:comparator`   | 1   |
+| Glass Pane   | `minecraft:glass_pane`   | 2   |
 | Item Frame   | `minecraft:item_frame`   | 1   |
 | Storage Chip | `vstorage:storage_chip`  | 1   |
 
@@ -556,7 +559,7 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 |               |                                                |
 | ------------- | ---------------------------------------------- |
-| **Chips**     | 1                                              |
+| **Chips**     | **0** — the user's call; see §5                |
 | **Model**     | `vs_cube_faced` — full cube, oriented          |
 | **Overlay**   | `overlay/rack.png`, **front only**             |
 | **Textures**  | `block/base.png` (tinted) + `overlay/rack.png` |
@@ -566,23 +569,21 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│    Copper     │  Iron Block   │    Copper     │
+│    Copper     │     Iron      │    Copper     │
 ├───────────────┼───────────────┼───────────────┤
 │     Iron      │     Chest     │     Iron      │
 ├───────────────┼───────────────┼───────────────┤
-│    Copper     │ Storage Chip  │    Copper     │
+│    Copper     │     Iron      │    Copper     │
 └───────────────┴───────────────┴───────────────┘
 ```
 
-| Legend       | Item                     | ×   |
-| ------------ | ------------------------ | --- |
-| Copper       | `minecraft:copper_ingot` | 4   |
-| Iron Block   | `minecraft:iron_block`   | 1   |
-| Iron         | `minecraft:iron_ingot`   | 2   |
-| Chest        | `#chest`                 | 1   |
-| Storage Chip | `vstorage:storage_chip`  | 1   |
+| Legend | Item                     | ×   |
+| ------ | ------------------------ | --- |
+| Copper | `minecraft:copper_ingot` | 4   |
+| Iron   | `minecraft:iron_ingot`   | 4   |
+| Chest  | `#chest`                 | 1   |
 
-It has a chip now. It was the only block in the mod whose recipe contained none, and so the only one you could craft and place with no network in the world at all — which cannot be right for a block whose entire function is network storage. See §5.
+**No chip, deliberately — the rack is a better chest before it is a network block.** It is the only block in the mod you can craft and place with nothing else built, and the argument for it is the one that makes a chest a chest: the rack's own job is holding non-stackables densely, and the network is what makes that job _reachable_ rather than what makes it work. Four copper, four iron and a chest buys the furniture; a Storage Link touching it buys the indexing. See §5 — this reverses the verdict that section used to carry.
 
 ---
 
@@ -994,11 +995,11 @@ The one place the mirror is not literal: the Stock Node has an **Export Node** i
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│               │   Amethyst    │               │
+│               │               │    Amethyst   │
 ├───────────────┼───────────────┼───────────────┤
 │               │     Iron      │               │
 ├───────────────┼───────────────┼───────────────┤
-│               │     Stick     │               │
+│   Stick       │               │               │
 └───────────────┴───────────────┴───────────────┘
 ```
 
@@ -1024,11 +1025,11 @@ The one place the mirror is not literal: the Stock Node has an **Export Node** i
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│               │     Wool      │               │
+│               │               │     Wool      │
 ├───────────────┼───────────────┼───────────────┤
 │               │    Copper     │               │
 ├───────────────┼───────────────┼───────────────┤
-│               │     Stick     │               │
+│     Stick     │               │               │
 └───────────────┴───────────────┴───────────────┘
 ```
 
@@ -1083,13 +1084,13 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 | **Texture** | `item/config_card.png` |
 | **Art**     | drawn                  |
 
-**Shapeless** · yields **4** · `recipe/config_card.json`
+**Shapeless** · `recipe/config_card.json`
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│     Paper     │     Paper     │     Paper     │
+│     Paper     │  Storage Chip │               │
 ├───────────────┼───────────────┼───────────────┤
-│     Paper     │ Storage Chip  │               │
+│               │               │               │
 ├───────────────┼───────────────┼───────────────┤
 │               │               │               │
 └───────────────┴───────────────┴───────────────┘
@@ -1099,10 +1100,10 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 
 | Legend       | Item                    | ×   |
 | ------------ | ----------------------- | --- |
-| Paper        | `minecraft:paper`       | 4   |
+| Paper        | `minecraft:paper`       | 1   |
 | Storage Chip | `vstorage:storage_chip` | 1   |
 
-Four per craft and stacks to sixteen — the only item in the mod priced as a consumable.
+One per craft now, and a full chip each. **That makes it the one thing in the mod whose price is out of proportion to its job** — it copies one block's settings to another, and it now costs the same chip a Storage Terminal does. It still stacks to sixteen, which reads as a consumable while no longer pricing like one. If the price is deliberate then the stack size is the row to change; if not, the yield is.
 
 ---
 
@@ -1141,7 +1142,7 @@ Four per craft and stacks to sixteen — the only item in the mod priced as a co
 
 #### Wireless Crafting Terminal
 
-> §4.12 — an upgrade of the plain one, deliberately not a parallel branch.
+> §4.12 — **now a parallel branch off the Crafting Terminal**, which is the opposite of what §4.12 says. See §5.
 
 |             |                                                                   |
 | ----------- | ----------------------------------------------------------------- |
@@ -1153,21 +1154,25 @@ Four per craft and stacks to sixteen — the only item in the mod priced as a co
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│               │ Crafting Tbl  │               │
+│  Ender Pearl  │ Netherite     │  Ender Pearl  │
 ├───────────────┼───────────────┼───────────────┤
-│               │ Wireless Trm  │               │
+│    Diamond    │ Crafting Trm  │   Diamond     │
 ├───────────────┼───────────────┼───────────────┤
-│               │ Storage Chip  │               │
+│  Ender Pearl  │ Storage Chip  │  Ender Pearl  │
 └───────────────┴───────────────┴───────────────┘
 ```
 
 | Legend       | Item                         | ×   |
 | ------------ | ---------------------------- | --- |
-| Crafting Tbl | `#crafting_table`            | 1   |
-| Wireless Trm | `vstorage:wireless_terminal` | 1   |
+| Crafting Trm | `vstorage:crafting_terminal` | 1   |
+| Netherite    | `minecraft:netherite_ingot`  | 1   |
 | Storage Chip | `vstorage:storage_chip`      | 1   |
+| Ender Pearl  | `minecraft:ender_pearl`      | 4   |
+| Diamond      | `minecraft:diamond`          | 2   |
 
-**The two sit in the same hotbar and are currently the same sprite.** This is the single worst art problem in the mod: it is not an approximation, it is the wrong picture.
+**This no longer descends from the Wireless Terminal at all.** It takes a Crafting Terminal, four ender pearls, two diamonds and a netherite ingot, so the two handhelds are siblings built from different blocks rather than one being an upgrade of the other — a direct contradiction of §4.12, recorded in §5 rather than absorbed. The upside is that it is honestly priced for the first time: netherite and four pearls put it past the Beacon Uplink, which is about right for crafting into a network from anywhere.
+
+**The two still sit in the same hotbar and are still the same sprite.** This is the single worst art problem in the mod: it is not an approximation, it is the wrong picture.
 
 ---
 
@@ -1396,20 +1401,36 @@ Every one carries `neoforge:conditions: [vstorage:salvage_enabled]` and
 `blocked_by: [minecraft:container, minecraft:bundle_contents]` — a shulker box with contents is never salvaged,
 which is §5.6 (reject, never void) applied to a block whose whole job is destroying items.
 
-**This is the entire uncraft table, and the verdict is that netherite-only is a stub rather than a design.**
-The bench costs a chip, an iron block, two iron and four copper, and §4.14's pitch is getting something back from
-worn-out gear — which nobody reaches for once, at netherite, having already passed every tier where salvage would
-have mattered. The ladder wants two more rungs, in the same nine shapes and the same one-material-back form:
+**This is the entire uncraft table, and netherite-only is a stub rather than a design.** The bench costs a chip,
+an iron block, two iron and four copper, and §4.14's pitch is getting something back from worn-out gear — which
+nobody reaches for once, at netherite, having already passed every tier where salvage would have mattered. Four
+more rungs, in the same one-material-back form:
 
-| Tier to add | Input                   | Output               | Returns                   |
-| ----------- | ----------------------- | -------------------- | ------------------------- |
-| Diamond     | `minecraft:diamond_<x>` | `minecraft:iron_<x>` | `minecraft:diamond` ×1    |
-| Iron        | `minecraft:iron_<x>`    | — (consumed)         | `minecraft:iron_ingot` ×1 |
+| Tier to add | Input                   | Output               | Returns                 | Shapes |
+| ----------- | ----------------------- | -------------------- | ----------------------- | ------ |
+| Diamond     | `minecraft:diamond_<x>` | `minecraft:iron_<x>` | `minecraft:diamond`     | 9      |
+| Iron        | `minecraft:iron_<x>`    | — (consumed)         | `minecraft:iron_ingot`  | 9      |
+| Gold        | `minecraft:golden_<x>`  | — (consumed)         | `minecraft:gold_ingot`  | 9      |
+| Wood        | `minecraft:wooden_<x>`  | — (consumed)         | `minecraft:oak_planks`  | **5**  |
+| Stone       | `minecraft:stone_<x>`   | — (consumed)         | `minecraft:cobblestone` | **5**  |
 
-That is 18 more files for the nine tool and armour shapes, taking the table from 9 to 27 and the repo from 51
-recipe files to 69. **Not written** — the grids above were the ask, and this is a data decision with a
-progression consequence (an iron rung makes early salvage worth building, which changes what the bench is for).
-Flagging it rather than doing it.
+⚠ **Three vanilla-id traps in that table, all of which bite at datagen rather than at runtime.** Gold gear is
+`golden_pickaxe`, not `gold_pickaxe`, while the ingot really is `gold_ingot` — the prefix and the material
+disagree, and only for gold. Wooden and stone gear is `wooden_`/`stone_` prefixed and **has no armour at all**,
+so those two rungs are five shapes each (axe, hoe, pickaxe, shovel, sword) rather than nine; a loop written over
+the nine netherite shapes will silently generate `wooden_helmet` and produce a recipe pointing at nothing. And
+there is no `minecraft:planks` item — it is a tag; the return has to name a real plank, hence `oak_planks`, or
+the whole rung has to return sticks instead.
+
+**Stone is the rung worth arguing about.** It is one cobblestone back from a tool that costs two, so it is
+lossy in the way §4.14 wants, but nobody has ever wanted a cobblestone badly enough to walk to a bench. Wood has
+the same problem twice over. The rungs that change how the bench feels are **iron and diamond** — those are the
+tiers where you accumulate worn gear you cannot use and have nowhere to put it.
+
+That is 37 more files for all five rungs (or 18 for iron and diamond alone), taking the table from 9 to 46 and
+the repo from 45 recipe files to 82. **Not written** — the grids above were the ask, and this is a data decision
+with a progression consequence: an iron rung makes early salvage worth building, which changes what the bench is
+for. Flagging it rather than doing it.
 
 ---
 
@@ -1435,14 +1456,28 @@ it: Stock is the node that holds target counts and computes deltas (§4.7, `Node
 finished Export Node plus the comparator that reads a count. Two chips against the other nodes' one, and the two
 redstone blocks on its flanks are there to say _this one does arithmetic_.
 
-**Armory Rack gets a chip — §12 wins.** It was the only block in the mod whose recipe contained none, and so the
-only one you could craft and place with no network in the world at all. A block whose entire function is network
-storage cannot be the one block not gated on the network.
+**Armory Rack keeps no chip — both §12 and this page's own earlier verdict lose.** This page used to argue that
+a block whose function is network storage cannot be the one block not gated on the network. The counter-argument
+won: the rack's function is holding non-stackables **densely**, and that is furniture, not networking. A chest is
+not gated on anything either, and a rack with no Storage Link near it is exactly a chest that packs armour
+better. The network is what makes it _reachable_, and the Storage Link touching it is where that gets paid for.
+Four copper, four iron and a chest — the only recipe in the mod you can craft on day one.
 
 **Storage Monitor takes the item frame but not the Storage Link — split.** §12's item frame is the readable half
-and is now in the recipe, because a monitor genuinely _is_ an item frame with a network behind it. The Storage
-Link is not, for the same reason as the nodes — and §4.8 has these placed in rows as a label board, so a chest
-per monitor would price a label board like a warehouse.
+and is in the recipe, because a monitor genuinely _is_ an item frame with a network behind it. The Storage Link is
+not, for the same reason as the nodes — and §4.8 has these placed in rows as a label board, so a chest per
+monitor would price a label board like a warehouse. It has since picked up **a comparator and two glass panes**,
+which is the better answer for a different reason: the comparator is the mod's established "reads a count" part,
+already in both terminals, and a monitor's whole job is reading one count. The panes are the thing you read it
+through.
+
+**The Wireless Crafting Terminal is a parallel branch now, and §4.12 says it must not be.** §4.12 and §12 both
+state it is an upgrade of the plain Wireless Terminal, "deliberately not a parallel branch"; the recipe now takes
+a **Crafting Terminal** plus four ender pearls, two diamonds and a netherite ingot, and never mentions the
+Wireless Terminal at all. The two handhelds are siblings from different blocks. That is a real reversal of a
+documented decision rather than a price change, so it is recorded here rather than absorbed quietly — and §4.12
+is the text that now needs editing, not the grid. The pricing argument for the grid is sound: netherite plus four
+pearls puts it past the Beacon Uplink, which is about right for crafting into a network from anywhere.
 
 ### The replacement for `OVERVIEW §12`
 
@@ -1460,19 +1495,19 @@ Paste over §12's table. Everything here is what the grids above say; nothing is
 | Salvage Bench                  | grindstone + iron block + 2 iron + chip + 4 copper                                                                                                                       |
 | Resonator                      | amethyst block + 3 amethyst shards + chip + 4 copper                                                                                                                     |
 | Beacon Uplink                  | Resonator + diamond block + 2 diamonds + 4 amethyst blocks + chip (plus the beacon: 164 mineral blocks)                                                                  |
-| Echo Anchor                    | 4 echo shards + 4 amethyst blocks + chip                                                                                                                                 |
+| Echo Anchor                    | 3 echo shards + netherite ingot + 4 amethyst blocks + chip                                                                                                               |
 | Tool Link                      | iron block + 2 iron + amethyst shard + chip + 4 copper (one recipe — see §4.10 on why not per station)                                                                   |
-| Storage Monitor                | item frame + glass pane + 2 iron + chip + 4 copper                                                                                                                       |
-| Armory Rack                    | chest + iron block + 2 iron + chip + 4 copper                                                                                                                            |
+| Storage Monitor                | item frame + comparator + 2 glass panes + chip + 4 copper                                                                                                                |
+| Armory Rack                    | chest + 4 iron + 4 copper — **no chip**                                                                                                                                  |
 | Backpack Dock                  | chest + 3 leather + chip + 4 copper                                                                                                                                      |
 | Import / Export Node           | hopper / dropper + 2 iron + redstone + chip + 4 copper                                                                                                                   |
 | Stock Node                     | Export Node + comparator + 2 redstone blocks + chip + 4 copper                                                                                                           |
-| Tuner                          | amethyst shard + iron ingot + stick, in a column                                                                                                                         |
-| Paint Brush                    | any wool + copper ingot + stick, in a column (§8.3 — still the cheapest tool in the mod)                                                                                 |
+| Tuner                          | amethyst shard + iron ingot + stick, on a diagonal                                                                                                                       |
+| Paint Brush                    | any wool + copper ingot + stick, on a diagonal (§8.3 — still the cheapest tool in the mod)                                                                               |
 | Storage Manual                 | book + chip                                                                                                                                                              |
-| Config Card ×4                 | 4 paper + chip                                                                                                                                                           |
+| Config Card                    | 1 paper + chip — one per craft                                                                                                                                           |
 | Wireless Terminal              | Storage Terminal + ender pearl + 2 amethyst blocks + chip                                                                                                                |
-| Wireless Crafting Terminal     | Wireless Terminal + crafting table + chip (§4.12 — an upgrade of the plain one, not a parallel branch)                                                                   |
+| Wireless Crafting Terminal     | Crafting Terminal + 4 ender pearls + 2 diamonds + netherite ingot + chip (**§4.12 says this should be an upgrade of the Wireless Terminal; it is not**)                  |
 | The five crafting upgrades     | chip + amethyst shard + bookshelf / lapis block / redstone block / copper block / iron block                                                                             |
 | Backpack Terminal Upgrade      | Sophisticated upgrade base + chip + amethyst block                                                                                                                       |
 | **Cable** (§4.16)              | 6 copper ingots around 1 redstone → **16** — the rail shape, and no conversion with the Storage Trim                                                                     |
@@ -1490,44 +1525,44 @@ Everything reduced to raw materials. Chests and crafting tables expanded to plan
 whole where they have a cost story of their own (grindstone, hopper, dropper, comparator, crafter, item frame,
 bookshelf, beacon). A chip is one amethyst + one copper + one redstone on top of whatever the row says.
 
-| Thing                      | Raw cost                                                                     | Chips          |
-| -------------------------- | ---------------------------------------------------------------------------- | -------------- |
-| **Cable ×16**              | 6 copper + 1 redstone — **0.375 copper each**                                | 0              |
-| Import Cable ×4            | 4 Cable + 2 iron + 1 redstone + 1 hopper                                     | 1 (**¼ each**) |
-| Export Cable ×4            | 4 Cable + 2 iron + 1 redstone + 1 dropper                                    | 1 (**¼ each**) |
-| Link Cable ×8              | 4 Cable + 18 copper + 16 planks                                              | 1 (**⅛ each**) |
-| Tool Cable ×4              | 4 Cable + 11 iron + 1 amethyst                                               | 1 (**¼ each**) |
-| Stock Cable ×4             | 4 Cable + 18 redstone + 1 comparator + 1 Export Cable                        | 1 (**⅓ each**) |
-| Paint Brush                | 1 stick + 1 copper + 1 wool                                                  | 0              |
-| Tuner                      | 1 stick + 1 iron + 1 amethyst                                                | 0              |
-| **Storage Chip**           | 1 amethyst + 1 copper + 1 redstone                                           | —              |
-| Config Card ×4             | 4 paper                                                                      | 1 (¼ each)     |
-| Storage Manual             | 1 book                                                                       | 1              |
-| Sub-recipe upgrade         | 1 bookshelf + 1 amethyst                                                     | 1              |
-| Bulk upgrade               | 9 copper + 1 amethyst                                                        | 1              |
-| Substitution upgrade       | 9 lapis + 1 amethyst                                                         | 1              |
-| Speed upgrade              | 9 redstone + 1 amethyst                                                      | 1 (**×3**)     |
-| Workstation upgrade        | 9 iron + 1 amethyst                                                          | 1              |
-| Backpack Dock              | 4 copper + 8 planks + 3 leather                                              | 1              |
-| Storage Monitor            | 4 copper + 2 iron + 1 glass pane + 1 item frame                              | 1              |
-| Export Node                | 4 copper + 2 iron + 1 redstone + 1 dropper                                   | 1              |
-| Storage Terminal           | 4 copper + 8 planks + 2 redstone + 1 comparator                              | 1              |
-| Import Node                | 4 copper + 2 iron + 1 redstone + 1 hopper                                    | 1              |
-| Resonator                  | 4 copper + 7 amethyst                                                        | 1              |
-| Backpack Terminal Upgrade  | 1 Sophisticated upgrade base + 4 amethyst                                    | 1              |
-| **Storage Trim ×4**        | **36 copper** + 4 copper nuggets + 1 redstone                                | 0              |
-| **Storage Link ×2**        | **18 copper** + 4 iron + 16 planks                                           | 1 (**½ each**) |
-| Armory Rack                | 4 copper + 11 iron + 8 planks                                                | 1              |
-| Salvage Bench              | 4 copper + 11 iron + 1 grindstone                                            | 1              |
-| Tool Link                  | 4 copper + 11 iron + 1 amethyst                                              | 1              |
-| Crafting Terminal          | 8 copper + 12 planks + 4 redstone + 1 comparator                             | **2**          |
-| Artisan Bench              | 4 copper + 9 iron + 9 redstone + 1 crafter                                   | **2**          |
-| Stock Node                 | 8 copper + 2 iron + 20 redstone + 1 dropper + 1 comparator                   | **2**          |
-| Wireless Terminal          | 4 copper + 8 planks + 2 redstone + 1 comparator + 8 amethyst + 1 ender pearl | **2**          |
-| Echo Anchor                | 16 amethyst + 4 echo shards **+ an Ancient City**                            | 1              |
-| Wireless Crafting Terminal | + 4 planks on the Wireless Terminal                                          | **3**          |
-| **Network Hub**            | 9 copper + 18 redstone + 4 amethyst + 1 diamond                              | **4**          |
-| **Beacon Uplink**          | 4 copper + 23 amethyst + 11 diamonds **+ a standing beacon**                 | **2**          |
+| Thing                      | Raw cost                                                                                     | Chips          |
+| -------------------------- | -------------------------------------------------------------------------------------------- | -------------- |
+| **Cable ×16**              | 6 copper + 1 redstone — **0.375 copper each**                                                | 0              |
+| Import Cable ×4            | 4 Cable + 2 iron + 1 redstone + 1 hopper                                                     | 1 (**¼ each**) |
+| Export Cable ×4            | 4 Cable + 2 iron + 1 redstone + 1 dropper                                                    | 1 (**¼ each**) |
+| Link Cable ×8              | 4 Cable + 18 copper + 16 planks                                                              | 1 (**⅛ each**) |
+| Tool Cable ×4              | 4 Cable + 11 iron + 1 amethyst                                                               | 1 (**¼ each**) |
+| Stock Cable ×4             | 4 Cable + 18 redstone + 1 comparator + 1 Export Cable                                        | 1 (**⅓ each**) |
+| Paint Brush                | 1 stick + 1 copper + 1 wool                                                                  | 0              |
+| Tuner                      | 1 stick + 1 iron + 1 amethyst                                                                | 0              |
+| **Storage Chip**           | 1 amethyst + 1 copper + 1 redstone                                                           | —              |
+| Config Card                | 1 paper                                                                                      | 1              |
+| Storage Manual             | 1 book                                                                                       | 1              |
+| Sub-recipe upgrade         | 1 bookshelf + 1 amethyst                                                                     | 1              |
+| Bulk upgrade               | 9 copper + 1 amethyst                                                                        | 1              |
+| Substitution upgrade       | 9 lapis + 1 amethyst                                                                         | 1              |
+| Speed upgrade              | 9 redstone + 1 amethyst                                                                      | 1 (**×3**)     |
+| Workstation upgrade        | 9 iron + 1 amethyst                                                                          | 1              |
+| Backpack Dock              | 4 copper + 8 planks + 3 leather                                                              | 1              |
+| Storage Monitor            | 4 copper + 2 glass panes + 1 comparator + 1 item frame                                       | 1              |
+| Export Node                | 4 copper + 2 iron + 1 redstone + 1 dropper                                                   | 1              |
+| Storage Terminal           | 4 copper + 8 planks + 2 redstone + 1 comparator                                              | 1              |
+| Import Node                | 4 copper + 2 iron + 1 redstone + 1 hopper                                                    | 1              |
+| Resonator                  | 4 copper + 7 amethyst                                                                        | 1              |
+| Backpack Terminal Upgrade  | 1 Sophisticated upgrade base + 4 amethyst                                                    | 1              |
+| **Storage Trim ×4**        | **36 copper** + 4 copper nuggets + 1 redstone                                                | 0              |
+| **Storage Link ×2**        | **18 copper** + 4 iron + 16 planks                                                           | 1 (**½ each**) |
+| Armory Rack                | 4 copper + 4 iron + 8 planks                                                                 | **0**          |
+| Salvage Bench              | 4 copper + 11 iron + 1 grindstone                                                            | 1              |
+| Tool Link                  | 4 copper + 11 iron + 1 amethyst                                                              | 1              |
+| Crafting Terminal          | 8 copper + 12 planks + 4 redstone + 1 comparator                                             | **2**          |
+| Artisan Bench              | 4 copper + 9 iron + 9 redstone + 1 crafter                                                   | **2**          |
+| Stock Node                 | 8 copper + 2 iron + 20 redstone + 1 dropper + 1 comparator                                   | **2**          |
+| Wireless Terminal          | 4 copper + 8 planks + 2 redstone + 1 comparator + 8 amethyst + 1 ender pearl                 | **2**          |
+| Echo Anchor                | 16 amethyst + 3 echo shards + 1 netherite **+ an Ancient City and the Nether**               | 1              |
+| Wireless Crafting Terminal | 8 copper + 12 planks + 4 redstone + 1 comparator + 4 ender pearls + 2 diamonds + 1 netherite | **3**          |
+| **Network Hub**            | 9 copper + 18 redstone + 4 amethyst + 1 diamond                                              | **4**          |
+| **Beacon Uplink**          | 4 copper + 23 amethyst + 11 diamonds **+ a standing beacon**                                 | **2**          |
 
 ### What this column says about progression
 
@@ -1536,16 +1571,16 @@ sat at exactly one chip and the doc's complaint here was that three tiers across
 There are eight steps now — the cables opened up everything below one — and the top one still has exactly one
 occupant:
 
-| Chips | What sits there                                                                                                                   |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **0** | Storage Trim, plain Cable                                                                                                         |
-| **⅛** | Link Cable — the cheapest way to own anything on the network                                                                      |
-| **¼** | Tool Cable, Import Cable, Export Cable                                                                                            |
-| **⅓** | Stock Cable                                                                                                                       |
-| **½** | Storage Link — one chip, two blocks                                                                                               |
-| **1** | Storage Terminal, Salvage Bench, Resonator, Echo Anchor, Tool Link, Monitor, Armory Rack, Backpack Dock, Import Node, Export Node |
-| **2** | Crafting Terminal, Artisan Bench, Beacon Uplink, Stock Node                                                                       |
-| **4** | **Network Hub**, alone                                                                                                            |
+| Chips | What sits there                                                                                                      |
+| ----- | -------------------------------------------------------------------------------------------------------------------- |
+| **0** | Storage Trim, plain Cable, **Armory Rack**                                                                           |
+| **⅛** | Link Cable — the cheapest way to own anything on the network                                                         |
+| **¼** | Tool Cable, Import Cable, Export Cable                                                                               |
+| **⅓** | Stock Cable                                                                                                          |
+| **½** | Storage Link — one chip, two blocks                                                                                  |
+| **1** | Storage Terminal, Salvage Bench, Resonator, Echo Anchor, Tool Link, Monitor, Backpack Dock, Import Node, Export Node |
+| **2** | Crafting Terminal, Artisan Bench, Beacon Uplink, Stock Node                                                          |
+| **4** | **Network Hub**, alone                                                                                               |
 
 **Every cable is a quarter of its cube, and that is the design rather than a discount.** §4.16's argument is
 that a cable is the shape you use for a _run_ and a cube is the shape you use for a _point_, so a run has to be
