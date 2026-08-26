@@ -1076,13 +1076,15 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 
 #### Config Card
 
-> Copies one block's settings to another.
+> **Four automation-node setups, in your hand** — sneak-scroll between them, or open the chooser by using
+> the item (§4.7, `CardSlots.SLOTS = 4`). Reads a node, writes a node, and a card written by one kind of
+> node is readable by another.
 
-|             |                        |
-| ----------- | ---------------------- |
-| **Stack**   | 16                     |
-| **Texture** | `item/config_card.png` |
-| **Art**     | drawn                  |
+|             |                                      |
+| ----------- | ------------------------------------ |
+| **Stack**   | 16 — **blank cards only**, see below |
+| **Texture** | `item/config_card.png`               |
+| **Art**     | drawn                                |
 
 **Shapeless** · `recipe/config_card.json`
 
@@ -1103,7 +1105,9 @@ _Shapeless — the layout above is only a way of drawing it; any arrangement cra
 | Paper        | `minecraft:paper`       | 1   |
 | Storage Chip | `vstorage:storage_chip` | 1   |
 
-One per craft now, and a full chip each. **That makes it the one thing in the mod whose price is out of proportion to its job** — it copies one block's settings to another, and it now costs the same chip a Storage Terminal does. It still stacks to sixteen, which reads as a consumable while no longer pricing like one. If the price is deliberate then the stack size is the row to change; if not, the yield is.
+One per craft, and a full chip each — **which is the right price now that a card is not a copier.** It holds four setups with a live one among them, so one card replaces the three a base actually needs (an import filter, an export filter, a stock list) plus a spare, and the four slots are stable: clearing slot 2 does not renumber slot 3, because learning a card's shape is the whole reason to have four. A chip buys a reusable template rack, not a photocopy, and that is worth what a Storage Terminal's chip is worth.
+
+**The stack of sixteen is real but only ever applies to blank cards.** A written card carries a `CARD_SLOTS` data component, and Minecraft stacks only items whose components match, so any two cards with different setups sit in their own slots — as they must, or writing one would rewrite the stack. Sixteen is therefore the cap on _spares you have not filled in yet_, which is the useful thing for it to be; it is not a claim that a hotbar of templates compresses into one slot.
 
 ---
 
@@ -1505,7 +1509,7 @@ Paste over §12's table. Everything here is what the grids above say; nothing is
 | Tuner                          | amethyst shard + iron ingot + stick, on a diagonal                                                                                                                       |
 | Paint Brush                    | any wool + copper ingot + stick, on a diagonal (§8.3 — still the cheapest tool in the mod)                                                                               |
 | Storage Manual                 | book + chip                                                                                                                                                              |
-| Config Card                    | 1 paper + chip — one per craft                                                                                                                                           |
+| Config Card                    | 1 paper + chip — one per craft, and it holds four setups (§4.7)                                                                                                          |
 | Wireless Terminal              | Storage Terminal + ender pearl + 2 amethyst blocks + chip                                                                                                                |
 | Wireless Crafting Terminal     | Crafting Terminal + 4 ender pearls + 2 diamonds + netherite ingot + chip (**§4.12 says this should be an upgrade of the Wireless Terminal; it is not**)                  |
 | The five crafting upgrades     | chip + amethyst shard + bookshelf / lapis block / redstone block / copper block / iron block                                                                             |
