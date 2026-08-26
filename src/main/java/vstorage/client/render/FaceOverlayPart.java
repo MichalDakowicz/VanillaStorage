@@ -73,8 +73,12 @@ public final class FaceOverlayPart implements BlockStateModelPart {
      * have worked too — the base coat carries 0 and the overlay carries none — but it is a number somebody could
      * plausibly change for an unrelated reason, and this is a test that must not quietly start matching the
      * wrong quads.
+     *
+     * <p>Package-visible rather than private because {@link ConnectedBasePart} needs the same answer — §8.6
+     * re-tiles the base coat and must never touch a role decoration — and two copies of a test whose whole job is
+     * to sort quads into two kinds would be two copies to keep in step.
      */
-    private static boolean isOverlay(BakedQuad quad) {
+    static boolean isOverlay(BakedQuad quad) {
         return quad.materialInfo()
                 .sprite()
                 .contents()

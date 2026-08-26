@@ -54,6 +54,20 @@ public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock
         this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
     }
 
+    /**
+     * The monitor's base coat does not join its neighbours' (OVERVIEW §8.6).
+     *
+     * <p>Its whole front is the screen and its body is a two-pixel plate, so there is no 16×16 frame for a join
+     * line to continue into — the same reason {@code VSModelSwap} leaves it out of the paint wrapper entirely.
+     * Saying so here rather than relying on that omission matters because this answer is also read of the
+     * monitor as somebody else's <em>neighbour</em>: a trim beside a monitor must not open its own frame towards
+     * a block that has no frame to meet it.
+     */
+    @Override
+    public boolean baseCoatConnects() {
+        return false;
+    }
+
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);

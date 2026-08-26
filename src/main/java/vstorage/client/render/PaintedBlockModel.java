@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
+import vstorage.cosmetic.BaseCoatJoin;
 import vstorage.cosmetic.CosmeticState;
 import vstorage.cosmetic.FaceMask;
 import vstorage.cosmetic.FaceOverlay;
@@ -36,13 +37,19 @@ import vstorage.network.PaintView;
  *   <li><b>Hidden faces.</b> The model was baked with the overlay the block is designed with; §8.3's "hide this
  *       face" is a filter over those quads (see {@link FaceOverlayPart}) rather than a blockstate property,
  *       because the alternative is six booleans on every blockstate in the mod.</li>
+ *   <li><b>A joining frame.</b> §8.6 re-tiles the base coat so a run of our blocks reads as one surface instead
+ *       of a stack of boxes (see {@link ConnectedBasePart}). It belongs here rather than in a model of its own for
+ *       the same reason as the rest: the answer depends on the <em>position</em>, and this is the one place in
+ *       the drawing chain that is handed one.</li>
  * </ul>
  *
- * <p>{@link #createGeometryKey} answers with the donor, the state and both masks together, so the chunk mesher
- * can cache and reuse geometry exactly as it would for a real block — a wall of facaded trims is no more expensive
- * to build than the wall it is pretending to be. <b>Both masks have to be in that key.</b> Without them two blocks
- * of the same state and donor with different faces hidden, or two cables reaching different ways, would share one
- * mesh and the second one to be built would win.
+ * <p>{@link #createGeometryKey} answers with the donor, the state, both masks and the neighbourhood together, so
+ * the chunk mesher can cache and reuse geometry exactly as it would for a real block — a wall of facaded trims is
+ * no more expensive to build than the wall it is pretending to be. <b>All four have to be in that key.</b>
+ * Without them two blocks of the same state and donor with different faces hidden, two cables reaching different
+ * ways, or two trims with different neighbours, would share one mesh and the second one to be built would win.
+ * The masks were the round-4 version of that mistake; the neighbourhood is the same mistake waiting to be made
+ * again, which is why it is called out rather than merely handled.
  */
 public class PaintedBlockModel implements BlockStateModel {
     private final BlockStateModel original;
@@ -60,11 +67,30 @@ public class PaintedBlockModel implements BlockStateModel {
      */
     private final Map<PartKey, FaceOverlayPart> filtered = new ConcurrentHashMap<>();
 
+    /**
+     * Re-tiled base coats by (part, neighbourhood) (§8.6).
+     *
+     * <p>Separate from {@link #filtered} rather than folded into one key because the two compose: a block can
+     * have a joining frame <em>and</em> a hidden face, and the join happens first so the filter is subtracting
+     * from the quads that will actually be drawn. Keyed the same way and for the same reason — identity on the
+     * part, which is baked once per state.
+     *
+     * <p>The neighbourhood is eighteen bits, so this map is unbounded in theory. In practice a base uses a few
+     * dozen of the possible values, because the neighbourhoods that occur are the ones walls and runs and corners
+     * produce. If it ever does become a problem the fix is to key on the six derived tile choices instead, which
+     * collapses many neighbourhoods onto one geometry — but that is a real change and this is not yet a real
+     * problem, so it is written down rather than done.
+     */
+    private final Map<JoinKey, ConnectedBasePart> joined = new ConcurrentHashMap<>();
+
     private record PartKey(
             BlockStateModelPart part, FaceOverlayPart.Mode mode, int faceMask, int armMask) {}
 
+    private record JoinKey(BlockStateModelPart part, int neighbourhood) {}
+
     /** What the mesher may cache this block's geometry under. */
-    private record PaintKey(BlockState state, @Nullable BlockState donor, int faceMask, int armMask) {}
+    private record PaintKey(
+            BlockState state, @Nullable BlockState donor, int faceMask, int armMask, int neighbourhood) {}
 
     public PaintedBlockModel(BlockStateModel original) {
         this.original = original;
@@ -86,6 +112,13 @@ public class PaintedBlockModel implements BlockStateModel {
         return this.filtered.computeIfAbsent(
                 new PartKey(part, mode, faceMask, armMask),
                 key -> new FaceOverlayPart(key.part(), key.mode(), key.faceMask(), key.armMask()));
+    }
+
+    /** The part with its base coat re-tiled so the frame continues into its neighbours (§8.6). */
+    private ConnectedBasePart join(BlockStateModelPart part, int neighbourhood) {
+        return this.joined.computeIfAbsent(
+                new JoinKey(part, neighbourhood),
+                key -> new ConnectedBasePart(key.part(), key.neighbourhood()));
     }
 
     /**
@@ -122,12 +155,16 @@ public class PaintedBlockModel implements BlockStateModel {
         int faceMask = paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state);
         BlockStateModel donorModel = this.donorModel(paint == null ? null : paint.donor());
         int armMask = donorModel == null ? this.armMask(level, pos, state) : FaceMask.ALL;
+        // §8.6 — which neighbours this block's frame runs into. Zero for a facaded block, for a cable and for a
+        // block standing on its own, which is what makes the fast path below still the common case.
+        int neighbourhood = donorModel == null ? BaseCoatJoin.neighbourhood(level, pos, state) : BaseCoatJoin.NONE;
 
-        if (donorModel == null && faceMask == FaceOverlay.defaultMask(state) && armMask == FaceMask.ALL) {
-            // Nothing hidden, nothing disguised, nothing to leave out: the honest model, straight through. The
-            // face comparison is against the block's *default* rather than against "all six", because the model
-            // was baked with exactly the faces the block is designed with — so an unpainted block has nothing to
-            // subtract, and that is the case every block in every chunk is in.
+        boolean nothingFiltered = faceMask == FaceOverlay.defaultMask(state) && armMask == FaceMask.ALL;
+        if (donorModel == null && nothingFiltered && neighbourhood == BaseCoatJoin.NONE) {
+            // Nothing hidden, nothing disguised, nothing joined, nothing to leave out: the honest model, straight
+            // through. The face comparison is against the block's *default* rather than against "all six",
+            // because the model was baked with exactly the faces the block is designed with — so an unpainted
+            // block has nothing to subtract.
             this.original.collectParts(level, pos, state, random, output);
             return;
         }
@@ -137,8 +174,17 @@ public class PaintedBlockModel implements BlockStateModel {
 
         if (donorModel == null) {
             for (BlockStateModelPart part : mine) {
+                // The join goes on first and the filter subtracts from its result, because §8.3 hides a face of
+                // the block as it is actually drawn: hiding an overlay may not also revert its frame to the lone
+                // block's picture.
+                BlockStateModelPart joined =
+                        neighbourhood == BaseCoatJoin.NONE ? part : this.join(part, neighbourhood);
+                if (nothingFiltered) {
+                    output.add(joined);
+                    continue;
+                }
                 FaceOverlayPart filtered = this.filter(
-                        part, FaceOverlayPart.Mode.WITH_BASE, faceMask, armMask);
+                        joined, FaceOverlayPart.Mode.WITH_BASE, faceMask, armMask);
                 if (!filtered.isEmpty()) {
                     output.add(filtered);
                 }
@@ -171,7 +217,12 @@ public class PaintedBlockModel implements BlockStateModel {
                 state,
                 donor,
                 paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state),
-                donor == null ? this.armMask(level, pos, state) : FaceMask.ALL);
+                donor == null ? this.armMask(level, pos, state) : FaceMask.ALL,
+                // §8.6 has to be in the key for the same reason both masks are: two blocks of the same state with
+                // different neighbours draw different frames, and without this the mesher would build one of them
+                // and reuse it for the other. The symptom is a wall whose join lines are right in one chunk and
+                // wrong in the next, which reads as a rendering glitch rather than as a cache bug.
+                donor == null ? BaseCoatJoin.neighbourhood(level, pos, state) : BaseCoatJoin.NONE);
     }
 
     @Override

@@ -57,6 +57,24 @@ public abstract class NetworkNodeBlock extends Block {
         return this.nodeKind;
     }
 
+    /**
+     * Whether this block's base coat joins its neighbours' into one continuous frame (OVERVIEW §8.6).
+     *
+     * <p><b>True is the default because being a full cube is the default</b>, and §8.6's frame is drawn on a
+     * full cube's six 16×16 faces. A block added later gets the joining base coat without anybody remembering to
+     * ask for it, which is the right way round: the exceptions are the blocks with an unusual shape, and there
+     * are two of them, and both are visibly odd enough that whoever writes one will already be overriding half
+     * this class.
+     *
+     * <p>Overridden to false only where the shape makes a continuing frame meaningless — the monitor's two-pixel
+     * plate — and additionally denied to every cable by {@link vstorage.cosmetic.BaseCoatJoin}, which tests the
+     * {@link vstorage.block.CableBlock} marker rather than asking each cable class to remember to say no. A
+     * cable's frame is a six-pixel core and three arms; a join line drawn across that reads as damage.
+     */
+    public boolean baseCoatConnects() {
+        return true;
+    }
+
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
