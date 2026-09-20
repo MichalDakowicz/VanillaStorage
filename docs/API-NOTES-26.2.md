@@ -51,6 +51,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 | `PacketDistributor.sendToServer`                    | **`ClientPacketDistributor.sendToServer`** (`net.neoforged.neoforge.client.network`)                        |
 | `Minecraft#screen`                                  | moved onto `net.minecraft.client.gui.Gui`                                                                   |
 | `Items.COPPER_BLOCK` (an `Item`)                    | a **`WeatheringCopperCollection<Item>`** — `.weathering().unaffected()` for the plain block                 |
+| `ItemStack#getItemHolder()`                         | **`ItemStack#typeHolder()`** — returns `Holder<Item>`; `is(Predicate<Holder<Item>>)` sits beside it          |
+| `RegistryAccess#registryOrThrow`                    | **`lookupOrThrow`** (`lookup` for the `Optional` form) — §38                                                 |
+| `net.minecraft.resources.RegistryCodecs`            | **`net.minecraft.core.RegistryCodecs`** — `homogeneousList(Registries.ITEM)` for a tag-or-list `HolderSet`   |
 
 ## 2. Item transfer — the single biggest change
 
@@ -431,7 +434,10 @@ int, int, float)` lives on `Screen` and is called _before_ `extractRenderState`;
 - `ByteBufCodecs.idMapper(IntFunction<T>, ToIntFunction<T>)` is the compact way to put an enum on the wire.
 - `ComponentSerialization.TRUSTED_STREAM_CODEC` for a `Component` in a server-to-client payload.
 - `StreamCodec.composite` tops out at six components; past that, write `StreamCodec.of(encoder, decoder)` by
-  hand rather than nesting.
+  hand rather than nesting. It also **starts at one** — verified in the decompiled
+  `net/minecraft/network/codec/StreamCodec.java`, whose first overload takes a single codec, getter and a plain
+  `Function` constructor. A one-field payload therefore needs neither a hand-written codec nor a filler field;
+  `StreamCodec.unit` remains the answer for a record with no fields at all.
 - **`Component.translatable` is not `String.format`.** Minecraft's translation formatting understands `%s` and
   `%1$s` only — a `%.3f` in a language file will not do what you expect. Format the number yourself and pass
   the string.
@@ -874,3 +880,607 @@ three and lets the rest derive.
 
 `TranslationChecker` collects every key it could not resolve and logs them together, so a missing label shows up
 in the log rather than only on screen — worth reading after adding a config entry.
+
+## 28. `RightClickItem` retains the exact hand that used the item
+
+`PlayerInteractEvent.RightClickItem` takes `(Player, InteractionHand)` and inherits
+`PlayerInteractEvent#getHand()` and `#getItemStack()`. The hand is not recoverable safely from the stack: a
+player can hold two identical Config Cards, each with different data components. A client-only item screen must
+therefore carry `event.getHand()` into its server request and the server must re-read that hand before changing
+the stack. Verified with `javap` against NeoForge 26.2.0.63's universal jar.
+
+## 29. There is no `render_type` in a 26.2 block model — the chunk layer comes from the sprite
+
+Verified in the merged sources. `net/minecraft/client/resources/model/cuboid/FaceBakery.java` computes a
+per-quad `Transparency` from the sprite *and the quad's UV region*:
+
+```java
+private static Transparency computeMaterialTransparency(Material.Baked material, CuboidFace.UVs uvs)
+// ...
+Transparency transparency = computeMaterialTransparency(material, uvs);
+BakedQuad.MaterialInfo materialInfo = interner.materialInfo(
+        BakedQuad.MaterialInfo.of(material, transparency, face.tintIndex(), shade, lightEmission, ...));
+```
+
+and `ChunkSectionLayer.byTransparency` turns that into the layer:
+
+```java
+if (transparency.hasTranslucent()) return TRANSLUCENT;
+return transparency.hasTransparent() ? CUTOUT : SOLID;
+```
+
+So a 16×16 with fully transparent pixels lands on **cutout** with no declaration anywhere, and an opaque one lands
+on **solid**. `Material` itself only carries `sprite` plus a `force_translucent` boolean; a grep of every `.java`
+in the merged jar for `render_type` finds nine files and none of them is a model class.
+
+Two things follow for §8.1's base coat plus overlay:
+
+- **No `render_type` field is needed or accepted.** Do not add one; the overlay's own alpha is the declaration.
+- **Coplanar quads still z-fight**, because solid and cutout are two passes over the same depth buffer. The
+  overlay element is inflated by 0.03 of a texel (`vs_cube_faced.json`), which is invisible and enough. The first
+  attempt used identical coordinates on the reasoning that "different layers cannot fight", and that reasoning is
+  wrong.
+
+## 30. Filtering baked quads: `BlockStateModelPart.getQuads(Direction)` is in world space
+
+`BlockStateModelPart` is small enough to wrap:
+
+```java
+List<BakedQuad> getQuads(@Nullable Direction direction);
+boolean useAmbientOcclusion();                    // deprecated by Neo
+net.minecraft.util.TriState ambientOcclusion();   // Neo's replacement — TriState, not boolean
+Material.Baked particleMaterial();
+@BakedQuad.MaterialFlags int materialFlags();
+```
+
+Two facts that make §8.3's hidden faces possible without touching the blockstate:
+
+- **The variant rotation is applied at bake time, cullfaces included.** A model whose overlay is on its north face,
+  dispatched through `Y_ROT_90`, has that quad in the *east* bucket. So a face mask read off `getQuads(direction)`
+  is in world space — the same space as the face the player clicked — and no rotation maths is needed anywhere.
+- **A quad's sprite survives baking**: `quad.materialInfo().sprite().contents().name()` is the `Identifier` the
+  model named. That is how `FaceOverlayPart` tells an overlay quad from a base-coat one — every overlay lives under
+  `block/overlay/` and nothing else does. `materialInfo().tintIndex()` would also have worked (base coat 0, overlay
+  −1) and was rejected as a discriminator that could quietly start matching the wrong quads if somebody changed a
+  tint index for an unrelated reason.
+
+Note `net.minecraft.util.TriState`: NeoForge's `TriState` is under the *Minecraft* package in 26.2, not
+`net.neoforged.neoforge.common.util`.
+
+## 31. A block with a position-dependent shape must say `hasDynamicShape()`
+
+Verified in `BlockBehaviour.java`. `BlockStateBase.initCache()` builds a `Cache` **unless** the block says
+otherwise, and the cache is computed against an *empty* world:
+
+```java
+if (!this.getBlock().hasDynamicShape()) {
+    this.cache = new BlockBehaviour.BlockStateBase.Cache(this.asState());
+}
+// ...
+this.collisionShape = block.getCollisionShape(state, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty());
+```
+
+and every later read goes through it:
+
+```java
+public VoxelShape getCollisionShape(BlockGetter level, BlockPos pos) {
+    return this.cache != null ? this.cache.collisionShape : this.getCollisionShape(level, pos, CollisionContext.empty());
+}
+```
+
+So overriding `getShape` to read the neighbours — which is what §4.16's cables do — is not enough on its own:
+without `hasDynamicShape()` returning true, every cable in the world collides as whatever the shape happens to be
+with no neighbours at all (for us, a bare six-pixel core with no arms), forever, and **nothing logs**. The visual
+would be right and the collision would not, which is close to the hardest kind of report to interpret.
+
+`isCollisionShapeFullBlock`, `isFaceSturdy` and `propagatesSkylightDown` come off the same cache, so the same flag
+governs whether a slim block can be walked on, torches placed on it, and light let through.
+
+## 32. Client-side per-position state that a *shape* reads cannot live in a client-only class
+
+Not an API fact so much as a crash waiting to happen, found while wiring §4.16's cut mask.
+
+`Block.getShape(state, BlockGetter, pos, ctx)` is called from both sides, and the `BlockGetter` is frequently
+neither a `ServerLevel` nor a `ClientLevel` — a chunk snapshot handed to a collision or light pass has no level
+behind it at all. So the fallback branch of "read the server's copy, else the client's mirror" is reachable on a
+**dedicated server**, and if the mirror's class imports `net.minecraft.client.Minecraft` that branch is a
+`NoClassDefFoundError` on the first collision check that arrives through one.
+
+The split that works: the map lives in a common class with no client imports (`network/CableCutView`,
+`network/PaintView`), and a client-only class owns the part that genuinely needs a client — applying the packet
+and marking the chunk section dirty (`client/ClientCableCuts`, `client/ClientPaint`). On a server the common map
+is simply always empty, which is the correct answer there because the server reads its saved copy instead.
+
+## 33. Armour and offhand slots in somebody else's menu
+
+For §7's equipment card on the terminal. All verified against the decompiled `InventoryMenu`, `ArmorSlot` and
+`Inventory`.
+
+- **`net.minecraft.world.inventory.ArmorSlot` is public**, and its constructor is
+  `ArmorSlot(Container inventory, LivingEntity owner, EquipmentSlot slot, int slotIndex, int x, int y,
+  @Nullable Identifier emptyIcon)`. It is the class that enforces `mayPlace` (`itemStack.canEquip(slot, owner)`),
+  the max stack size of one, `canUseSlot`, the *Curse of Binding* check in `mayPickup`, and the `onEquipItem`
+  call in `setByPlayer` that plays the equip sound. Re-implementing any of that is a copy that stops matching.
+- **The container index for an equipment slot is `EquipmentSlot#getIndex(int base)`**, with `base` being
+  `Inventory.INVENTORY_SIZE` (36). `InventoryMenu` writes the literal `39 - i` instead; `Inventory`'s own
+  `EQUIPMENT_SLOT_MAPPING` is built from `getIndex(36)`, so that is the non-drifting spelling. Offhand is
+  `Inventory.SLOT_OFFHAND` (40); body armour is 41 and saddle 42, which is why a hardcoded 36–40 range is a bug
+  waiting for the next mob-equipment change.
+- **The empty-slot sprites are public constants on `InventoryMenu`**: `EMPTY_ARMOR_SLOT_HELMET`,
+  `…_CHESTPLATE`, `…_LEGGINGS`, `…_BOOTS`, `…_SHIELD` (`Identifier`, `container/slot/*`). A slot draws one by
+  overriding `getNoItemIcon()`; `ArmorSlot` takes it as a constructor argument.
+- **There is no `ArmorSlot` for the offhand.** `InventoryMenu` uses an anonymous `Slot` that overrides
+  `setByPlayer` to call `owner.onEquipItem(EquipmentSlot.OFFHAND, …)` and `getNoItemIcon` to return the shield
+  sprite. Copy that shape rather than looking for a class that does not exist.
+- `Inventory#getContainerSize()` is `items.size() + EQUIPMENT_SLOT_MAPPING.size()`, so it already covers armour,
+  offhand, body and saddle — a loop to `getContainerSize()` sees all of them.
+
+## 34. Codec odds and ends confirmed while building the face screen
+
+- **`ByteBufCodecs.idMapper(IntFunction<T> byId, ToIntFunction<T> toId)`** exists and returns
+  `StreamCodec<ByteBuf, T>` — the shortest way to put an enum on the wire. There is a second overload taking an
+  `IdMap<T>`.
+- **`StreamCodec.composite` has a single-field overload** (`composite(codec1, getter1, constructor)`), so a
+  one-field payload does not need a hand-written `StreamCodec`.
+- **`GlobalPos.CODEC` and `GlobalPos.STREAM_CODEC`** are both public, the latter a
+  `StreamCodec<ByteBuf, GlobalPos>` composed of `ResourceKey.streamCodec(Registries.DIMENSION)` and
+  `BlockPos.STREAM_CODEC`. It is what to reach for when an item remembers a position: a bare `BlockPos` on an
+  item is a cross-dimension bug waiting to be found (see §4.11's row 64).
+- **A data attachment with no `serialize(...)` is transient**, which is the right shape for per-player state
+  that must not reach the save file — `AttachmentType.builder(supplier).build()`.
+- **`InputEvent.MouseScrollingEvent`** (NeoForge, game bus, client) carries `getScrollDeltaY()` and is
+  cancellable with `setCanceled(true)`. Cancel it *only* when the gesture applied, or the player's hotbar scroll
+  is stolen everywhere.
+
+## 35. Building a `BakedQuad` by hand, for the joining base coat (§8.6)
+
+All verified against the decompiled sources, not remembered. §8.6 needs to take a baked base-coat quad apart and
+emit quarter-quads pointing at a different sprite, and every piece of that turned out to be reachable without
+reflection or a mixin.
+
+- **`BakedQuad` is a `record`**, in `net.minecraft.client.resources.model.geometry`, so it can simply be
+  constructed:
+  ```java
+  new BakedQuad(pos0, pos1, pos2, pos3, uv0, uv1, uv2, uv3, direction, materialInfo, bakedNormals, bakedColors)
+  ```
+  Positions are `org.joml.Vector3fc` (use `Vector3f` to build one). There is a ten-argument convenience
+  constructor that defaults `bakedNormals` to `BakedNormals.UNSPECIFIED` and `bakedColors` to
+  `BakedColors.DEFAULT` — **prefer the twelve-argument one when copying an existing quad**, or a model that had
+  baked normals loses them.
+- **UVs are packed into a `long`, two floats per vertex.** The codec is
+  `net.minecraft.client.model.geom.builders.UVPair` — an unrelated-looking class for what it does:
+  ```java
+  long packed = UVPair.pack(u, v);
+  float u = UVPair.unpackU(packed);   // high 32 bits
+  float v = UVPair.unpackV(packed);   // low 32 bits
+  ```
+  These are *atlas* coordinates, not 0–16 model coordinates and not sprite-local ones.
+- **`TextureAtlasSprite` maps between the two.** `getU0()`/`getU1()`/`getV0()`/`getV1()` are the sprite's extent
+  in the atlas; `getU(float offset)` and `getV(float offset)` take an offset **in 0..1** and return the atlas
+  coordinate — the body is literally `u0 + (u1 - u0) * offset`. So moving a UV from one sprite to another of the
+  same pixel size is:
+  ```java
+  float local = (atlasU - from.getU0()) / (from.getU1() - from.getU0());
+  float moved = to.getU(local);
+  ```
+- **`BakedQuad.MaterialInfo` is a record too**, carrying `(sprite, layer, itemRenderType, tintIndex, shade,
+  lightEmission, ambientOcclusion)`. Swapping the sprite means copying the rest across. The six-argument
+  constructor is deprecated by NeoForge in favour of the seven-argument one.
+- **Sprite lookup at render time is `AtlasManager`**, not `Minecraft#getTextureAtlas`:
+  ```java
+  Minecraft.getInstance().getAtlasManager().get(new SpriteId(atlasLocation, Identifier));
+  ```
+  `SpriteId` is a record `(atlasLocation, texture)` in `net.minecraft.client.resources.model.sprite`;
+  `AtlasManager implements SpriteGetter`. **`TextureAtlas.LOCATION_BLOCKS` is `@Deprecated` in 26.2** with no
+  named replacement in the class — take the atlas from a sprite you already have
+  (`quad.materialInfo().sprite().atlasLocation()`) instead, which is more correct anyway.
+- **`FaceBakery.defaultFaceUV(from, to, facing)`** is where a face's implicit 0–16 UVs come from, and
+  `bakeQuad(...)` applies `modelState.inverseFaceTransformation(facing)` to them. That is the reason §8.6 derives
+  a face's u and v axes from the quad's own geometry rather than from a table: **a blockstate rotation rotates the
+  UVs**, so which world direction "right on the texture" means is not a property of the face.
+
+### Stitching a sprite no model references
+
+A sprite only reaches the atlas if something asks for it, and §8.6's four extra tiles are chosen at render time,
+so no model file names them. The vanilla answer is an atlas definition, and mod definitions are merged with
+vanilla's rather than replacing them — `assets/<namespace>/atlases/blocks.json`:
+
+```json
+{ "sources": [ { "type": "minecraft:directory", "source": "block/base", "prefix": "block/base/" } ] }
+```
+
+`DirectoryLister` is `record (String sourcePath, String idPrefix)` with the JSON field names **`source`** and
+**`prefix`** (not `source_path`/`id_prefix`). It builds `FileToIdConverter("textures/" + source, ".png")`, so
+`textures/block/base/interior.png` becomes the sprite `<namespace>:block/base/interior`. The registered source
+types are in `SpriteSources.bootstrap()`: `single`, `directory`, `filter`, `unstitch`, `paletted_permutations`,
+plus whatever NeoForge's `RegisterSpriteSourcesEvent` adds.
+
+## 36. Enchantment levels are not clamped to `max_level` — only *generation* respects it
+
+Verified from `net/minecraft/world/item/enchantment/{Enchantment,ItemEnchantments,LevelBasedValue}.java` in
+the 26.2 sources jar, while designing Aetherial Enchanting's over-cap levels. This is the fact the whole
+"extended enchantment levels" idea rests on, and it is the opposite of what is usually assumed.
+
+`Enchantment` is a record, fully data-driven, registered in `Registries.ENCHANTMENT`:
+
+```java
+public record Enchantment(Component description, Enchantment.EnchantmentDefinition definition,
+                          HolderSet<Enchantment> exclusiveSet, DataComponentMap effects) {
+    public static final int MAX_LEVEL = 255;
+}
+
+public record EnchantmentDefinition(HolderSet<Item> supportedItems, Optional<HolderSet<Item>> primaryItems,
+                                    int weight, int maxLevel, Cost minCost, Cost maxCost, int anvilCost,
+                                    List<EquipmentSlotGroup> slots) { }
+```
+
+`max_level` is codec-constrained to `ExtraCodecs.intRange(1, 255)`, and `weight` to `intRange(1, 1024)`.
+
+**The storage layer does not enforce `max_level`.** `ItemEnchantments.Mutable` clamps to 255 and nothing else:
+
+```java
+this.enchantments.put(enchantment, Math.min(level, 255));                    // set
+this.enchantments.merge(enchantment, Math.min(level, 255), Integer::max);    // upgrade
+```
+
+So a Sharpness VIII written onto a stack stores, serialises and survives a reload perfectly well. `max_level`
+governs the *generation* paths — the enchanting table, loot providers, anvil combining — not what a level may
+legally be. A mod that writes the component itself is not a generation path, so **it does not need to override
+the vanilla enchantment entry's `max_level` at all.** That kills the "datapack override vs parallel entry"
+dilemma: the third option, *neither*, is the correct one, and it is the only one that does not fight other
+enchantment mods over the same file.
+
+**Effects keep scaling on their own.** Every vanilla effect value is a `LevelBasedValue`, an unbounded
+`float calculate(int level)` — `Linear(base, perLevelAboveFirst)`, `LevelsSquared(added)`, `Exponent`,
+`Fraction`, `Clamped(value, min, max)`, and `Lookup(List<Float> values, LevelBasedValue fallback)` which falls
+through to its fallback past the end of the table:
+
+```java
+return level <= this.values.size() ? this.values.get(level - 1) : this.fallback.calculate(level);
+```
+
+So an over-cap level gets a sensible value from vanilla's own formula with no datapack work — *unless* the
+enchantment uses a bare `Lookup` whose fallback is a constant, which silently flatlines. Check the effect of
+each enchantment before promising it scales.
+
+**Two things that do still bite.**
+
+`Enchantment.getFullname(Holder<Enchantment>, int level)` is **static**, and hardcodes its colour — red for
+anything in `EnchantmentTags.CURSE`, gray otherwise:
+
+```java
+public static Component getFullname(Holder<Enchantment> enchantment, int level) {
+    MutableComponent result = enchantment.value().description.copy();
+    result = ComponentUtils.mergeStyles(result, Style.EMPTY.withColor(
+        enchantment.is(EnchantmentTags.CURSE) ? ChatFormatting.RED : ChatFormatting.GRAY));
+    if (level != 1 || enchantment.value().getMaxLevel() != 1) {
+        result.append(CommonComponents.SPACE).append(Component.translatable("enchantment.level." + level));
+    }
+    return result;
+}
+```
+
+`ItemEnchantments.addToTooltip` calls it directly at both of its call sites and there is no NeoForge hook in
+between, so **recolouring an enchantment line means a Mixin on `getFullname`** — one method, both call sites.
+Rewriting the component from a tooltip event afterwards means string-matching a translated name, which breaks
+in every locale.
+
+The level numeral is `Component.translatable("enchantment.level." + level)`. Vanilla ships those keys only
+through **`enchantment.level.10`**; past that the tooltip renders the raw key. A mod allowing level 11+ must
+ship its own lang entries.
+
+---
+
+## 37. Which vanilla enchantments actually keep scaling past the cap — the census §36 asked for
+
+§36 ends by saying "check the effect of each enchantment before promising it scales", and warns specifically
+about `LevelBasedValue.Lookup` with a constant fallback. That check has now been run against every candidate in
+Aetherial Enchanting's first set, from `data/minecraft/enchantment/*.json` in the 26.2 client jar and the
+sources behind it. **The warning was aimed at the wrong failure mode.**
+
+**No vanilla enchantment flatlines through `Lookup`.** `minecraft:lookup` appears exactly once in all of 26.2 —
+in `wind_burst.json` — and its fallback is `minecraft:linear`, so even that one keeps scaling. Zero candidates
+use it.
+
+### The form that actually bites: a bare float is a `Constant`
+
+```java
+Codec<LevelBasedValue> CODEC = Codec.either(LevelBasedValue.Constant.CODEC, DISPATCH_CODEC)...
+record Constant(float value) implements LevelBasedValue {
+    public static final Codec<Constant> CODEC = Codec.FLOAT.xmap(Constant::new, Constant::value);
+    public float calculate(int level) { return this.value; }   // every level, same number
+}
+```
+
+A plain number where the JSON wants a `LevelBasedValue` is legal, is a `Constant`, and returns the same value
+forever. It is far commoner in vanilla than `Lookup`, it is invisible when skimming a file — the field just
+looks like a number — and it is what genuinely kills two candidates.
+
+### Three flatline modes, not one
+
+| Mode | How it looks | Who it hits |
+| --- | --- | --- |
+| Bare-float `Constant` | `"max_damage": 5.0` | Thorns (fatally), Bane of Arthropods (partly) |
+| A clamp in game code, not in the JSON | the JSON scales fine and something downstream caps it | Protection (fatally), Efficiency (at 32) |
+| No `effects` block at all | behaviour lives in loot tables | Fortune, Looting — both fine, but check elsewhere |
+
+### The census
+
+| Enchantment | Value form | Verdict |
+| --- | --- | --- |
+| Sharpness, Smite, Fire Aspect, Knockback, Power, Punch | `linear` | scales forever, nothing to watch |
+| Bane of Arthropods | `linear` damage; slowness `min/max_amplifier` constant `3.0` | damage scales, the slowness tier never does |
+| **Thorns** | chance `linear` 0.15/level; `min_damage` **1.0**, `max_damage` **5.0** constant | **dead from VII** — see below |
+| **Protection** | `linear` base 1 / +1 per level | **dead at a full Protection V set** — see below |
+| Unbreaking | `fraction` of two `linear`s | asymptotes, never flatlines — see below |
+| Efficiency | `levels_squared` added 1.0 | flatlines at **level 32** |
+| Fortune | **no `effects` block whatsoever** | scales, via loot tables |
+| Looting | only `equipment_drops` in the JSON | scales, via loot tables |
+
+**Thorns.** `DamageEntity` takes `LevelBasedValue minDamage, maxDamage`, and `thorns.json` supplies bare floats
+for both — so the damage is 1–5 at every level. Only the *chance* is a `LevelBasedValue.Linear` at 0.15 per
+level, which reaches 1.0 at **level 7**. From VII upward Thorns has no scaling of any kind left: the chance is
+saturated and the damage was never level-dependent to begin with. Extending it does literally nothing.
+
+**Protection.** The per-piece value is the level, but `getDamageProtection` sums across all equipment unclamped
+and hands the total to:
+
+```java
+public static float getDamageAfterMagicAbsorb(float damage, float totalMagicArmor) {
+    float realArmor = Mth.clamp(totalMagicArmor, 0.0F, 20.0F);   // CombatRules.MAX_ARMOR
+    return damage * (1.0F - realArmor / 25.0F);
+}
+```
+
+Four pieces of Protection V is 20, which is exactly `MAX_ARMOR`. **A vanilla-legal full set already saturates
+the cap**, so every over-cap Protection level is worth nothing on a full set. It is only ever visible on a
+partial set or mixed with the other protection enchantments, which share the same pool.
+
+**Unbreaking.** `remove_binomial` over a `fraction` of two linears, so it approaches a ceiling rather than
+hitting one. Non-armour is `L / (L+1)` → 100%; **armour is `2L / (5L+5)` → 40%**, and it is already 30% at
+level III. Extending armour Unbreaking buys about ten percentage points, ever. Not a bug, but not a reward.
+
+**Efficiency.** `level² + 1`, applied to the `mining_efficiency` attribute, which is
+`new RangedAttribute("attribute.name.mining_efficiency", 0.0, 0.0, 1024.0)`. So it flatlines at level 32. A real
+ceiling, far past any sane one.
+
+**Fortune and Looting do their work in loot tables, not in the enchantment.** `fortune.json` has no `effects`
+key at all — it is a pure marker read by `ApplyBonusCount`, whose three formulas (`ore_drops`,
+`uniform_bonus_count`, `binomial_with_bonus_count`) are all unbounded in level. Looting's JSON carries only the
+`equipment_drops` chance; the drop-count bonus is `EnchantedCountIncreaseFunction`:
+
+```java
+float addition = level * this.count.getFloat(context);
+itemStack.grow(Math.round(addition));
+if (this.hasLimit()) itemStack.limitSize(this.limit);   // limit defaults to 0 = no limit
+```
+
+Unbounded unless a given loot entry sets `limit`. That is per loot table and belongs to whoever wrote it, so a
+mod extending Looting does not control it.
+
+**The rule to carry forward:** "does it use `Lookup`" is not the check. The check is *does the number in the
+JSON depend on level at all*, and then *does anything downstream clamp it*. The second half cannot be answered
+from the enchantment file — it needs the effect's consumer.
+
+---
+
+## 38. A mod's own datapack registry, verified while building Aetherial Enchanting's per-enchantment ceilings
+
+For data that is *design data* rather than a model or a recipe — a table of numbers a pack maker should be able
+to retune without touching code — a datapack registry is the right shape, and it is a single event listener.
+
+```java
+// net/neoforged/neoforge/registries/DataPackRegistryEvent.java, fired on the MOD bus, on BOTH logical sides
+public <T> void dataPackRegistry(ResourceKey<Registry<T>> registryKey, Codec<T> codec, @Nullable Codec<T> networkCodec);
+```
+
+```java
+public static final ResourceKey<Registry<EnchantmentCeiling>> ENCHANTMENT_CEILING =
+    ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath(MOD_ID, "enchantment_ceiling"));
+
+modBus.addListener((DataPackRegistryEvent.NewRegistry event) ->
+    event.dataPackRegistry(ENCHANTMENT_CEILING, EnchantmentCeiling.CODEC, EnchantmentCeiling.CODEC));
+```
+
+**The JSON path is not where you would guess.** Entries load from
+`data/<datapack_namespace>/<registry key namespace>/<registry name>/<path>.json` — the registry key's *own*
+namespace is a path segment, not the pack's. For key `aetherial:enchantment_ceiling`, an entry with id
+`minecraft:sharpness` lives at `data/minecraft/aetherial/enchantment_ceiling/sharpness.json`. So a mod extending
+another mod's entry writes under *that* mod's namespace, which is what makes cross-mod extension need no
+coordination.
+
+**`networkCodec` is the sync switch, and it is also a compatibility promise.** Pass it and the registry is synced
+to clients and readable through `ClientPacketListener#registryAccess()`; pass `null` and it is not, and clients
+without the mod may still join. It takes a plain `Codec<T>`, not a `StreamCodec`, so the same codec serves both.
+
+**Reading one back, and the two accessor names 26.2 changed:**
+
+```java
+RegistryAccess access = level.registryAccess();
+Optional<Registry<T>> registry = access.lookup(KEY);          // lookupOrThrow(KEY) for the throwing form
+Optional<T> entry = registry.flatMap(r -> r.getOptional(id)); // getValue(id) is the @Nullable form
+```
+
+`RegistryAccess#registryOrThrow` from the 1.21 era is **`lookupOrThrow`** here, and `ResourceKey#location()` is
+`identifier()` (§19).
+
+**Keying entries by the id of the thing they describe is worth doing deliberately.** The obvious alternative —
+a flat list of records each naming its subject in a field — makes every lookup a scan of the registry and lets
+two entries disagree about one subject with no defined winner. Keying by id makes a second opinion
+unrepresentable and every lookup a map hit. The cost is that the file's subject is its filename.
+
+**Do not cache the contents in a static.** Datapack registries are rebuilt on `/reload`, and in a singleplayer
+JVM the client's copy and the server's are different instances — a static map is two correctness bugs whose
+symptoms nobody will connect back to it. With id-keyed entries there is nothing left worth caching anyway.
+
+---
+
+## 39. `supported_items` is a generation gate too, and `slots` guards less than it looks like it does
+
+The sibling of §36, found when Aetherial Enchanting needed the altar to put Protection on an elytra. The same
+answer holds for a second field, and the consequence is larger: **which items an enchantment may sit on is not
+enforced anywhere on the effect path.**
+
+Effects are dispatched by `EnchantmentHelper.runIterationOnItem(ItemStack, EquipmentSlot, LivingEntity, …)`,
+and the entire gate is this:
+
+```java
+for (Entry<Holder<Enchantment>> entry : itemEnchantments.entrySet()) {
+    Holder<Enchantment> enchantment = entry.getKey();
+    if (enchantment.value().matchingSlot(slot)) {          // <- the only check
+        method.accept(enchantment, entry.getIntValue(), itemInUse);
+    }
+}
+```
+
+```java
+public boolean matchingSlot(EquipmentSlot slot) {
+    return this.definition.slots().stream().anyMatch(group -> group.test(slot));
+}
+```
+
+`supported_items` is never consulted. It reaches gameplay only through NeoForge's
+`IItemExtension#supportsEnchantment`, which defaults to `stack.is(Items.ENCHANTED_BOOK) || enchantment.value().isSupportedItem(stack)`
+and is called by the enchanting table and the anvil — the generation paths again. **A mod that writes the
+enchantment component directly is not a generation path**, so it may put any enchantment on any item and
+vanilla will honour it.
+
+**`slots` is a different matter, but it guards less than it looks like it does.** There are two dispatch
+families, and only one of them checks it:
+
+| Dispatch | Slot check? | What goes through it |
+| --- | --- | --- |
+| `runIterationOnItem(stack, visitor)` — 2-arg | **no** | effects of the item *in use*: `modifyDamage`, `modifyKnockback`, durability, block XP, ammo, projectile count/spread/piercing, attributes, fishing, crossbow charge, trident spin, repair-from-XP |
+| `runIterationOnEquipment(owner, visitor)` | **yes**, per slot | effects of what is *worn or held in a slot*: `getDamageProtection`, damage immunity, mob XP, post-attack effects, location-changed, ticking, equipment drop chance |
+
+So the rule is not "slots gates everything". It is:
+
+- An enchantment whose effect fires **because you are wearing the item** is gated by `slots`.
+- An enchantment whose effect fires **because you are using the item** is dispatched straight off that stack
+  with no slot check at all, and applies from wherever the stack happens to be in use.
+
+Sharpness on a helmet is the instructive case. `modifyDamage` takes the 2-arg path, so the enchantment **does**
+apply — if the player swings the helmet. It contributes nothing while the helmet is worn, because nothing on
+the wearing path consults it. It is not inert; it is inert *in the way anyone would actually use a helmet*.
+
+That distinction matters for anything offering arbitrary pairings: there is no mechanical predicate that
+separates a sensible pairing from a silly one, because the game will honour most of them somewhere. Whether a
+pairing is worth selling is a design judgement, not a `matchingSlot` call.
+
+**Worked example — Protection on an elytra, which does work:**
+
+- `protection.json` has `"slots": ["armor"]`, and its effect is `damage_protection`, which is on the
+  equipment path — so `slots` genuinely is the gate here.
+- `EquipmentSlotGroup.ARMOR` is `slot -> slot.isArmor()`, and `EquipmentSlot#isArmor()` is
+  `type == HUMANOID_ARMOR || type == ANIMAL_ARMOR`.
+- An elytra occupies `EquipmentSlot.CHEST`, whose type is `HUMANOID_ARMOR`.
+
+So `matchingSlot(CHEST)` is true and the damage reduction applies, even though the elytra is not in
+`#minecraft:enchantable/armor`. The only thing that stopped it was the anvil.
+
+**The pair of rules to carry, for both this and §36:** the enchantment JSON's `max_level` and `supported_items`
+describe *how vanilla hands the enchantment out*. `slots`, and the effect values themselves, describe *what it
+does once it is there*. A mod writing the component skips the first pair entirely and is bound by the second.
+
+---
+
+## 40. `exclusive_set` is the third generation gate — and that completes the pattern
+
+Found when Aetherial Enchanting needed the altar to put Infinity and Mending on one bow. Same answer as §36
+and §39, and with this one the shape is worth stating as a rule rather than as three separate discoveries.
+
+`Enchantment.areCompatible` is the check:
+
+```java
+public static boolean areCompatible(Holder<Enchantment> enchantment, Holder<Enchantment> other) {
+    return !enchantment.equals(other)
+        && !enchantment.value().exclusiveSet.contains(other)
+        && !other.value().exclusiveSet.contains(enchantment);   // symmetric — either side can declare it
+}
+```
+
+It is called from **exactly three places**, and all three are generation:
+
+| Caller | What it serves |
+| --- | --- |
+| `AnvilMenu` | combining in an anvil |
+| `EnchantmentHelper#filterCompatibleEnchantments` | the enchanting table's random roll |
+| `EnchantmentHelper#isEnchantmentCompatible` | the loot / enchant-randomly paths |
+
+Nothing on the effect path asks. **An item carrying both Infinity and Mending simply has both, and both work.**
+
+### The rule the three sections add up to
+
+| Field | Gates | Enforced at runtime? | § |
+| --- | --- | --- | --- |
+| `max_level` | how high generation will roll | **no** — storage clamps to 255 and nothing else | 36 |
+| `supported_items` | which items generation and the anvil will accept | **no** — only NeoForge's `supportsEnchantment`, which they call | 39 |
+| `exclusive_set` | which enchantments generation will combine | **no** — only the three callers above | 40 |
+| `slots` | — | **yes**, but only for effects dispatched per equipment slot | 39 |
+| the effect values | — | **yes**, always — they are the behaviour | 37 |
+
+**Everything in the enchantment definition that sounds like a restriction describes how vanilla hands the
+enchantment out. A mod that writes the enchantment component is not handing it out, so none of it binds.** What
+binds is `slots` — and only for the worn-item half of the effects — and the effect values themselves, which is
+why §37's census matters and these three do not.
+
+Practically: a mod may put any enchantment on any item at any level in any combination, and vanilla will run it.
+The restraint has to come from the mod's own design, because the game will not supply it.
+
+### The one that is worth refusing anyway
+
+`exclusive_set/mining` is Fortune and Silk Touch, and pardoning that pair is legal and pointless: vanilla's
+block loot tables branch on a Silk Touch `match_tool` condition first, so when both are present the Silk Touch
+branch is taken and the `apply_bonus` Fortune branch is never reached. The enchantment sits on the tool, reads
+correctly on the tooltip, and does nothing. It is the §39 "Sharpness on a helmet" failure wearing a different
+hat — worth checking for on any pair before offering it, because *legal* and *functional* are different
+questions everywhere in this system.
+
+## 41. A second bar in the item slot, and the exact rows vanilla leaves free
+
+Verified while building Aetherial Enchanting's integrity bar, but the geometry is vanilla's, so it holds for any
+mod drawing a second bar (energy, charge, fullness).
+
+**The API is per-item, and there is no wildcard.**
+
+```java
+// net.neoforged.neoforge.client.IItemDecorator
+boolean render(GuiGraphicsExtractor guiGraphics, Font font, ItemStack stack, int xOffset, int yOffset);
+// registered on the MOD bus, client only:
+// net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent#register(ItemLike, IItemDecorator)
+```
+
+`ItemDecoratorHandler.of(stack)` is `DECORATOR_LOOKUP.getOrDefault(stack.getItem(), EMPTY)` — a plain
+`ImmutableMap<Item, …>` keyed by item, built once from the event. So a decorator that has to apply to *any*
+item is registered by iterating `BuiltInRegistries.ITEM`; that is not a workaround, it is the only shape the API
+offers. The event fires after registries freeze, so modded items are present and get it too. The return value
+means "I changed the render state, reset it for the next decorator" — two `fill` calls do not, so return false.
+
+**The rows.** From `GuiGraphicsExtractor#itemBar`, which is what the decorator draws after:
+
+```java
+int left = x + 2;
+int top  = y + 13;
+this.fill(RenderPipelines.GUI, left, top, left + 13, top + 2, -16777216);              // backdrop, rows 13-14
+this.fill(RenderPipelines.GUI, left, top, left + itemStack.getBarWidth(), top + 1, …); // bar,      row  13
+```
+
+The durability bar is 13 px wide at `x + 2`, and occupies **rows `y+13` and `y+14`** of the 16×16 cell. That
+leaves **exactly one row, `y+15`**, before the cell ends. A second bar that copies vanilla's two-row
+bar-plus-shadow therefore hangs one row outside the cell, onto the slot border — which is a different colour in
+every screen that draws a slot. One row, with the backdrop and the fill sharing it, is the only shape that stays
+inside the cell.
+
+**Row `y+14` is only a shadow, and a second bar should take it rather than the free row below.** Read the two
+fills again: the backdrop covers rows 13 and 14, and the coloured row is drawn over row 13 alone. Nothing
+informative is ever in row 14 — it is 13 px of black at the same left inset, which is exactly the footprint of
+a second bar. Overdrawing it costs nothing and makes the two bars touch, which is what makes them read as a
+pair; a bar parked at `y+15` instead reads as a stray line near the bottom edge of the cell. Tested in a client
+both ways, at Aetherial Enchanting's request.
+
+Order within `itemDecorations`: `itemBar`, `itemCooldown`, `itemCount`, then the mod decorators — so a decorator
+draws over the cooldown shade and under nothing.
+
+`ItemStack#getBarWidth` rounds a nearly-empty bar down to zero. Worth not copying: whether "almost none" should
+look like "none" is a question about the thing being measured, and for anything with a penalty at zero the
+answer is no.
