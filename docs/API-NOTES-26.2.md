@@ -1471,6 +1471,13 @@ bar-plus-shadow therefore hangs one row outside the cell, onto the slot border �
 every screen that draws a slot. One row, with the backdrop and the fill sharing it, is the only shape that stays
 inside the cell.
 
+**Row `y+14` is only a shadow, and a second bar should take it rather than the free row below.** Read the two
+fills again: the backdrop covers rows 13 and 14, and the coloured row is drawn over row 13 alone. Nothing
+informative is ever in row 14 — it is 13 px of black at the same left inset, which is exactly the footprint of
+a second bar. Overdrawing it costs nothing and makes the two bars touch, which is what makes them read as a
+pair; a bar parked at `y+15` instead reads as a stray line near the bottom edge of the cell. Tested in a client
+both ways, at Aetherial Enchanting's request.
+
 Order within `itemDecorations`: `itemBar`, `itemCooldown`, `itemCount`, then the mod decorators — so a decorator
 draws over the cooldown shade and under nothing.
 
