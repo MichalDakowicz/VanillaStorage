@@ -1484,3 +1484,84 @@ draws over the cooldown shade and under nothing.
 `ItemStack#getBarWidth` rounds a nearly-empty bar down to zero. Worth not copying: whether "almost none" should
 look like "none" is a question about the thing being measured, and for anything with a penalty at zero the
 answer is no.
+
+---
+
+## 42. Setting up a Mixin at 26.2, and the `compatibilityLevel` trap that fails *silently*
+
+Verified in Aetherial Enchanting, on the tint of `Enchantment.getFullname` (§36), but none of it is that mod's:
+this is what it takes for any mod in this workspace to add its first Mixin.
+
+**No annotation processor, no refmap, no build.gradle change.** ModDevGradle 2.0.144 already puts the Mixin
+API on the compile classpath, and 26.2 runs on official mappings, so there is nothing to generate. Three files
+and one block:
+
+```json
+// src/main/resources/<mod_id>.mixins.json
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "<mod package>.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["SomeMixin"],
+  "client": [],
+  "server": [],
+  "injectors": { "defaultRequire": 1 }
+}
+```
+
+```toml
+# src/main/templates/META-INF/neoforge.mods.toml -- shape confirmed against Sodium, Jade and Balm at 26.2
+[[mixins]]
+    config="${mod_id}.mixins.json"
+```
+
+`defaultRequire: 1` is worth keeping: it turns a mixin that matched nothing into a boot crash rather than a
+feature that quietly does not happen.
+
+### The trap: `compatibilityLevel` must be **at or above** the target's class version, never below
+
+**Minecraft's own classes at 26.2 are class file version 69 (Java 25).** Mixin refuses to apply a mixin whose
+declared compatibility level supports a *lower* class version than the target — and it refuses **per mixin, at
+DEBUG level, without failing the boot.** The mod loads, nothing crashes, and the mixin simply never runs.
+
+Balm ships this bug in the 26.2 jar in the shared mods folder, which is how it was found:
+
+```
+balm.mixins.json:BlockStateBaseAccessor from mod balm: Class version 69 required is higher than
+the class version supported by the current version of Mixin (JAVA_17 supports class version 61)
+```
+
+The reflex when the runtime then says this about your own config is to lower the number. **Do not** — that is
+the failure above:
+
+```
+Compatibility level JAVA_25 specified by aetherial.mixins.json is higher than the maximum level
+supported by this version of mixin (JAVA_13).
+```
+
+That line is **DEBUG and harmless**: the level is capped and the mixin applies normally. Declaring too high
+costs a log line; declaring too low costs the mixin. So declare `JAVA_25` and ignore the notice.
+
+(The `JAVA_13` in that message is the ceiling of the Mixin build NeoForge 26.2.0.63 actually ships, which is
+older than the `sponge-mixin` 0.17.3 in the Gradle cache — that one has `JAVA_25` in its `CompatibilityLevel`
+enum. Checking the cached jar's enum is therefore *not* evidence about the runtime; the run log is.)
+
+### Confirm it applied, because "the server booted" does not
+
+A successful application is a DEBUG line naming the mixin and the target:
+
+```
+Mixing EnchantmentFullnameMixin from aetherial.mixins.json into net.minecraft.world.item.enchantment.Enchantment
+```
+
+`gradlew runGameTestServer` is enough to produce it and needs no client and no EULA. Two things to know before
+reading the output: the `MixinFacade` lines at INFO list only the configs that were *rejected*, so absence
+there proves nothing; and `run/logs/latest.log` is **not** that run's log, so grep the console output instead.
+
+### One more, from the same mixin
+
+**A client-looking method is not always client-only.** `Enchantment.getFullname` is called by
+`EnchantCommand` as well as by `ItemEnchantments.addToTooltip`, so it belongs in the config's `mixins` array
+rather than `client`, and nothing it touches may be a client-only class. `net.minecraft.tags.EnchantmentTags`
+is where `CURSE` lives at 26.2 — the `tags` package, not the enchantment one.
