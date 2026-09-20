@@ -1565,3 +1565,90 @@ there proves nothing; and `run/logs/latest.log` is **not** that run's log, so gr
 `EnchantCommand` as well as by `ItemEnchantments.addToTooltip`, so it belongs in the config's `mixins` array
 rather than `client`, and nothing it touches may be a client-only class. `net.minecraft.tags.EnchantmentTags`
 is where `CURSE` lives at 26.2 — the `tags` package, not the enchantment one.
+
+---
+
+## 43. `DataComponents.UNBREAKABLE` is a `Unit`, and nothing records who set it
+
+Verified while building Aetherial Enchanting's Unbreaking seal. This section was cited by that mod's
+`CLAUDE.md` before it was written — the citation was real, the section was not. It is written now.
+
+```java
+public static final DataComponentType<Unit> UNBREAKABLE =
+    register("unbreakable", b -> b.persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC));
+```
+
+**It is `Unit`, not the 1.21-era record.** There is no `showInTooltip` flag on it any more, so code ported from
+1.21 that writes `new Unbreakable(true)` does not compile, and code that reads a field off it has nothing to
+read.
+
+**The consequence that matters is not the shape but the absence.** `Unit` carries no data at all, so an item
+that is unbreakable gives no answer to *who made it unbreakable*. A mod that writes the component and later
+wants to take it back therefore cannot tell its own work from a datapack's, another mod's, or a creative-mode
+item's — and stripping somebody else's unbreakability is not recoverable.
+
+The fix is a marker component of the mod's own beside it, whose **presence is the signature**. Aetherial
+Enchanting uses `aetherial:sealed_damage`, which doubles as the store for the damage the seal is holding:
+an item that is unbreakable *without* the marker was never sealed by the mod and is never stripped by it.
+
+---
+
+## 44. `BlockEvent.BreakEvent` does not exist at 26.2 — and a batch of use-time entity signatures
+
+Verified while wiring Aetherial Enchanting's backlash to the four uses it attaches to. Every 1.21-era guide
+names `BlockEvent.BreakEvent`; at 26.2 `BlockEvent` still exists and still holds `EntityPlaceEvent`,
+`NeighborNotifyEvent` and the rest, but **the break hook has moved out of it into its own package**:
+
+```java
+net.neoforged.neoforge.event.level.block.BreakBlockEvent   // cancellable; getPlayer(), getPos(), getState()
+```
+
+The sibling `net.neoforged.neoforge.event.level.block` package also holds `CreateFluidSourceEvent` and
+`CropGrowEvent`, so the pattern is that per-block events are moving out of the `BlockEvent` umbrella. Search
+for the class name, not for `BlockEvent.`.
+
+The others confirmed in the same pass, all of which differ from what a 1.21-era memory supplies:
+
+| What you want | 26.2 signature | Trap |
+| --- | --- | --- |
+| Set an entity alight | `Entity.igniteForTicks(int)` | **There is no `igniteForSeconds`.** |
+| Hurt an entity, server side | `LivingEntity.hurtServer(ServerLevel, DamageSource, float)` | Not `hurt(DamageSource, float)`. |
+| Knock an entity back | `LivingEntity.knockback(double power, double xd, double zd, DamageSource, float damage)` | The three-argument form is gone; a source and an amount are required. |
+| Apply a mob effect | `LivingEntity.addEffect(MobEffectInstance, @Nullable Entity source)` | — |
+| Put an item on cooldown | `Player.getCooldowns().addCooldown(ItemStack, int)` | There is also an `Identifier` overload for cooldown *groups*. |
+| The level's RNG from a listener | `level.getRandom()` | **`Level.random` is `protected`**, so the field that every tutorial uses will not compile outside the class. |
+
+### Cancelling a hit's *enchantment* reduction without cancelling the hit
+
+`LivingIncomingDamageEvent` can rewrite vanilla's damage reduction in place rather than only setting a final
+amount:
+
+```java
+event.addReductionModifier(DamageContainer.Reduction.ENCHANTMENTS, (container, reduction) -> 0.0F);
+```
+
+`DamageContainer.Reduction` splits the reduction into `INVULNERABILITY`, `ARMOR`, `ENCHANTMENTS`,
+`MOB_EFFECTS`, `ABSORPTION` and `INNATE_RESISTANCE`, and `IReductionFunction` is
+`float modify(DamageContainer, float reductionIn)`. Zeroing `ENCHANTMENTS` leaves the plate working and turns
+off only what the enchantments on it were contributing — which is what you want if the thing being punished is
+an enchantment rather than the armour.
+
+### `getEnchantmentsForCrafting` is the wrong read for "what is in use"
+
+`EnchantmentHelper.getEnchantmentsForCrafting(stack)` resolves its component type through
+`getComponentType(stack)`, which returns `STORED_ENCHANTMENTS` **for an enchanted book** and `ENCHANTMENTS` for
+everything else. That is right for an anvil and wrong for anything asking what the held item is doing, because
+a book in a player's hand would answer with the enchantments it is carrying. Read
+`stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY)` directly for that question.
+
+`ItemEnchantments` iterates through `keySet()` plus `getLevel(holder)`, or through `entrySet()` — but the
+latter is `Set<Object2IntMap.Entry<Holder<Enchantment>>>` and drags **fastutil** in, which the unit-test
+classpath does not carry. `keySet()` keeps a class testable.
+
+### Thorns, and why its backlash is hard
+
+Thorns' damage to the attacker is applied from the enchantment's data-driven `post_attack` effect, through
+`EnchantmentHelper.doPostAttackEffects` → `doPostAttackEffectsWithItemSource`. **There is no event between a
+defender's `LivingIncomingDamageEvent` and that call**, so suppressing vanilla's thorns for one specific hit
+needs a mixin on `doPostAttackEffectsWithItemSource` plus per-hit state to carry the decision. Noted here so
+the next attempt starts from the target rather than from a search.
