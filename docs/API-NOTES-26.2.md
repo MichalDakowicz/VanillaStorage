@@ -51,6 +51,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 | `PacketDistributor.sendToServer`                    | **`ClientPacketDistributor.sendToServer`** (`net.neoforged.neoforge.client.network`)                        |
 | `Minecraft#screen`                                  | moved onto `net.minecraft.client.gui.Gui`                                                                   |
 | `Items.COPPER_BLOCK` (an `Item`)                    | a **`WeatheringCopperCollection<Item>`** — `.weathering().unaffected()` for the plain block                 |
+| `ItemStack#getItemHolder()`                         | **`ItemStack#typeHolder()`** — returns `Holder<Item>`; `is(Predicate<Holder<Item>>)` sits beside it          |
+| `RegistryAccess#registryOrThrow`                    | **`lookupOrThrow`** (`lookup` for the `Optional` form) — §38                                                 |
+| `net.minecraft.resources.RegistryCodecs`            | **`net.minecraft.core.RegistryCodecs`** — `homogeneousList(Registries.ITEM)` for a tag-or-list `HolderSet`   |
 
 ## 2. Item transfer — the single biggest change
 
@@ -1091,3 +1094,344 @@ vanilla's rather than replacing them — `assets/<namespace>/atlases/blocks.json
 `textures/block/base/interior.png` becomes the sprite `<namespace>:block/base/interior`. The registered source
 types are in `SpriteSources.bootstrap()`: `single`, `directory`, `filter`, `unstitch`, `paletted_permutations`,
 plus whatever NeoForge's `RegisterSpriteSourcesEvent` adds.
+
+## 36. Enchantment levels are not clamped to `max_level` — only *generation* respects it
+
+Verified from `net/minecraft/world/item/enchantment/{Enchantment,ItemEnchantments,LevelBasedValue}.java` in
+the 26.2 sources jar, while designing Aetherial Enchanting's over-cap levels. This is the fact the whole
+"extended enchantment levels" idea rests on, and it is the opposite of what is usually assumed.
+
+`Enchantment` is a record, fully data-driven, registered in `Registries.ENCHANTMENT`:
+
+```java
+public record Enchantment(Component description, Enchantment.EnchantmentDefinition definition,
+                          HolderSet<Enchantment> exclusiveSet, DataComponentMap effects) {
+    public static final int MAX_LEVEL = 255;
+}
+
+public record EnchantmentDefinition(HolderSet<Item> supportedItems, Optional<HolderSet<Item>> primaryItems,
+                                    int weight, int maxLevel, Cost minCost, Cost maxCost, int anvilCost,
+                                    List<EquipmentSlotGroup> slots) { }
+```
+
+`max_level` is codec-constrained to `ExtraCodecs.intRange(1, 255)`, and `weight` to `intRange(1, 1024)`.
+
+**The storage layer does not enforce `max_level`.** `ItemEnchantments.Mutable` clamps to 255 and nothing else:
+
+```java
+this.enchantments.put(enchantment, Math.min(level, 255));                    // set
+this.enchantments.merge(enchantment, Math.min(level, 255), Integer::max);    // upgrade
+```
+
+So a Sharpness VIII written onto a stack stores, serialises and survives a reload perfectly well. `max_level`
+governs the *generation* paths — the enchanting table, loot providers, anvil combining — not what a level may
+legally be. A mod that writes the component itself is not a generation path, so **it does not need to override
+the vanilla enchantment entry's `max_level` at all.** That kills the "datapack override vs parallel entry"
+dilemma: the third option, *neither*, is the correct one, and it is the only one that does not fight other
+enchantment mods over the same file.
+
+**Effects keep scaling on their own.** Every vanilla effect value is a `LevelBasedValue`, an unbounded
+`float calculate(int level)` — `Linear(base, perLevelAboveFirst)`, `LevelsSquared(added)`, `Exponent`,
+`Fraction`, `Clamped(value, min, max)`, and `Lookup(List<Float> values, LevelBasedValue fallback)` which falls
+through to its fallback past the end of the table:
+
+```java
+return level <= this.values.size() ? this.values.get(level - 1) : this.fallback.calculate(level);
+```
+
+So an over-cap level gets a sensible value from vanilla's own formula with no datapack work — *unless* the
+enchantment uses a bare `Lookup` whose fallback is a constant, which silently flatlines. Check the effect of
+each enchantment before promising it scales.
+
+**Two things that do still bite.**
+
+`Enchantment.getFullname(Holder<Enchantment>, int level)` is **static**, and hardcodes its colour — red for
+anything in `EnchantmentTags.CURSE`, gray otherwise:
+
+```java
+public static Component getFullname(Holder<Enchantment> enchantment, int level) {
+    MutableComponent result = enchantment.value().description.copy();
+    result = ComponentUtils.mergeStyles(result, Style.EMPTY.withColor(
+        enchantment.is(EnchantmentTags.CURSE) ? ChatFormatting.RED : ChatFormatting.GRAY));
+    if (level != 1 || enchantment.value().getMaxLevel() != 1) {
+        result.append(CommonComponents.SPACE).append(Component.translatable("enchantment.level." + level));
+    }
+    return result;
+}
+```
+
+`ItemEnchantments.addToTooltip` calls it directly at both of its call sites and there is no NeoForge hook in
+between, so **recolouring an enchantment line means a Mixin on `getFullname`** — one method, both call sites.
+Rewriting the component from a tooltip event afterwards means string-matching a translated name, which breaks
+in every locale.
+
+The level numeral is `Component.translatable("enchantment.level." + level)`. Vanilla ships those keys only
+through **`enchantment.level.10`**; past that the tooltip renders the raw key. A mod allowing level 11+ must
+ship its own lang entries.
+
+---
+
+## 37. Which vanilla enchantments actually keep scaling past the cap — the census §36 asked for
+
+§36 ends by saying "check the effect of each enchantment before promising it scales", and warns specifically
+about `LevelBasedValue.Lookup` with a constant fallback. That check has now been run against every candidate in
+Aetherial Enchanting's first set, from `data/minecraft/enchantment/*.json` in the 26.2 client jar and the
+sources behind it. **The warning was aimed at the wrong failure mode.**
+
+**No vanilla enchantment flatlines through `Lookup`.** `minecraft:lookup` appears exactly once in all of 26.2 —
+in `wind_burst.json` — and its fallback is `minecraft:linear`, so even that one keeps scaling. Zero candidates
+use it.
+
+### The form that actually bites: a bare float is a `Constant`
+
+```java
+Codec<LevelBasedValue> CODEC = Codec.either(LevelBasedValue.Constant.CODEC, DISPATCH_CODEC)...
+record Constant(float value) implements LevelBasedValue {
+    public static final Codec<Constant> CODEC = Codec.FLOAT.xmap(Constant::new, Constant::value);
+    public float calculate(int level) { return this.value; }   // every level, same number
+}
+```
+
+A plain number where the JSON wants a `LevelBasedValue` is legal, is a `Constant`, and returns the same value
+forever. It is far commoner in vanilla than `Lookup`, it is invisible when skimming a file — the field just
+looks like a number — and it is what genuinely kills two candidates.
+
+### Three flatline modes, not one
+
+| Mode | How it looks | Who it hits |
+| --- | --- | --- |
+| Bare-float `Constant` | `"max_damage": 5.0` | Thorns (fatally), Bane of Arthropods (partly) |
+| A clamp in game code, not in the JSON | the JSON scales fine and something downstream caps it | Protection (fatally), Efficiency (at 32) |
+| No `effects` block at all | behaviour lives in loot tables | Fortune, Looting — both fine, but check elsewhere |
+
+### The census
+
+| Enchantment | Value form | Verdict |
+| --- | --- | --- |
+| Sharpness, Smite, Fire Aspect, Knockback, Power, Punch | `linear` | scales forever, nothing to watch |
+| Bane of Arthropods | `linear` damage; slowness `min/max_amplifier` constant `3.0` | damage scales, the slowness tier never does |
+| **Thorns** | chance `linear` 0.15/level; `min_damage` **1.0**, `max_damage` **5.0** constant | **dead from VII** — see below |
+| **Protection** | `linear` base 1 / +1 per level | **dead at a full Protection V set** — see below |
+| Unbreaking | `fraction` of two `linear`s | asymptotes, never flatlines — see below |
+| Efficiency | `levels_squared` added 1.0 | flatlines at **level 32** |
+| Fortune | **no `effects` block whatsoever** | scales, via loot tables |
+| Looting | only `equipment_drops` in the JSON | scales, via loot tables |
+
+**Thorns.** `DamageEntity` takes `LevelBasedValue minDamage, maxDamage`, and `thorns.json` supplies bare floats
+for both — so the damage is 1–5 at every level. Only the *chance* is a `LevelBasedValue.Linear` at 0.15 per
+level, which reaches 1.0 at **level 7**. From VII upward Thorns has no scaling of any kind left: the chance is
+saturated and the damage was never level-dependent to begin with. Extending it does literally nothing.
+
+**Protection.** The per-piece value is the level, but `getDamageProtection` sums across all equipment unclamped
+and hands the total to:
+
+```java
+public static float getDamageAfterMagicAbsorb(float damage, float totalMagicArmor) {
+    float realArmor = Mth.clamp(totalMagicArmor, 0.0F, 20.0F);   // CombatRules.MAX_ARMOR
+    return damage * (1.0F - realArmor / 25.0F);
+}
+```
+
+Four pieces of Protection V is 20, which is exactly `MAX_ARMOR`. **A vanilla-legal full set already saturates
+the cap**, so every over-cap Protection level is worth nothing on a full set. It is only ever visible on a
+partial set or mixed with the other protection enchantments, which share the same pool.
+
+**Unbreaking.** `remove_binomial` over a `fraction` of two linears, so it approaches a ceiling rather than
+hitting one. Non-armour is `L / (L+1)` → 100%; **armour is `2L / (5L+5)` → 40%**, and it is already 30% at
+level III. Extending armour Unbreaking buys about ten percentage points, ever. Not a bug, but not a reward.
+
+**Efficiency.** `level² + 1`, applied to the `mining_efficiency` attribute, which is
+`new RangedAttribute("attribute.name.mining_efficiency", 0.0, 0.0, 1024.0)`. So it flatlines at level 32. A real
+ceiling, far past any sane one.
+
+**Fortune and Looting do their work in loot tables, not in the enchantment.** `fortune.json` has no `effects`
+key at all — it is a pure marker read by `ApplyBonusCount`, whose three formulas (`ore_drops`,
+`uniform_bonus_count`, `binomial_with_bonus_count`) are all unbounded in level. Looting's JSON carries only the
+`equipment_drops` chance; the drop-count bonus is `EnchantedCountIncreaseFunction`:
+
+```java
+float addition = level * this.count.getFloat(context);
+itemStack.grow(Math.round(addition));
+if (this.hasLimit()) itemStack.limitSize(this.limit);   // limit defaults to 0 = no limit
+```
+
+Unbounded unless a given loot entry sets `limit`. That is per loot table and belongs to whoever wrote it, so a
+mod extending Looting does not control it.
+
+**The rule to carry forward:** "does it use `Lookup`" is not the check. The check is *does the number in the
+JSON depend on level at all*, and then *does anything downstream clamp it*. The second half cannot be answered
+from the enchantment file — it needs the effect's consumer.
+
+---
+
+## 38. A mod's own datapack registry, verified while building Aetherial Enchanting's per-enchantment ceilings
+
+For data that is *design data* rather than a model or a recipe — a table of numbers a pack maker should be able
+to retune without touching code — a datapack registry is the right shape, and it is a single event listener.
+
+```java
+// net/neoforged/neoforge/registries/DataPackRegistryEvent.java, fired on the MOD bus, on BOTH logical sides
+public <T> void dataPackRegistry(ResourceKey<Registry<T>> registryKey, Codec<T> codec, @Nullable Codec<T> networkCodec);
+```
+
+```java
+public static final ResourceKey<Registry<EnchantmentCeiling>> ENCHANTMENT_CEILING =
+    ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath(MOD_ID, "enchantment_ceiling"));
+
+modBus.addListener((DataPackRegistryEvent.NewRegistry event) ->
+    event.dataPackRegistry(ENCHANTMENT_CEILING, EnchantmentCeiling.CODEC, EnchantmentCeiling.CODEC));
+```
+
+**The JSON path is not where you would guess.** Entries load from
+`data/<datapack_namespace>/<registry key namespace>/<registry name>/<path>.json` — the registry key's *own*
+namespace is a path segment, not the pack's. For key `aetherial:enchantment_ceiling`, an entry with id
+`minecraft:sharpness` lives at `data/minecraft/aetherial/enchantment_ceiling/sharpness.json`. So a mod extending
+another mod's entry writes under *that* mod's namespace, which is what makes cross-mod extension need no
+coordination.
+
+**`networkCodec` is the sync switch, and it is also a compatibility promise.** Pass it and the registry is synced
+to clients and readable through `ClientPacketListener#registryAccess()`; pass `null` and it is not, and clients
+without the mod may still join. It takes a plain `Codec<T>`, not a `StreamCodec`, so the same codec serves both.
+
+**Reading one back, and the two accessor names 26.2 changed:**
+
+```java
+RegistryAccess access = level.registryAccess();
+Optional<Registry<T>> registry = access.lookup(KEY);          // lookupOrThrow(KEY) for the throwing form
+Optional<T> entry = registry.flatMap(r -> r.getOptional(id)); // getValue(id) is the @Nullable form
+```
+
+`RegistryAccess#registryOrThrow` from the 1.21 era is **`lookupOrThrow`** here, and `ResourceKey#location()` is
+`identifier()` (§19).
+
+**Keying entries by the id of the thing they describe is worth doing deliberately.** The obvious alternative —
+a flat list of records each naming its subject in a field — makes every lookup a scan of the registry and lets
+two entries disagree about one subject with no defined winner. Keying by id makes a second opinion
+unrepresentable and every lookup a map hit. The cost is that the file's subject is its filename.
+
+**Do not cache the contents in a static.** Datapack registries are rebuilt on `/reload`, and in a singleplayer
+JVM the client's copy and the server's are different instances — a static map is two correctness bugs whose
+symptoms nobody will connect back to it. With id-keyed entries there is nothing left worth caching anyway.
+
+---
+
+## 39. `supported_items` is a generation gate too, and `slots` guards less than it looks like it does
+
+The sibling of §36, found when Aetherial Enchanting needed the altar to put Protection on an elytra. The same
+answer holds for a second field, and the consequence is larger: **which items an enchantment may sit on is not
+enforced anywhere on the effect path.**
+
+Effects are dispatched by `EnchantmentHelper.runIterationOnItem(ItemStack, EquipmentSlot, LivingEntity, …)`,
+and the entire gate is this:
+
+```java
+for (Entry<Holder<Enchantment>> entry : itemEnchantments.entrySet()) {
+    Holder<Enchantment> enchantment = entry.getKey();
+    if (enchantment.value().matchingSlot(slot)) {          // <- the only check
+        method.accept(enchantment, entry.getIntValue(), itemInUse);
+    }
+}
+```
+
+```java
+public boolean matchingSlot(EquipmentSlot slot) {
+    return this.definition.slots().stream().anyMatch(group -> group.test(slot));
+}
+```
+
+`supported_items` is never consulted. It reaches gameplay only through NeoForge's
+`IItemExtension#supportsEnchantment`, which defaults to `stack.is(Items.ENCHANTED_BOOK) || enchantment.value().isSupportedItem(stack)`
+and is called by the enchanting table and the anvil — the generation paths again. **A mod that writes the
+enchantment component directly is not a generation path**, so it may put any enchantment on any item and
+vanilla will honour it.
+
+**`slots` is a different matter, but it guards less than it looks like it does.** There are two dispatch
+families, and only one of them checks it:
+
+| Dispatch | Slot check? | What goes through it |
+| --- | --- | --- |
+| `runIterationOnItem(stack, visitor)` — 2-arg | **no** | effects of the item *in use*: `modifyDamage`, `modifyKnockback`, durability, block XP, ammo, projectile count/spread/piercing, attributes, fishing, crossbow charge, trident spin, repair-from-XP |
+| `runIterationOnEquipment(owner, visitor)` | **yes**, per slot | effects of what is *worn or held in a slot*: `getDamageProtection`, damage immunity, mob XP, post-attack effects, location-changed, ticking, equipment drop chance |
+
+So the rule is not "slots gates everything". It is:
+
+- An enchantment whose effect fires **because you are wearing the item** is gated by `slots`.
+- An enchantment whose effect fires **because you are using the item** is dispatched straight off that stack
+  with no slot check at all, and applies from wherever the stack happens to be in use.
+
+Sharpness on a helmet is the instructive case. `modifyDamage` takes the 2-arg path, so the enchantment **does**
+apply — if the player swings the helmet. It contributes nothing while the helmet is worn, because nothing on
+the wearing path consults it. It is not inert; it is inert *in the way anyone would actually use a helmet*.
+
+That distinction matters for anything offering arbitrary pairings: there is no mechanical predicate that
+separates a sensible pairing from a silly one, because the game will honour most of them somewhere. Whether a
+pairing is worth selling is a design judgement, not a `matchingSlot` call.
+
+**Worked example — Protection on an elytra, which does work:**
+
+- `protection.json` has `"slots": ["armor"]`, and its effect is `damage_protection`, which is on the
+  equipment path — so `slots` genuinely is the gate here.
+- `EquipmentSlotGroup.ARMOR` is `slot -> slot.isArmor()`, and `EquipmentSlot#isArmor()` is
+  `type == HUMANOID_ARMOR || type == ANIMAL_ARMOR`.
+- An elytra occupies `EquipmentSlot.CHEST`, whose type is `HUMANOID_ARMOR`.
+
+So `matchingSlot(CHEST)` is true and the damage reduction applies, even though the elytra is not in
+`#minecraft:enchantable/armor`. The only thing that stopped it was the anvil.
+
+**The pair of rules to carry, for both this and §36:** the enchantment JSON's `max_level` and `supported_items`
+describe *how vanilla hands the enchantment out*. `slots`, and the effect values themselves, describe *what it
+does once it is there*. A mod writing the component skips the first pair entirely and is bound by the second.
+
+---
+
+## 40. `exclusive_set` is the third generation gate — and that completes the pattern
+
+Found when Aetherial Enchanting needed the altar to put Infinity and Mending on one bow. Same answer as §36
+and §39, and with this one the shape is worth stating as a rule rather than as three separate discoveries.
+
+`Enchantment.areCompatible` is the check:
+
+```java
+public static boolean areCompatible(Holder<Enchantment> enchantment, Holder<Enchantment> other) {
+    return !enchantment.equals(other)
+        && !enchantment.value().exclusiveSet.contains(other)
+        && !other.value().exclusiveSet.contains(enchantment);   // symmetric — either side can declare it
+}
+```
+
+It is called from **exactly three places**, and all three are generation:
+
+| Caller | What it serves |
+| --- | --- |
+| `AnvilMenu` | combining in an anvil |
+| `EnchantmentHelper#filterCompatibleEnchantments` | the enchanting table's random roll |
+| `EnchantmentHelper#isEnchantmentCompatible` | the loot / enchant-randomly paths |
+
+Nothing on the effect path asks. **An item carrying both Infinity and Mending simply has both, and both work.**
+
+### The rule the three sections add up to
+
+| Field | Gates | Enforced at runtime? | § |
+| --- | --- | --- | --- |
+| `max_level` | how high generation will roll | **no** — storage clamps to 255 and nothing else | 36 |
+| `supported_items` | which items generation and the anvil will accept | **no** — only NeoForge's `supportsEnchantment`, which they call | 39 |
+| `exclusive_set` | which enchantments generation will combine | **no** — only the three callers above | 40 |
+| `slots` | — | **yes**, but only for effects dispatched per equipment slot | 39 |
+| the effect values | — | **yes**, always — they are the behaviour | 37 |
+
+**Everything in the enchantment definition that sounds like a restriction describes how vanilla hands the
+enchantment out. A mod that writes the enchantment component is not handing it out, so none of it binds.** What
+binds is `slots` — and only for the worn-item half of the effects — and the effect values themselves, which is
+why §37's census matters and these three do not.
+
+Practically: a mod may put any enchantment on any item at any level in any combination, and vanilla will run it.
+The restraint has to come from the mod's own design, because the game will not supply it.
+
+### The one that is worth refusing anyway
+
+`exclusive_set/mining` is Fortune and Silk Touch, and pardoning that pair is legal and pointless: vanilla's
+block loot tables branch on a Silk Touch `match_tool` condition first, so when both are present the Silk Touch
+branch is taken and the `apply_bonus` Fortune branch is never reached. The enchantment sits on the tool, reads
+correctly on the tooltip, and does nothing. It is the §39 "Sharpness on a helmet" failure wearing a different
+hat — worth checking for on any pair before offering it, because *legal* and *functional* are different
+questions everywhere in this system.
