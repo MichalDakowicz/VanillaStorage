@@ -1435,3 +1435,45 @@ branch is taken and the `apply_bonus` Fortune branch is never reached. The encha
 correctly on the tooltip, and does nothing. It is the §39 "Sharpness on a helmet" failure wearing a different
 hat — worth checking for on any pair before offering it, because *legal* and *functional* are different
 questions everywhere in this system.
+
+## 41. A second bar in the item slot, and the exact rows vanilla leaves free
+
+Verified while building Aetherial Enchanting's integrity bar, but the geometry is vanilla's, so it holds for any
+mod drawing a second bar (energy, charge, fullness).
+
+**The API is per-item, and there is no wildcard.**
+
+```java
+// net.neoforged.neoforge.client.IItemDecorator
+boolean render(GuiGraphicsExtractor guiGraphics, Font font, ItemStack stack, int xOffset, int yOffset);
+// registered on the MOD bus, client only:
+// net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent#register(ItemLike, IItemDecorator)
+```
+
+`ItemDecoratorHandler.of(stack)` is `DECORATOR_LOOKUP.getOrDefault(stack.getItem(), EMPTY)` — a plain
+`ImmutableMap<Item, …>` keyed by item, built once from the event. So a decorator that has to apply to *any*
+item is registered by iterating `BuiltInRegistries.ITEM`; that is not a workaround, it is the only shape the API
+offers. The event fires after registries freeze, so modded items are present and get it too. The return value
+means "I changed the render state, reset it for the next decorator" — two `fill` calls do not, so return false.
+
+**The rows.** From `GuiGraphicsExtractor#itemBar`, which is what the decorator draws after:
+
+```java
+int left = x + 2;
+int top  = y + 13;
+this.fill(RenderPipelines.GUI, left, top, left + 13, top + 2, -16777216);              // backdrop, rows 13-14
+this.fill(RenderPipelines.GUI, left, top, left + itemStack.getBarWidth(), top + 1, …); // bar,      row  13
+```
+
+The durability bar is 13 px wide at `x + 2`, and occupies **rows `y+13` and `y+14`** of the 16×16 cell. That
+leaves **exactly one row, `y+15`**, before the cell ends. A second bar that copies vanilla's two-row
+bar-plus-shadow therefore hangs one row outside the cell, onto the slot border — which is a different colour in
+every screen that draws a slot. One row, with the backdrop and the fill sharing it, is the only shape that stays
+inside the cell.
+
+Order within `itemDecorations`: `itemBar`, `itemCooldown`, `itemCount`, then the mod decorators — so a decorator
+draws over the cooldown shade and under nothing.
+
+`ItemStack#getBarWidth` rounds a nearly-empty bar down to zero. Worth not copying: whether "almost none" should
+look like "none" is a question about the thing being measured, and for anything with a penalty at zero the
+answer is no.
