@@ -1616,3 +1616,58 @@ This is what `block/base/{interior,column,row,corner}` did (§8.6's joining base
 only from hand-built quads in `ConnectedBasePart` and are named by no model JSON, so the atlas file is the
 *only* thing that puts them on the atlas — which makes this class of block the one where the mistake is
 invisible until it renders.
+
+---
+
+## 44. A face with no `uv` derives it from the element box — so an oversized element fails to *bake*
+
+An element drawn slightly larger than the block, to lift an overlay off the face under it:
+
+```json
+{ "from": [-0.03, -0.03, -0.03], "to": [16.03, 16.03, 16.03],
+  "faces": { "north": { "texture": "#overlay", "cullface": "north" } } }
+```
+
+**A face that omits `uv` gets one derived from the element's own coordinates.** For this box that derivation is
+`[-0.03, -0.03, 16.03, 16.03]`, which is expanded outward to whole texels and handed to
+`NativeImage.getTransparency(x0, y0, x1, y1)` while the sprite's transparency is computed. That method
+bounds-checks and throws:
+
+```
+java.lang.IllegalArgumentException: Cannot compute translucency out of bounds: [-1, -1, 17, 17] in 16x16 image
+```
+
+which `ModelBakery` catches and reports per blockstate:
+
+```
+[resourceLoad/WARN] [minecraft/ModelBakery]: Unable to bake model:
+  'Block{vstorage:export_node}[color=lime,facing=south]': java.lang.IllegalArgumentException: ...
+```
+
+**The model is then dropped and the block renders as missing texture.** This is the loudest of the
+missing-texture causes and still the easiest to misread, because the words say *translucency* and *image* while
+the mistake is in the element's geometry, and because the file it names has nothing wrong with its textures.
+
+**The fix is one explicit `"uv": [0, 0, 16, 16]` per oversized face**, not a smaller box — shrinking the element
+back inside the block is what the 0.03 was there to avoid (z-fighting between the overlay and the base coat).
+Vanilla's own oversized elements always carry explicit UVs for this reason.
+
+**It is per blockstate, not per model**, so the count is multiplied by every variant: here two templates with
+seven overlay faces between them produced 667 warnings across 13 blocks, which is worth knowing before reading
+the log as 667 separate problems.
+
+⚠ **`./gradlew build` does not catch this.** Baking happens in a client, and datagen only writes the JSON. The
+only way to see it is `runClient` and a grep for `Unable to bake model`. Worth doing after any change to a model
+template, because the symptom in-game — a purple-and-black block — looks exactly like a missing PNG.
+
+### The neighbouring trap: Blockbench exports are not vanilla models
+
+Two things in a Blockbench export do not survive the trip, both silent:
+
+- **`"rotation": {"x": 0, "y": 0, "z": 90, "origin": [...]}`** is Blockbench's free-form rotation. A vanilla
+  block model takes `{"angle": <one of -45, -22.5, 0, 22.5, 45>, "axis": "x"|"y"|"z", "origin": [...]}` — one
+  axis, five angles. A 90 degree turn cannot be written at all, and has to be folded into `from`/`to`, which
+  works precisely because a right-angle turn maps an axis-aligned box to an axis-aligned box.
+- **`"texture_size": [32, 32]`** rescales the UVs Blockbench writes. Vanilla ignores the field and reads the
+  UVs as 16x16, so every UV is out by the ratio — and an export can also emit *negative* UVs, which lands back
+  on the bake failure above.
