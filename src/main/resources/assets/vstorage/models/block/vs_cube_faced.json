@@ -20,7 +20,7 @@
       "from": [-0.03, -0.03, -0.03],
       "to": [16.03, 16.03, 16.03],
       "faces": {
-        "north": { "texture": "#overlay", "cullface": "north" }
+        "north": { "uv": [0, 0, 16, 16], "texture": "#overlay", "cullface": "north" }
       }
     }
   ]
