@@ -90,9 +90,15 @@ All five carry `tintindex: 0` by inheritance — they are drawn on the same quad
 whichever tile got chosen — and all five are on all six faces of every template.
 
 **`block/base.png` is the only one a model or a resource pack has to know about.** The other four reach the atlas
-through `assets/vstorage/atlases/blocks.json`, because nothing references them at bake time. A pack that replaces
-only `base.png` gets a mod whose lone blocks are repainted and whose walls are not, which is a legible half-way
-state rather than a crash.
+through **`assets/minecraft/atlases/blocks.json`**, because nothing references them at bake time. A pack that
+replaces only `base.png` gets a mod whose lone blocks are repainted and whose walls are not, which is a legible
+half-way state rather than a crash.
+
+⚠ **That file lives under `assets/minecraft/`, not under `assets/vstorage/`, and it is not a typo.** An atlas
+definition is looked up from the *atlas's* own id — the block atlas is `minecraft:blocks`, so the only path ever
+read is `minecraft:atlases/blocks.json`. It sat under `assets/vstorage/` for a round and was simply never opened:
+no warning, no log line, just four sprites missing from the atlas and a base coat drawn in missing-texture
+magenta. `API-NOTES-26.2.md` §43 has the decompiled call chain and the mod jars that confirm the convention.
 
 **The four derived ones come from `docs/dev/gen-base-coat-tiles.ps1`**, not from a drawing. It reads `base.png`,
 finds the fill in the middle and the inset band around it, and writes out the same picture with the relevant edges

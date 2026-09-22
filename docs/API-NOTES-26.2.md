@@ -1565,3 +1565,54 @@ there proves nothing; and `run/logs/latest.log` is **not** that run's log, so gr
 `EnchantCommand` as well as by `ItemEnchantments.addToTooltip`, so it belongs in the config's `mixins` array
 rather than `client`, and nothing it touches may be a client-only class. `net.minecraft.tags.EnchantmentTags`
 is where `CURSE` lives at 26.2 — the `tags` package, not the enchantment one.
+---
+
+## 43. An atlas definition file is read from the *atlas's* namespace, not from yours
+
+The block atlas is `AtlasIds.BLOCKS`, which is `Identifier.withDefaultNamespace("blocks")` — namespace
+`minecraft`. `SpriteSourceList.load` turns that id into the file it reads:
+
+```java
+// net.minecraft.client.renderer.texture.atlas.SpriteSourceList
+private static final FileToIdConverter ATLAS_INFO_CONVERTER = new FileToIdConverter("atlases", ".json");
+
+public static SpriteSourceList load(ResourceManager resourceManager, Identifier atlasId) {
+    Identifier resourceId = ATLAS_INFO_CONVERTER.idToFile(atlasId);   // minecraft:atlases/blocks.json
+    for (Resource entry : resourceManager.getResourceStack(resourceId)) { ... }
+}
+```
+
+and `idToFile` is `id.withPath(prefix + "/" + id.getPath() + extension)` — **`withPath` keeps the namespace.**
+So the only file the block atlas ever reads is `assets/minecraft/atlases/blocks.json`.
+
+**A mod that wants its sprites in a vanilla atlas ships `assets/minecraft/atlases/blocks.json`, not
+`assets/<mod_id>/atlases/blocks.json`.** The latter is not an error and produces no warning; it is simply never
+opened. This is not a namespace collision: `getResourceStack` returns that path from *every* pack, mod jars
+included, and the loop does `loaders.addAll` over all of them, so every mod's sources are concatenated.
+
+Confirmed against the 26.2 jars in `mods/`: Sophisticated Backpacks ships `assets/minecraft/atlases/blocks.json`
+and Sophisticated Storage ships `blocks.json`, `chests.json` and `shulker_boxes.json` under `assets/minecraft/`.
+JEI's `assets/jei/atlases/gui.json` looks like a counter-example and is the rule restated — JEI registers an
+atlas of *its own*, whose id is `jei:gui`, so `idToFile` resolves into `jei`.
+
+**The sprites themselves stay in your namespace.** `DirectoryLister` builds
+`new FileToIdConverter("textures/" + source, ".png")` and calls `listMatchingResources`, which scans **all**
+namespaces, then re-prefixes what it finds:
+
+```json
+{ "sources": [ { "type": "minecraft:directory", "source": "block/base", "prefix": "block/base/" } ] }
+```
+
+picks up `vstorage:textures/block/base/interior.png` and stitches it as `vstorage:block/base/interior`. Only the
+definition file moves; the PNGs do not.
+
+**Why this costs a round rather than a minute.** Nothing logs. The sprite is simply absent from the atlas, and
+`SpriteSourceList.list` puts `MissingTextureAtlasSprite.create()` in at index 0, so a later
+`AtlasManager.get(new SpriteId(atlas, id))` hands back the missing-texture sprite instead of failing. Every
+model reference resolves, every file is present on disk, and the block renders black-and-magenta — which reads
+as "the texture is missing" and sends you looking for a missing texture that is right there.
+
+This is what `block/base/{interior,column,row,corner}` did (§8.6's joining base coat). Those four are reached
+only from hand-built quads in `ConnectedBasePart` and are named by no model JSON, so the atlas file is the
+*only* thing that puts them on the atlas — which makes this class of block the one where the mistake is
+invisible until it renders.
