@@ -94,13 +94,25 @@ public class ManualScreen extends Screen {
      * at the wrong one when the list is reordered, and a way back, because a help page you have to close and
      * then re-open the Hub from is a help page nobody presses twice.
      *
-     * @param chapter the chapter's own name, as {@link #CHAPTERS} spells it. Unknown names open at the start,
-     *                which is the right failure: the book still works
+     * @param chapter the chapter's own name, as {@link #CHAPTERS} spells it, or {@code null} for the start.
+     *                Unknown names open at the start too, which is the right failure: the book still works
      */
     public ManualScreen(@org.jspecify.annotations.Nullable Screen parent, @org.jspecify.annotations.Nullable String chapter) {
         super(Component.translatable("gui.vstorage.manual.title"));
         this.parent = parent;
-        this.chapter = Math.max(0, CHAPTERS.indexOf(chapter));
+        // The null check is load-bearing, and its absence is why the book crashed the game instead of opening.
+        // CHAPTERS is a List.of, and an immutable list does not answer indexOf(null) with -1 the way an ArrayList
+        // does -- it throws NullPointerException, because List.of forbids null elements and so refuses to be
+        // asked about one at all. The "unknown chapter falls back to the first" promise above therefore held for
+        // a misspelled name and failed for no name at all, which is precisely the case the no-argument
+        // constructor takes: the manual opened from the item in hand passes null, so every right-click on the
+        // item threw before the screen could be shown.
+        //
+        // Checking the argument here beats the two alternatives. Making CHAPTERS an ArrayList would buy the -1
+        // and give up immutability, which is worth more than the one method whose null handling differs; making
+        // the no-argument constructor pass CHAPTERS.getFirst() would fix this caller and leave the next one --
+        // any screen whose help chapter is computed and comes back null -- to rediscover the same crash.
+        this.chapter = chapter == null ? 0 : Math.max(0, CHAPTERS.indexOf(chapter));
     }
 
     /**
