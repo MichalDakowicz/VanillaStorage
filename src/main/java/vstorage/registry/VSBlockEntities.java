@@ -96,7 +96,15 @@ public final class VSBlockEntities {
                                     : NodeRole.IMPORT),
                     VSBlocks.IMPORT_NODE.get(),
                     VSBlocks.EXPORT_NODE.get(),
-                    VSBlocks.STOCK_NODE.get()));
+                    VSBlocks.STOCK_NODE.get(),
+                    // §4.16 — the three cable forms are the same block class with a thinner shape, so they need
+                    // the same block entity. Listing them here is not optional and it is not cosmetic: a type
+                    // that does not claim a block returns null from create, so an Import Cable would have no
+                    // settings, no filter and nothing to save. Six blocks on one type rather than two types,
+                    // because a Config Card written at a node has to be readable at its cable.
+                    VSBlocks.IMPORT_CABLE.get(),
+                    VSBlocks.EXPORT_CABLE.get(),
+                    VSBlocks.STOCK_CABLE.get()));
 
     private VSBlockEntities() {}
 

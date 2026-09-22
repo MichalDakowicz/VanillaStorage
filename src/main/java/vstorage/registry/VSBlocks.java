@@ -11,6 +11,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import vstorage.VanillaStorage;
 import vstorage.automation.NodeRole;
 import vstorage.block.ArmoryRackBlock;
+import vstorage.block.AutomationCableBlock;
+import vstorage.block.LinkCableBlock;
+import vstorage.block.StorageCableBlock;
+import vstorage.block.ToolCableBlock;
 import vstorage.block.BackpackDockBlock;
 import vstorage.block.AutomationNodeBlock;
 import vstorage.block.ArtisanBenchBlock;
@@ -212,7 +216,10 @@ public final class VSBlocks {
             properties -> properties
                     .mapColor(MapColor.WOOD)
                     .strength(2.5F)
-                    .sound(SoundType.WOOD));
+                    .sound(SoundType.WOOD)
+                    // A bracket rather than a cube since round 4 (docs/TEXTURES.md §4.1), so it may not tell the
+                    // light engine it fills its block.
+                    .noOcclusion());
 
     /**
      * OVERVIEW §4.7 — the three automation nodes.
@@ -227,7 +234,74 @@ public final class VSBlocks {
 
     public static final DeferredBlock<AutomationNodeBlock> STOCK_NODE = node(NodeRole.STOCK);
 
+    // ---------------------------------------------------------------- §4.16 cables
+
+    /**
+     * OVERVIEW §4.16 — the slim forms.
+     *
+     * <p><b>Every functional linking or IO block has one, and nothing else does.</b> Not the hub, not either
+     * terminal, not the benches, the rack, the monitor or the wireless blocks: those are things you stand at or
+     * look at, and a cable is something a run passes through. That list is the user's own, from round 4.
+     *
+     * <p>Each is registered with the <em>same properties</em> as the block it is the thin form of, save for
+     * {@code noOcclusion} — a six-pixel core is not a full cube, so it may not tell the light engine it is one.
+     * Same strength, same sound, same tool: §4.16 says "same wiring, no new logic", and a cable that took twice
+     * as long to break would be new logic nobody asked for.
+     */
+    public static final DeferredBlock<StorageCableBlock> CABLE = registerWithItem(
+            "cable",
+            StorageCableBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.TERRACOTTA_LIGHT_GRAY)
+                    .strength(2.5F)
+                    .sound(SoundType.COPPER)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion());
+
+    public static final DeferredBlock<LinkCableBlock> LINK_CABLE = registerWithItem(
+            "link_cable",
+            LinkCableBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.COLOR_ORANGE)
+                    .strength(3.0F)
+                    .sound(SoundType.COPPER)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion());
+
+    public static final DeferredBlock<ToolCableBlock> TOOL_CABLE = registerWithItem(
+            "tool_cable",
+            ToolCableBlock::new,
+            properties -> properties
+                    .mapColor(MapColor.METAL)
+                    .strength(3.0F)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion());
+
+    public static final DeferredBlock<AutomationCableBlock> IMPORT_CABLE = cable(NodeRole.IMPORT);
+
+    public static final DeferredBlock<AutomationCableBlock> EXPORT_CABLE = cable(NodeRole.EXPORT);
+
+    public static final DeferredBlock<AutomationCableBlock> STOCK_CABLE = cable(NodeRole.STOCK);
+
+    /** Every cable form, for the generators that would otherwise each keep their own list of six. */
+    public static java.util.List<DeferredBlock<? extends Block>> cables() {
+        return java.util.List.of(CABLE, LINK_CABLE, TOOL_CABLE, IMPORT_CABLE, EXPORT_CABLE, STOCK_CABLE);
+    }
+
     private VSBlocks() {}
+
+    private static DeferredBlock<AutomationCableBlock> cable(NodeRole role) {
+        return registerWithItem(
+                role.cableName(),
+                properties -> new AutomationCableBlock(role, properties),
+                properties -> properties
+                        .mapColor(MapColor.METAL)
+                        .strength(3.0F)
+                        .sound(SoundType.COPPER)
+                        .requiresCorrectToolForDrops()
+                        .noOcclusion());
+    }
 
     private static DeferredBlock<AutomationNodeBlock> node(NodeRole role) {
         return registerWithItem(

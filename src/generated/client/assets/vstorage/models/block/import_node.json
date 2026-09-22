@@ -1,0 +1,7 @@
+{
+  "parent": "vstorage:block/vs_cube_faced",
+  "textures": {
+    "base": "vstorage:block/base",
+    "overlay": "vstorage:block/overlay/import"
+  }
+}

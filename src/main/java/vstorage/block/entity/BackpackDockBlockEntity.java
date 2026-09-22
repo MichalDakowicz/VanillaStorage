@@ -136,6 +136,36 @@ public class BackpackDockBlockEntity extends BlockEntity {
     private void changed() {
         this.setChanged();
         this.invalidateCapabilities();
+        // §4.9 — and the client, because the dock draws the pack it is holding (see BackpackDockRenderer).
+        // setChanged alone marks the chunk for saving and tells nobody; without this a docked pack appeared
+        // only after something else in the section forced a block update, which is the same class of mistake
+        // the facade sync made in round 4.
+        if (this.level != null && !this.level.isClientSide()) {
+            this.level.sendBlockUpdated(
+                    this.worldPosition,
+                    this.getBlockState(),
+                    this.getBlockState(),
+                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
+    }
+
+    /**
+     * The renderer draws from the block entity, so the client needs to know what is docked (§4.9).
+     *
+     * <p>The whole custom tag rather than a bespoke one: the only other thing in it is the stock filter, which
+     * is a handful of item ids and changes about as often as a player edits it. Sending a second, narrower
+     * packet shape to save that would be a second thing to keep in step for no measurable gain.
+     */
+    @Override
+    public net.minecraft.network.protocol.Packet<net.minecraft.network.protocol.game.ClientGamePacketListener>
+            getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public net.minecraft.nbt.CompoundTag getUpdateTag(
+            net.minecraft.core.HolderLookup.Provider registries) {
+        return this.saveCustomOnly(registries);
     }
 
     @Override

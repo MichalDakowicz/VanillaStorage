@@ -1,0 +1,7 @@
+{
+  "parent": "vstorage:block/vs_monitor",
+  "textures": {
+    "base": "vstorage:block/base",
+    "overlay": "vstorage:block/overlay/monitor"
+  }
+}

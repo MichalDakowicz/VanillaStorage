@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vstorage:block/import_node_oak"
+    "model": "vstorage:block/import_node"
   }
 }

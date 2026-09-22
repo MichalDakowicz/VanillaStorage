@@ -236,6 +236,10 @@ All of this is welcome; it is listed because you asked to be told. Nothing here 
    Link. §8 says "hold any block, right-click, done" with no qualification. Deviation-as-improvement from a
    Phase 3 report, and worth folding into §8 rather than leaving as drift.
 
+   **Resolved in round 4, and the other way round.** The gate is gone, and so is the bare-handed gesture it was
+   qualifying: §8.3 makes the Paint Brush the only way to change any appearance, so there is one rule instead of
+   two tiers. `cosmeticsUnlocked` and `holdingTuner` no longer exist.
+
 **Capability additions**
 
 9. **Debug commands beyond §3.3's `graph`:** `/vstorage insert`, `extract`, `cluster`, `index`.

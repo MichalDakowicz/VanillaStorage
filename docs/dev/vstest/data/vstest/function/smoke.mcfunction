@@ -77,13 +77,26 @@ say [vstest] --- break the link --- EXPECT link count 0
 setblock 10 -59 10 air
 vstorage graph
 
-say [vstest] --- wood variant round trip ---
-setblock 10 -59 12 vstorage:storage_terminal[variant=cherry,facing=north]
-execute if block 10 -59 12 vstorage:storage_terminal[variant=cherry] run say [vstest] PASS cherry terminal placed
+# The wood-variant round trip that used to be here is gone with the variants themselves (OVERVIEW §8.2). What
+# replaced it is the thing §4.16 added that most needs a real world: a cable and a trim are one network, and
+# breaking the middle of a run really splits it. The Tuner's cut gesture is not scriptable — there is no command
+# for it — so that half stays a manual test-plan row.
+say [vstest] --- cables and trims are one network --- EXPECT network count 1 covering 3 nodes
+setblock 10 -59 12 vstorage:cable
+setblock 10 -59 13 vstorage:cable
+setblock 10 -59 14 vstorage:storage_trim
+vstorage graph
+
+say [vstest] --- break the middle of the run --- EXPECT 2 networks
+setblock 10 -59 13 air
+vstorage graph
+
+say [vstest] --- and it drops itself --- EXPECT a cable item
 setblock 10 -59 12 air destroy
-execute if items entity @e[type=item,limit=1] contents vstorage:storage_terminal[vstorage:wood_variant="cherry"] run say [vstest] PASS the drop kept its cherry variant
-execute unless items entity @e[type=item,limit=1] contents vstorage:storage_terminal[vstorage:wood_variant="cherry"] run say [vstest] FAIL the drop lost its variant
+execute if items entity @e[type=item,limit=1] contents vstorage:cable run say [vstest] PASS the cable dropped itself
+execute unless items entity @e[type=item,limit=1] contents vstorage:cable run say [vstest] FAIL no cable dropped
 kill @e[type=item]
+setblock 10 -59 14 air
 say [vstest] done
 
 say [vstest] --- item index: stock a cluster and let the diff scan find it ---

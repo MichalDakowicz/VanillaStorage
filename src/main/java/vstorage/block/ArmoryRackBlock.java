@@ -23,7 +23,6 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
 import vstorage.block.entity.ArmoryRackBlockEntity;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.registry.VSDataComponents;
 
 /**
@@ -42,30 +41,23 @@ import vstorage.registry.VSDataComponents;
 public class ArmoryRackBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    /** §8 — the same frame material system every other block in the family uses. */
-    public static final EnumProperty<WoodVariant> VARIANT = NetworkNodeBlock.VARIANT;
 
     public ArmoryRackBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.defaultBlockState()
-                .setValue(FACING, Direction.NORTH)
-                .setValue(VARIANT, WoodVariant.DEFAULT));
+                .setValue(FACING, Direction.NORTH));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(FACING, VARIANT);
+        builder.add(FACING);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return this.defaultBlockState()
-                .setValue(FACING, context.getHorizontalDirection().getOpposite())
-                .setValue(
-                        VARIANT,
-                        context.getItemInHand()
-                                .getOrDefault(VSDataComponents.WOOD_VARIANT.get(), WoodVariant.DEFAULT));
+                .setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
 
     @Override
@@ -116,7 +108,6 @@ public class ArmoryRackBlock extends Block implements EntityBlock {
     public ItemStack getCloneItemStack(
             LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
         ItemStack stack = super.getCloneItemStack(level, pos, state, includeData, player);
-        stack.set(VSDataComponents.WOOD_VARIANT.get(), state.getValue(VARIANT));
         return stack;
     }
 }

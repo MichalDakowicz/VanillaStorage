@@ -37,6 +37,7 @@ import vstorage.network.sync.GroupInfo;
 import vstorage.network.sync.NetworkDiagnostics;
 import vstorage.network.sync.NetworkItemEntry;
 import vstorage.registry.VSMenus;
+import vstorage.settings.TerminalGeometry;
 import vstorage.routing.RoutingExplainer;
 import vstorage.settings.ClusterSettings;
 
@@ -63,10 +64,24 @@ public class HubMenu extends AbstractNetworkMenu {
     public static final int IMAGE_WIDTH = 320;
 
     /** The player inventory is 162 wide; centring it is what keeps a wide panel from looking mis-built. */
-    public static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2;
+    /**
+     * The Hub's own card: everything about the network, ending where its button strip does.
+     *
+     * <p>The screen used to be one panel 283 pixels tall whose bottom third was the player's inventory floating
+     * in 138 pixels of empty grey, because one width governed both halves (§7). They are two cards now.
+     */
+    public static final int CARD_HEIGHT = 196;
 
-    public static final int INVENTORY_TOP = 200;
-    public static final int IMAGE_HEIGHT = 283;
+    /** The inner margin of both cards. Wider than the terminal's: a 320-pixel panel needs a real border. */
+    public static final int CARD_PAD = 8;
+
+    public static final int INVENTORY_LEFT = TerminalGeometry.inventorySlotsLeft(CARD_PAD);
+
+    public static final int INVENTORY_TOP =
+            CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventorySlotsTop(CARD_PAD);
+
+    public static final int IMAGE_HEIGHT =
+            CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventoryCardHeight(CARD_PAD);
 
     /** How often the screen is refreshed while open, in ticks. Fast enough to feel live, rare enough to be free. */
     private static final int RESEND_INTERVAL = 10;

@@ -71,7 +71,9 @@ public class VanillaStorageClient {
         // Facades belong to a world; the next one is a different world.
         NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) -> {
-                    vstorage.client.FacadeStore.clear();
+                    vstorage.network.PaintView.clear();
+                    // §4.16 — and the cuts, which belong to the same world the paint did.
+                    vstorage.network.CableCutView.clear();
                     // A banked-XP session cannot outlive the connection it was granted on.
                     vstorage.client.StationBankView.clear();
                     // §9.1 — and neither can a strip's view of a network it can no longer reach.
@@ -82,6 +84,10 @@ public class VanillaStorageClient {
     private static void onRegisterRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         // OVERVIEW §4.8 — the monitor draws its item and its count on its own face.
         event.registerBlockEntityRenderer(VSBlockEntities.STORAGE_MONITOR.get(), StorageMonitorRenderer::new);
+        // §4.9 — the pack a dock is holding, drawn on its front. Round 4 asked for it: a wall of docks is meant
+        // to be a kit room, and as plain cubes they were indistinguishable from each other and from empty.
+        event.registerBlockEntityRenderer(
+                VSBlockEntities.BACKPACK_DOCK.get(), vstorage.client.render.BackpackDockRenderer::new);
     }
 
     private static void onRegisterScreens(RegisterMenuScreensEvent event) {

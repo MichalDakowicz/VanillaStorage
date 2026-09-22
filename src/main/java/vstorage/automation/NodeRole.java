@@ -49,6 +49,11 @@ public enum NodeRole implements StringRepresentable {
         return this.serializedName + "_node";
     }
 
+    /** The registry name of the same role's slim form (OVERVIEW §4.16). */
+    public String cableName() {
+        return this.serializedName + "_cable";
+    }
+
     /** Whether this role may act at all with the filter it has been given. */
     public boolean canActOn(ItemFilter filter) {
         return this == IMPORT || !filter.isEmpty();

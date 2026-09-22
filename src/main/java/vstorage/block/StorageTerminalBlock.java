@@ -126,15 +126,5 @@ public class StorageTerminalBlock extends NetworkNodeBlock implements EntityBloc
         NetworkGraphData.get(serverLevel).notices().queue(player, pos, PlacementNotices.Kind.TERMINAL);
     }
 
-    /**
-     * A plain right-click here does this block's job; painting it needs the Tuner in hand.
-     *
-     * <p>See {@link NetworkNodeBlock#cosmeticsUnlocked}: carrying building blocks past your own network should
-     * not repaint it, and reaching a screen should not depend on having empty hands.
-     */
-    @Override
-    protected boolean cosmeticsUnlocked(net.minecraft.world.entity.player.Player player) {
-        return holdingTuner(player);
-    }
 
 }

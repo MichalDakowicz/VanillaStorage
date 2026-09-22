@@ -1,5 +1,6 @@
 package vstorage.menu;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -10,11 +11,17 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jspecify.annotations.Nullable;
 import vstorage.block.NetworkNodeBlock;
+import vstorage.index.NetworkSnapshot;
 import vstorage.network.NetworkGraphData;
 import vstorage.network.graph.NetworkStatus;
 import vstorage.network.graph.WiringGraph;
+import vstorage.network.payload.NetworkItemListPayload;
+import vstorage.network.payload.NetworkItemQueryPayload;
+import vstorage.network.sync.NetworkItemEntry;
+import vstorage.network.sync.ResyncThrottle;
 
 /**
  * What the terminal and hub menus share: a position on the network, and the discipline of resolving the network
@@ -33,9 +40,27 @@ public abstract class AbstractNetworkMenu extends AbstractContainerMenu {
     /** How far a player may drift from the block before the screen closes itself. Vanilla's container rule. */
     private static final double MAX_DISTANCE_SQUARED = 64.0;
 
+    /**
+     * How often one screen may ask what the network holds (§10).
+     *
+     * <p>The answer is a sum over every link's snapshot, so it is cheap but not free, and it is asked by a
+     * client — which means the rate has to be ours rather than the client's. Twenty ticks is the terminal's
+     * resync cooldown, chosen for the same reason and kept the same so there is one number to reason about.
+     */
+    private static final int ITEM_QUERY_COOLDOWN_TICKS = 20;
+
     protected final Player player;
     protected final BlockPos pos;
     protected final Level level;
+
+    /** Server side: the rate limit on {@link #handle(NetworkItemQueryPayload)}. Unused on the client. */
+    private final ResyncThrottle itemQueryThrottle = new ResyncThrottle(ITEM_QUERY_COOLDOWN_TICKS);
+
+    /** Client side: the last answer, or {@code null} while none has arrived. */
+    private @Nullable List<NetworkItemEntry> networkItems;
+
+    /** Client side: the status that came with {@link #networkItems}, so an empty list can explain itself. */
+    private NetworkStatus networkItemStatus = NetworkStatus.INERT;
 
     protected AbstractNetworkMenu(
             MenuType<?> type, int containerId, Inventory inventory, BlockPos pos, int inventoryTop) {
@@ -133,6 +158,63 @@ public abstract class AbstractNetworkMenu extends AbstractContainerMenu {
     public NetworkStatus status() {
         NetworkGraphData data = this.data();
         return data == null ? NetworkStatus.INERT : data.statusOf(data.networkAt(this.pos));
+    }
+
+    // ------------------------------------------------------- what the network holds (§6, §10)
+
+    /**
+     * Answers "what does this network hold" for a screen that is not a terminal (§6).
+     *
+     * <p>Lives here rather than on each menu because three screens want it — the Hub's filter and reserve
+     * tables, a node's filter, the Salvage Bench's automation list — and all three already are a position on a
+     * network, which is the entire question. {@link TerminalMenu} inherits it and never asks, which costs a
+     * field it does not read and saves a second implementation of the one thing in this file that talks to the
+     * index.
+     *
+     * <p><b>An answer is always sent when one is sent at all.</b> A network with no hub, an inert one and a
+     * genuinely empty one each get an empty list and their real status rather than silence, because silence is
+     * the one thing a picker cannot draw: the terminal spent a whole round stuck on "Reading the network"
+     * because a dropped snapshot and an unsent one look identical from the client (see {@code
+     * VSPayloads#terminalSync}).
+     *
+     * <p>A query refused by the rate limit is the exception, and it is deliberately silent: the client asked
+     * twice inside a second, so it already has an answer or one is on its way. A picker must therefore be able
+     * to ask again rather than wait for ever on its first attempt.
+     */
+    public void handle(NetworkItemQueryPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        ServerLevel level = this.serverLevel();
+        if (player == null || level == null || !this.stillValid(player)) {
+            return;
+        }
+        if (!this.itemQueryThrottle.allow(level.getGameTime())) {
+            return;
+        }
+
+        NetworkGraphData data = this.data();
+        NetworkStatus status = this.status();
+        // Only an active network has an index worth summing: the other statuses mean "there is no network
+        // here", and asking anyway would walk zero links to build the same empty list more slowly.
+        List<NetworkItemEntry> rows = data == null || status != NetworkStatus.ACTIVE
+                ? List.of()
+                : NetworkSnapshot.of(level, data, this.network());
+        PacketDistributor.sendToPlayer(player, new NetworkItemListPayload(this.containerId, status, rows));
+    }
+
+    /** Client side: the network's items as last answered, or {@code null} while nothing has been. */
+    public @Nullable List<NetworkItemEntry> networkItems() {
+        return this.networkItems;
+    }
+
+    /** Client side: the status the item list arrived with, which is what an empty list means. */
+    public NetworkStatus networkItemStatus() {
+        return this.networkItemStatus;
+    }
+
+    /** Client side: an answer arriving. Replaces wholesale — this list is never a delta. */
+    public void applyNetworkItems(NetworkItemListPayload payload) {
+        this.networkItems = List.copyOf(payload.entries());
+        this.networkItemStatus = payload.status();
     }
 
     @Override

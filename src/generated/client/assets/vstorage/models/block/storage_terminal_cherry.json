@@ -1,8 +1,0 @@
-{
-  "parent": "vstorage:block/tinted_cube_orientable",
-  "textures": {
-    "front": "vstorage:block/storage_terminal_front_cherry",
-    "side": "vstorage:block/storage_terminal_cherry",
-    "top": "vstorage:block/storage_terminal_cherry"
-  }
-}

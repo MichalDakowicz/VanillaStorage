@@ -54,6 +54,15 @@ public record TerminalActionPayload(
         CLEAR_GRID,
 
         /**
+         * Top every occupied slot of the 3×3 up to a full stack from the network (§4.5).
+         *
+         * <p>The other half of Clear, and the gesture that makes shift-crafting worth having: a recipe laid out
+         * one item per slot crafts once, and the only way to craft it forty times was to drag each ingredient
+         * in by hand. Occupied slots only — an empty slot is part of the pattern, not a gap to be filled.
+         */
+        REFILL_GRID,
+
+        /**
          * "I still have nothing — send the list again."
          *
          * <p>The one request the client makes about the protocol rather than about the network, and it exists

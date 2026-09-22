@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.LongStream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -33,7 +34,11 @@ import vstorage.cosmetic.TrimColor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 import vstorage.network.graph.NodeKind;
-import vstorage.network.payload.FacadeSyncPayload;
+import vstorage.cosmetic.CosmeticState;
+import vstorage.cosmetic.FaceMask;
+import vstorage.cosmetic.FaceOverlay;
+import vstorage.network.payload.CableCutPayload;
+import vstorage.network.payload.CosmeticSyncPayload;
 import vstorage.network.graph.RateWindow;
 import vstorage.network.graph.PackedPos;
 import vstorage.network.graph.WiringGraph;
@@ -104,14 +109,31 @@ public class NetworkGraphData extends SavedData {
     private final Long2ByteMap colors = new Long2ByteOpenHashMap();
 
     /**
-     * Facade donors by position (§8).
+     * Paint by position (§8) — the facade donor and the face mask together.
      *
-     * <p>Stored with the wiring rather than on the blocks: a facade must survive a chunk unload, and putting a
-     * block entity on the trim — the block you place hundreds of — to hold one state would cost far more than
-     * a map entry per disguised block.
+     * <p>Stored with the wiring rather than on the blocks: paint must survive a chunk unload, and putting a
+     * block entity on the trim — the block you place hundreds of — to hold one record would cost far more than
+     * a map entry per painted block.
+     *
+     * <p><b>Sparse, and absent means "as designed".</b> A position with no entry is not blank; it draws the faces
+     * its block was designed with ({@code FaceOverlay.defaultMask}). That is why a base with two hundred
+     * untouched terminals saves nothing at all, and it is why {@link #setFaceMask} deletes an entry that has
+     * become blank rather than storing a zero.
      */
-    private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<BlockState> facades =
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<CosmeticState> paint =
             new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+
+    /**
+     * Cut cable faces by position (§4.16).
+     *
+     * <p>Saved beside the dyes, and for exactly the same reason: with a cut in the middle of a run, connectivity
+     * depends on it, and connectivity that had to read blockstates would be wrong for every chunk that happens to
+     * be unloaded. A cut is also the one thing about a cable that nothing can re-derive — it is a decision.
+     *
+     * <p>Sparse. A cable with nothing cut is absent, which is every cable in almost every base.
+     */
+    private final it.unimi.dsi.fastutil.longs.Long2ByteMap cableCuts =
+            new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
     /**
      * Experience banked by each Tool Link (§4.10). A link with none is simply absent.
      *
@@ -232,10 +254,14 @@ public class NetworkGraphData extends SavedData {
                                 .listOf()
                                 .optionalFieldOf("colors", List.of())
                                 .forGetter(NetworkGraphData::colorGroups),
-                        FacadeEntry.CODEC
+                        PaintEntry.CODEC
                                 .listOf()
                                 .optionalFieldOf("facades", List.of())
-                                .forGetter(NetworkGraphData::facadeEntries),
+                                .forGetter(NetworkGraphData::paintEntries),
+                        CutEntry.CODEC
+                                .listOf()
+                                .optionalFieldOf("cable_cuts", List.of())
+                                .forGetter(NetworkGraphData::cutEntries),
                         XpEntry.CODEC
                                 .listOf()
                                 .optionalFieldOf("xp_banks", List.of())
@@ -244,8 +270,8 @@ public class NetworkGraphData extends SavedData {
                                 .listOf()
                                 .optionalFieldOf("station_feeds", List.of())
                                 .forGetter(NetworkGraphData::feedEntries))
-                .apply(instance, (groups, excluded, settings, colors, facades, xp, feeds) ->
-                        load(level, groups, excluded, settings, colors, facades, xp, feeds)));
+                .apply(instance, (groups, excluded, settings, colors, paint, cuts, xp, feeds) ->
+                        load(level, groups, excluded, settings, colors, paint, cuts, xp, feeds)));
     }
 
     /** One dye and every position wearing it. */
@@ -271,19 +297,48 @@ public class NetworkGraphData extends SavedData {
         return groups;
     }
 
-    /** One disguised position and what it is wearing. */
-    private record FacadeEntry(long pos, BlockState donor) {
-        static final Codec<FacadeEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                        Codec.LONG.fieldOf("pos").forGetter(FacadeEntry::pos),
-                        BlockState.CODEC.fieldOf("donor").forGetter(FacadeEntry::donor))
-                .apply(instance, FacadeEntry::new));
+    /**
+     * One painted position and what is on it.
+     *
+     * <p>The field is still called {@code facades} and {@code donor} is still optional-with-a-default, so a world
+     * saved before face masks existed loads with no migration step: every old entry has a donor and no mask, which
+     * is exactly what it meant. Renaming the field would have cost every existing world its camouflage.
+     */
+    private record PaintEntry(long pos, java.util.Optional<BlockState> donor, int faceMask) {
+        static final Codec<PaintEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.LONG.fieldOf("pos").forGetter(PaintEntry::pos),
+                        BlockState.CODEC.optionalFieldOf("donor").forGetter(PaintEntry::donor),
+                        Codec.INT
+                                .optionalFieldOf("face_mask", CosmeticState.NO_FACE_OVERRIDE)
+                                .forGetter(PaintEntry::faceMask))
+                .apply(instance, PaintEntry::new));
     }
 
-    private List<FacadeEntry> facadeEntries() {
-        List<FacadeEntry> entries = new ArrayList<>(this.facades.size());
-        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<BlockState> entry :
-                this.facades.long2ObjectEntrySet()) {
-            entries.add(new FacadeEntry(entry.getLongKey(), entry.getValue()));
+    private List<PaintEntry> paintEntries() {
+        List<PaintEntry> entries = new ArrayList<>(this.paint.size());
+        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<CosmeticState> entry :
+                this.paint.long2ObjectEntrySet()) {
+            CosmeticState state = entry.getValue();
+            entries.add(new PaintEntry(
+                    entry.getLongKey(),
+                    java.util.Optional.ofNullable(state.donor()),
+                    state.faceMask()));
+        }
+        return entries;
+    }
+
+    /** One cable and the faces a Tuner has cut on it (§4.16). */
+    private record CutEntry(long pos, int faces) {
+        static final Codec<CutEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.LONG.fieldOf("pos").forGetter(CutEntry::pos),
+                        Codec.INT.fieldOf("faces").forGetter(CutEntry::faces))
+                .apply(instance, CutEntry::new));
+    }
+
+    private List<CutEntry> cutEntries() {
+        List<CutEntry> entries = new ArrayList<>(this.cableCuts.size());
+        for (Long2ByteMap.Entry entry : this.cableCuts.long2ByteEntrySet()) {
+            entries.add(new CutEntry(entry.getLongKey(), FaceMask.clamp(entry.getByteValue())));
         }
         return entries;
     }
@@ -331,7 +386,8 @@ public class NetworkGraphData extends SavedData {
             long[] excluded,
             NetworkSettings.Saved settings,
             List<ColorGroup> colors,
-            List<FacadeEntry> facades,
+            List<PaintEntry> paint,
+            List<CutEntry> cuts,
             List<XpEntry> xp,
             List<FeedEntry> feeds) {
         NetworkGraphData data = new NetworkGraphData(level);
@@ -351,8 +407,20 @@ public class NetworkGraphData extends SavedData {
                 data.wiring.place(position, group.kind());
             }
         }
-        for (FacadeEntry facade : facades) {
-            data.facades.put(facade.pos(), facade.donor());
+        for (PaintEntry entry : paint) {
+            CosmeticState state = new CosmeticState(entry.donor().orElse(null), entry.faceMask());
+            if (!state.isBlank()) {
+                data.paint.put(entry.pos(), state);
+            }
+        }
+        // Before the wiring would have been wrong for the dyes and is wrong here too — except that place()
+        // consults the rule as each position joins, so the cuts have to be in place first or a cut run would
+        // load as one network and be split only by the next edit anybody made. See the ordering note above.
+        for (CutEntry entry : cuts) {
+            int mask = FaceMask.clamp(entry.faces());
+            if (mask != FaceMask.NONE) {
+                data.cableCuts.put(entry.pos(), (byte) mask);
+            }
         }
         for (XpEntry entry : xp) {
             data.xpBanks.put(entry.pos(), entry.points());
@@ -548,15 +616,108 @@ public class NetworkGraphData extends SavedData {
      * before anybody thought about colours keeps working exactly as it did.
      */
     private boolean connects(long a, long b) {
+        // §4.16 — a cut comes first, and unconditionally: colour segregation is a config option that ships off,
+        // and a cut is a thing a player did on purpose with a tool.
+        if (this.isCut(a, b) || this.isCut(b, a)) {
+            return false;
+        }
         if (!VSConfig.SERVER.colorSegregation.get()) {
             return true;
         }
         return this.colorAt(a).connectsTo(this.colorAt(b));
     }
 
+    /**
+     * Whether {@code from} has cut the face it shares with {@code to} (§4.16).
+     *
+     * <p>Asked in both directions by {@link #connects}, because the gesture stores a cut on the cable that was
+     * clicked and the cut belongs to the <em>join</em>. Storing it on both sides was the alternative and it is
+     * worse: two entries that have to be kept in step, and a removal that has to remember to clean up its
+     * neighbour.
+     */
+    private boolean isCut(long from, long to) {
+        int mask = this.cutMaskAt(from);
+        if (mask == FaceMask.NONE) {
+            return false;
+        }
+        int dx = PackedPos.x(to) - PackedPos.x(from);
+        int dy = PackedPos.y(to) - PackedPos.y(from);
+        int dz = PackedPos.z(to) - PackedPos.z(from);
+        // getNearest rather than an exact lookup, and only ever called on face-sharing positions: the graph's
+        // adjacency is faces only, so exactly one delta is +-1 and the "nearest" direction is the exact one.
+        Direction direction = Direction.getNearest(dx, dy, dz, null);
+        return direction != null && FaceMask.shows(mask, FaceOverlay.index(direction));
+    }
+
+    /** The faces cut on the cable at {@code pos}, or {@link FaceMask#NONE}. */
+    public int cutMaskAt(long pos) {
+        return FaceMask.clamp(this.cableCuts.get(pos));
+    }
+
+    /**
+     * Cuts or restores one face of a cable, splitting or merging the network as a result (§4.16).
+     *
+     * <p>Goes through {@link #reseat} rather than only writing the map, and the ordering that method describes is
+     * load-bearing here: a cut written before the position is lifted out of the index is a cut the split detection
+     * cannot see. A cut that only wrote the map would leave two halves sharing one network id until something else
+     * happened to touch them, and the hubless warning that is supposed to appear on the far half would not.
+     *
+     * @return the mask after the change
+     */
+    public int setCut(ServerLevel level, BlockPos pos, Direction face, boolean cut) {
+        long packed = pos.asLong();
+        int before = this.cutMaskAt(packed);
+        int after = cut
+                ? FaceMask.with(before, FaceOverlay.index(face))
+                : FaceMask.without(before, FaceOverlay.index(face));
+        if (after == before) {
+            return before;
+        }
+
+        this.reseat(pos, () -> {
+            if (after == FaceMask.NONE) {
+                this.cableCuts.remove(packed);
+            } else {
+                this.cableCuts.put(packed, (byte) after);
+            }
+        });
+
+        PacketDistributor.sendToPlayersTrackingChunk(
+                level,
+                new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4),
+                new CableCutPayload(List.of(new CableCutPayload.Entry(packed, after))));
+        return after;
+    }
+
+    /** Forgets every cut at a position, for a cable that has been broken. */
+    public void forgetCuts(ServerLevel level, BlockPos pos) {
+        long packed = pos.asLong();
+        if (this.cableCuts.remove(packed) == 0) {
+            return;
+        }
+        this.setDirty();
+        PacketDistributor.sendToPlayersTrackingChunk(
+                level,
+                new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4),
+                new CableCutPayload(List.of(new CableCutPayload.Entry(packed, FaceMask.NONE))));
+    }
+
+    /** Every cut in one chunk, for a player who has just started watching it. */
+    public List<CableCutPayload.Entry> cutsIn(net.minecraft.world.level.ChunkPos chunk) {
+        List<CableCutPayload.Entry> entries = new ArrayList<>();
+        for (Long2ByteMap.Entry entry : this.cableCuts.long2ByteEntrySet()) {
+            long packed = entry.getLongKey();
+            if (PackedPos.x(packed) >> 4 == chunk.x() && PackedPos.z(packed) >> 4 == chunk.z()) {
+                entries.add(new CableCutPayload.Entry(packed, FaceMask.clamp(entry.getByteValue())));
+            }
+        }
+        return entries;
+    }
+
     /** The donor a position is disguised as, or {@code null}. */
     public @Nullable BlockState facadeAt(long pos) {
-        return this.facades.get(pos);
+        CosmeticState state = this.paint.get(pos);
+        return state == null ? null : state.donor();
     }
 
     /**
@@ -566,32 +727,70 @@ public class NetworkGraphData extends SavedData {
      */
     public @Nullable BlockState setFacade(ServerLevel level, BlockPos pos, @Nullable BlockState donor) {
         long packed = pos.asLong();
-        BlockState previous = donor == null ? this.facades.remove(packed) : this.facades.put(packed, donor);
-        if (java.util.Objects.equals(previous, donor)) {
-            return previous;
+        CosmeticState before = this.paint.getOrDefault(packed, CosmeticState.EMPTY);
+        if (java.util.Objects.equals(before.donor(), donor)) {
+            return before.donor();
         }
+        this.store(level, pos, before.withDonor(donor));
+        return before.donor();
+    }
 
+    /**
+     * Which faces at {@code pos} draw their overlay (§8.1).
+     *
+     * @param state the block standing there, which is what the answer falls back to when nothing is painted
+     */
+    public int faceMaskAt(long pos, BlockState state) {
+        CosmeticState painted = this.paint.get(pos);
+        return painted == null ? FaceOverlay.defaultMask(state) : painted.effectiveMask(state);
+    }
+
+    /**
+     * Sets which faces draw their overlay, and tells everyone watching that chunk (§8.3).
+     *
+     * <p>A mask equal to the block's own default is stored as <em>no override at all</em>, so painting a face back
+     * to how it started leaves nothing behind. Without that, a player who toggled a face off and on again would
+     * have left a saved entry per block that says exactly what the absence of an entry already said.
+     */
+    public void setFaceMask(ServerLevel level, BlockPos pos, BlockState state, int mask) {
+        long packed = pos.asLong();
+        int clamped = FaceMask.clamp(mask);
+        CosmeticState before = this.paint.getOrDefault(packed, CosmeticState.EMPTY);
+        int stored = clamped == FaceOverlay.defaultMask(state) ? CosmeticState.NO_FACE_OVERRIDE : clamped;
+        if (before.faceMask() == stored) {
+            return;
+        }
+        this.store(level, pos, before.withFaceMask(stored));
+    }
+
+    /** Writes a paint record — or removes it when it has become blank — and syncs the one position. */
+    private void store(ServerLevel level, BlockPos pos, CosmeticState state) {
+        long packed = pos.asLong();
+        if (state.isBlank()) {
+            this.paint.remove(packed);
+        } else {
+            this.paint.put(packed, state);
+        }
         this.setDirty();
         PacketDistributor.sendToPlayersTrackingChunk(
                 level,
                 new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4),
-                new FacadeSyncPayload(List.of(new FacadeSyncPayload.Entry(packed, donor))));
-        return previous;
+                new CosmeticSyncPayload(List.of(new CosmeticSyncPayload.Entry(packed, state))));
     }
 
     /**
-     * Every facade in one chunk, for a player who has just started watching it.
+     * Every painted position in one chunk, for a player who has just started watching it.
      *
-     * <p>Walks the map rather than an index: facades are rare — a base has tens, not thousands — and a second
-     * spatial index for something this size would cost more to maintain than it saves.
+     * <p>Walks the map rather than an index: paint is rare — a base has tens of painted blocks, not thousands —
+     * and a second spatial index for something this size would cost more to maintain than it saves.
      */
-    public List<FacadeSyncPayload.Entry> facadesIn(net.minecraft.world.level.ChunkPos chunk) {
-        List<FacadeSyncPayload.Entry> entries = new ArrayList<>();
-        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<BlockState> entry :
-                this.facades.long2ObjectEntrySet()) {
+    public List<CosmeticSyncPayload.Entry> paintIn(net.minecraft.world.level.ChunkPos chunk) {
+        List<CosmeticSyncPayload.Entry> entries = new ArrayList<>();
+        for (it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<CosmeticState> entry :
+                this.paint.long2ObjectEntrySet()) {
             long packed = entry.getLongKey();
             if (PackedPos.x(packed) >> 4 == chunk.x() && PackedPos.z(packed) >> 4 == chunk.z()) {
-                entries.add(new FacadeSyncPayload.Entry(packed, entry.getValue()));
+                entries.add(new CosmeticSyncPayload.Entry(packed, entry.getValue()));
             }
         }
         return entries;
@@ -618,20 +817,41 @@ public class NetworkGraphData extends SavedData {
     }
 
     /**
-     * Re-derives connectivity around a node whose colour changed.
+     * Re-derives connectivity around a node whose set of connections is about to change.
      *
-     * <p>Expressed as a remove and a re-place, because that is exactly what a colour change is to the graph:
-     * the position's set of connections is now different, and the two operations the graph already has are the
-     * ones that know how to split and merge correctly. Doing it any other way would be a third implementation
-     * of the hardest code in the mod.
+     * <p>Expressed as a remove, then the change, then a re-place, because that is exactly what a colour change or
+     * a cable cut is to the graph: the position's set of connections is now different, and the two operations the
+     * graph already has are the ones that know how to split and merge correctly. Doing it any other way would be a
+     * third implementation of the hardest code in the mod.
+     *
+     * <p><b>The order is the whole method, and getting it wrong makes a cut that does not cut.</b> The change has
+     * to happen <em>between</em> the remove and the place. {@code ComponentIndex.remove} decides whether to walk
+     * for a split by counting the neighbours the adjacency rule still joins — so if the rule has already been
+     * changed, the edge that was just severed is invisible to it, the position looks like a leaf, and no split is
+     * looked for at all. The two halves then keep sharing one network id until something else happens to touch
+     * them.
+     *
+     * <p>That is not hypothetical and it was not new: dyeing a trim in the middle of a run under
+     * {@code colorSegregation} had the same fault for as long as the option has existed, because the caller wrote
+     * the colour and then asked for a re-derive. It was never seen because the option ships off, and a gametest
+     * written for §4.16's cuts is what found it — the two features share this method and therefore shared the bug.
+     *
+     * <p>Nothing needs to be done to the neighbour on the other side of the change. Removing this position under
+     * the old rule already split the component correctly, and re-placing it under the new one merges back exactly
+     * what the new rule allows.
+     *
+     * @param change writes whatever the adjacency rule reads — a colour, a cut mask
      */
-    public void recolour(BlockPos pos) {
+    public void reseat(BlockPos pos, Runnable change) {
         long packed = pos.asLong();
         NodeKind kind = this.wiring.kindAt(packed);
         if (kind == null) {
+            // Not a wiring position, so there is no connectivity to re-derive; the change still has to happen.
+            change.run();
             return;
         }
         this.wiring.remove(packed);
+        change.run();
         this.wiring.place(packed, kind);
         // Connectivity changed without a single item moving, so every open screen is showing the old network
         // until it hears otherwise. The Hub's resend and the terminal's delta stream both watch this counter.

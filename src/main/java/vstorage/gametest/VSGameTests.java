@@ -27,7 +27,13 @@ import vstorage.routing.NetworkRouter;
  * rendering and gestures are the manual test plans, because they need eyes. What is left for this layer is
  * behaviour that is ordinary logic but only reachable through a live level — a real chest with a real item
  * handler, a real graph built by real block placements, real saved data. The first test is exactly that shape:
- * §5.6's "reject, never void" is a promise about what {@link NetworkRouter} returns when the world cannot take
+ * <p><b>The third one earned its place the day it was written.</b> {@link #cuttingACableSplitsTheNetwork} failed
+ * on its first run, and not on the feature it was written for: the ordering bug it found — a change to the
+ * adjacency rule applied <em>before</em> the position was lifted out of the component index, so the split
+ * detection could not see the edge that had just been severed — had been in the colour-segregation path since
+ * that option existed. It was invisible because the option ships off. See {@code NetworkGraphData#reseat}.
+ *
+ * <p>§5.6's "reject, never void" is a promise about what {@link NetworkRouter} returns when the world cannot take
  * an item, and there is no way to build a full chest without a world to put it in.
  *
  * <p>26.2's framework is the data-driven one: a test is a {@code Consumer<GameTestHelper>} in
@@ -59,6 +65,7 @@ public final class VSGameTests {
     static {
         TESTS.register("insert_rejects_when_full", () -> VSGameTests::insertRejectsWhenFull);
         TESTS.register("extract_leaves_reserve", () -> VSGameTests::extractLeavesReserve);
+        TESTS.register("cutting_a_cable_splits_the_network", () -> VSGameTests::cuttingACableSplitsTheNetwork);
     }
 
     private VSGameTests() {}
@@ -141,6 +148,72 @@ public final class VSGameTests {
     }
 
     // ------------------------------------------------------------------ setup
+
+    /**
+     * §4.16 — cutting a cable's one path really splits the network, and restoring it really joins it back.
+     *
+     * <p>This is here rather than in JUnit because there is nothing game-free about it. {@code ComponentIndex}
+     * is unit-tested and knows how to split a component; what is not tested anywhere else is the whole chain
+     * underneath a Tuner click — that the saved cut mask is consulted by the adjacency rule, that both positions
+     * get re-seated so the far half stops reporting the near half's network, and that the far half then answers
+     * {@link NetworkStatus#INERT} because the hub is on the other side of the cut. Every one of those is a
+     * one-line mistake away from a cut that looks severed and is not.
+     *
+     * <p>It is also the cheapest possible cover for the shape of bug §4.16 is most exposed to: a cut is stored on
+     * one side of a join and has to be read from both.
+     */
+    private static void cuttingACableSplitsTheNetwork(GameTestHelper helper) {
+        // Hub, two cables, link, chest. The cut goes between the two cables, so it is the only path.
+        helper.setBlock(new BlockPos(1, 1, 1), VSBlocks.NETWORK_HUB.get());
+        helper.setBlock(new BlockPos(2, 1, 1), VSBlocks.CABLE.get());
+        helper.setBlock(new BlockPos(3, 1, 1), VSBlocks.CABLE.get());
+        helper.setBlock(new BlockPos(4, 1, 1), VSBlocks.STORAGE_LINK.get());
+        helper.setBlock(new BlockPos(4, 1, 2), Blocks.CHEST);
+
+        ServerLevel level = helper.getLevel();
+        NetworkGraphData data = NetworkGraphData.get(level);
+        data.flushPendingUpdates();
+
+        BlockPos nearCable = helper.absolutePos(new BlockPos(2, 1, 1));
+        BlockPos hub = helper.absolutePos(new BlockPos(1, 1, 1));
+        BlockPos link = helper.absolutePos(new BlockPos(4, 1, 1));
+
+        if (data.networkAt(hub) != data.networkAt(link)) {
+            helper.fail("a run of cables did not join the hub to the link");
+            return;
+        }
+        if (data.statusOf(data.networkAt(link)) != NetworkStatus.ACTIVE) {
+            helper.fail("the cable network did not come up active");
+            return;
+        }
+
+        // The face between the two cables. +X from the near one, which is EAST.
+        data.setCut(level, nearCable, net.minecraft.core.Direction.EAST, true);
+        data.flushPendingUpdates();
+
+        if (data.networkAt(hub) == data.networkAt(link)) {
+            helper.fail("cutting the only path left the hub and the link on one network");
+            return;
+        }
+        if (data.statusOf(data.networkAt(link)) != NetworkStatus.INERT) {
+            helper.fail("the half without the hub should be inert, was "
+                    + data.statusOf(data.networkAt(link)));
+            return;
+        }
+
+        data.setCut(level, nearCable, net.minecraft.core.Direction.EAST, false);
+        data.flushPendingUpdates();
+
+        if (data.networkAt(hub) != data.networkAt(link)) {
+            helper.fail("restoring the cut did not rejoin the two halves");
+            return;
+        }
+        if (data.statusOf(data.networkAt(link)) != NetworkStatus.ACTIVE) {
+            helper.fail("the rejoined network is not active again");
+            return;
+        }
+        helper.succeed();
+    }
 
     /**
      * Where {@link #buildIronNetwork} puts its chest.

@@ -14,6 +14,7 @@ import vstorage.crafting.CraftingUpgrade;
 import vstorage.crafting.UpgradeSet;
 import vstorage.item.CraftingUpgradeItem;
 import vstorage.registry.VSMenus;
+import vstorage.settings.TerminalGeometry;
 
 /**
  * The Artisan Bench's upgrade slots (OVERVIEW §4.6).
@@ -28,16 +29,32 @@ import vstorage.registry.VSMenus;
 public class ArtisanBenchMenu extends AbstractNetworkMenu {
     public static final int IMAGE_WIDTH = 176;
 
-    /**
-     * Where the player's inventory starts.
-     *
-     * <p>Pushed down from 84 to clear the summary lines. At 84 the third and fourth of them were drawn over the
-     * "Inventory" label and the first row of slots, which is the third round's "success, but overlays ui": the
-     * lines were correct and unreadable.
-     */
-    public static final int INVENTORY_TOP = 104;
+    /** The inner margin of both cards. Five: at 176 pixels wide, nine slots and their well leave no more. */
+    public static final int CARD_PAD = 5;
 
-    public static final int IMAGE_HEIGHT = INVENTORY_TOP + 76 + 7;
+    /**
+     * The well the four effect rows sit in, and the queue line under it.
+     *
+     * <p>They used to be four bare sentences on the panel, pushed down from 84 to clear the inventory — "the
+     * lines were correct and unreadable" is the third round's note about the version before that. A well and a
+     * state chip per row is what makes them scannable: the sentence explains, the chip is the answer.
+     */
+    public static final int EFFECTS_TOP = 58;
+
+    public static final int EFFECT_ROW_HEIGHT = 11;
+
+    public static final int EFFECTS_HEIGHT = 4 * EFFECT_ROW_HEIGHT + 4;
+
+    /** The queue line: what this bench is doing right now, which its own screen never said. */
+    public static final int QUEUE_Y = EFFECTS_TOP + EFFECTS_HEIGHT + 4;
+
+    public static final int CARD_HEIGHT = QUEUE_Y + 9 + CARD_PAD;
+
+    public static final int INVENTORY_TOP =
+            CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventorySlotsTop(CARD_PAD);
+
+    public static final int IMAGE_HEIGHT =
+            CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventoryCardHeight(CARD_PAD);
 
     /** Where the upgrade slots sit, panel-relative. Shared with the screen so the frame cannot drift. */
     public static final int SLOTS_LEFT = (IMAGE_WIDTH - ArtisanBenchBlockEntity.SLOTS * 18) / 2;
@@ -46,13 +63,32 @@ public class ArtisanBenchMenu extends AbstractNetworkMenu {
 
     private final Container upgrades;
 
+    /**
+     * Jobs running on this network (§4.6), synced by vanilla's own container-data mechanism.
+     *
+     * <p>Every player's, not the reader's — the bench is the network's and a job somebody else queued is every
+     * bit as much a reason its slots are busy. The Hub's Diagnostics tab counts them the same way.
+     */
+    private final net.minecraft.world.inventory.ContainerData jobCount =
+            new net.minecraft.world.inventory.SimpleContainerData(1);
+
     /** The bench itself, server side only. The client reasons from the slots vanilla syncs into {@link #upgrades}. */
     private final @Nullable ArtisanBenchBlockEntity bench;
 
     public ArtisanBenchMenu(
             int containerId, Inventory inventory, BlockPos pos, @Nullable ArtisanBenchBlockEntity bench) {
-        super(VSMenus.ARTISAN_BENCH.get(), containerId, inventory, pos, INVENTORY_TOP);
+        super(
+                VSMenus.ARTISAN_BENCH.get(),
+                containerId,
+                inventory,
+                pos,
+                TerminalGeometry.inventorySlotsLeft(CARD_PAD),
+                INVENTORY_TOP);
         this.bench = bench;
+        // §4.6 — how many jobs are running on this network, through vanilla's own int-syncing rather than a
+        // payload of our own: one number that changes rarely is exactly what data slots are for, and a packet
+        // would have been a second protocol to keep in step with the menu's lifetime.
+        this.addDataSlots(this.jobCount);
         this.upgrades = bench != null ? bench.upgradeSlots() : new SimpleContainer(ArtisanBenchBlockEntity.SLOTS);
 
         for (int index = 0; index < ArtisanBenchBlockEntity.SLOTS; index++) {
@@ -62,6 +98,31 @@ public class ArtisanBenchMenu extends AbstractNetworkMenu {
 
     public ArtisanBenchMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(containerId, inventory, buffer.readBlockPos(), null);
+    }
+
+    /** How many crafting jobs are running on this bench's network. Zero on a network with no scheduler yet. */
+    public int jobs() {
+        return this.jobCount.get(0);
+    }
+
+    /**
+     * Recounts the jobs once a tick, alongside the slot sync vanilla is already doing.
+     *
+     * <p>Cheap enough to do every tick — it is a walk of the jobs that exist, and a network with none does no
+     * work at all (§10) — and it has to be here rather than on a timer, because {@code broadcastChanges} is
+     * what actually sends a changed data slot.
+     */
+    @Override
+    public void broadcastChanges() {
+        vstorage.network.NetworkGraphData data = this.data();
+        if (data != null) {
+            int count = 0;
+            for (vstorage.crafting.CraftingJobs.Job ignored : data.jobs().jobsOn(data, this.network())) {
+                count++;
+            }
+            this.jobCount.set(0, count);
+        }
+        super.broadcastChanges();
     }
 
     /**

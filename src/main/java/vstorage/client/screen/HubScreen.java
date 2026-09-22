@@ -50,7 +50,7 @@ import vstorage.settings.ItemFilter;
  * <p>The three tabs live in one class because they share the frame, the selection and the send-an-edit path,
  * and splitting them would mean passing all three back and forth. Each has its own section below.
  */
-public class HubScreen extends AbstractContainerScreen<HubMenu> {
+public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemDropTarget {
     /**
      * The band at the top of the Groups tab that names the cluster "Assign by type" will read.
      *
@@ -80,6 +80,20 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     private static final int CONTENT_HEIGHT = 136;
 
     private static final int ROW_HEIGHT = 16;
+
+    /**
+     * The Priority ladder's rows, which are two lines rather than one (§6, tab 2).
+     *
+     * <p>A cluster's row used to be a name, two priorities, a count, a bar and a mode — and the three things
+     * that say what the cluster actually <em>is</em> (how many containers, how many item types, how full in
+     * slots) were in a tooltip. A tooltip is where you put what somebody might want; the ladder is a list whose
+     * whole job is comparing clusters, and you cannot compare things you have to hover one at a time.
+     *
+     * <p>It costs visible rows: seven instead of eight at this height. That is the trade the reference layout
+     * makes and it is the right way round — a screen that shows eight rows you have to hover is showing one
+     * row, eight times.
+     */
+    private static final int LADDER_ROW_HEIGHT = 22;
 
     /** The button strip's own row: below the content, above the inventory label, overlapping neither. */
     private static final int BUTTON_ROW_Y = CONTENT_Y + CONTENT_HEIGHT + 3;
@@ -119,6 +133,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
     private static final int WARN_COLOUR = 0xFFE0A030;
 
+    /** Copper, for a number this screen worked out rather than one the player set. See {@link Axis#MIRRORED}. */
+    private static final int DERIVED_COLOUR = 0xFFC87A45;
+
     /**
      * The Priority ladder's stepper pair, which brackets the two priority numbers rather than sitting out at
      * the right-hand end like the Reserves table's does (§6, tab 2).
@@ -146,7 +163,28 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
     private static final int PICKER_ARROW_WIDTH = 12;
 
+    /**
+     * The item picker's button, and the width both entry boxes give up for it (§6, R4.6).
+     *
+     * <p>Fourteen rather than vanilla's sixteen: the boxes are twelve pixels tall and a sixteen-pixel button
+     * beside the Reserves box would overlap the rule under it, which is the collision the Salvage Bench's
+     * headers made in the same round.
+     */
+    private static final int PICKER_BUTTON_WIDTH = 14;
+
+    /** How far below an entry box the dropdown's top edge sits: clear of the box's own baseline. */
+    private static final int PICKER_DROP_GAP = 13;
+
     private static final int LADDER_PLUS_X = 49;
+
+    /** The ladder's columns, past the steppers: the name and its second line, the fill bar, the mode. */
+    private static final int LADDER_NAME_X = 62;
+
+    private static final int LADDER_BAR_X = CONTENT_WIDTH - 108;
+
+    private static final int LADDER_BAR_WIDTH = 40;
+
+    private static final int LADDER_MODE_X = CONTENT_WIDTH - 62;
 
     private static final int MINUS_X = CONTENT_WIDTH - 68;
     private static final int PLUS_X = CONTENT_WIDTH - 30;
@@ -163,7 +201,27 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     private enum Axis {
         INSERT("gui.vstorage.hub.axis.insert"),
         EXTRACT("gui.vstorage.hub.axis.extract"),
-        LINKED("gui.vstorage.hub.axis.linked");
+        LINKED("gui.vstorage.hub.axis.linked"),
+
+        /**
+         * Insert as written, extract as its negation (§5.1, §5.2).
+         *
+         * <p>Asked for in round 4: <i>"priority auto reverse value import/export toggle (so if import is 10
+         * export is -10)"</i>, and the reason it earns a place on this button is the reason the user gave for
+         * it: <i>"if you have a cluster that holds a set item and it overflows, why take items from the correct
+         * to store cluster if it would be better to empty the overflow first"</i>.
+         *
+         * <p>That is the whole argument. The cluster you most want a stack to land in is the one you least want
+         * it taken out of, and the overflow chest that receives last should be drained first. §5.2 makes insert
+         * and extract independent precisely so that shape can be expressed, and until now expressing it meant
+         * two passes over the same ladder with the axis flipped in between. Mirrored makes it one drag, and the
+         * sign carries the meaning: positive is eager, negative is reluctant.
+         *
+         * <p>Mirrored around zero rather than around the ladder's own middle, which was the alternative. Zero is
+         * a fixed point a player can reason about; the middle of the ladder moves every time a cluster is added,
+         * so the same drag would mean something different next week.
+         */
+        MIRRORED("gui.vstorage.hub.axis.mirrored");
 
         private final String translationKey;
 
@@ -179,7 +237,52 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             return this != INSERT;
         }
 
-        /** The number the ladder sorts by. LINKED sorts by insert, since the two are being kept equal. */
+        /**
+         * Whether the extract number is <em>derived</em> rather than typed.
+         *
+         * <p>Only the mirrored axis derives one, and the ladder draws a derived number in a different colour so
+         * it reads as computed rather than as something the player set. A number that changes when you edit a
+         * different number, drawn identically to one that does not, is the screen keeping a secret.
+         */
+        boolean derivesExtract() {
+            return this == MIRRORED;
+        }
+
+        /**
+         * Writes an absolute priority, however this axis means it.
+         *
+         * <p>One method rather than two {@code writes*} booleans at every call site, because mirrored is the
+         * first axis where the two numbers are not the same number: a caller that tested the booleans and then
+         * assigned the same value to both would silently turn mirrored into linked.
+         */
+        ClusterSettings write(ClusterSettings settings, int value) {
+            return switch (this) {
+                case INSERT -> settings.withInsertPriority(value);
+                case EXTRACT -> settings.withExtractPriority(value);
+                case LINKED -> settings.withInsertPriority(value).withExtractPriority(value);
+                case MIRRORED -> settings.withInsertPriority(value).withExtractPriority(-value);
+            };
+        }
+
+        /**
+         * Nudges by a signed step, however this axis means it.
+         *
+         * <p>Mirrored nudges the insert number and re-derives extract from the result, rather than nudging both
+         * by the same delta — which would drift the two apart the moment a cluster's extract had been set by
+         * hand under a different axis.
+         */
+        ClusterSettings nudge(ClusterSettings settings, int delta) {
+            return switch (this) {
+                case INSERT -> settings.withInsertPriority(settings.insertPriority() + delta);
+                case EXTRACT -> settings.withExtractPriority(settings.extractPriority() + delta);
+                case LINKED -> settings
+                        .withInsertPriority(settings.insertPriority() + delta)
+                        .withExtractPriority(settings.extractPriority() + delta);
+                case MIRRORED -> this.write(settings, settings.insertPriority() + delta);
+            };
+        }
+
+        /** The number the ladder sorts by. LINKED and MIRRORED both sort by insert, which is what they write. */
         int of(ClusterSettings settings) {
             return this == EXTRACT ? settings.extractPriority() : settings.insertPriority();
         }
@@ -256,6 +359,21 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
     /** Section 6 tab 4's "add one by search", which round 4 found missing. */
     private @Nullable EditBox reserveEntry;
+
+    /**
+     * §6 — "what does this network hold", as a dropdown under whichever of those two boxes is showing.
+     *
+     * <p>One picker rather than one per tab, for the same reason there is one {@link EditBox} per box and not one
+     * per tab: the thing that differs between the Filter tab and the Reserves tab is what a click <em>does</em>
+     * with the item, which {@link #pickItem} decides at the moment of the click. Two pickers would be two
+     * subscriptions to the same list.
+     */
+    private @Nullable NetworkItemPicker picker;
+
+    /** The two buttons that open it — one per box, because only one box is ever on screen. */
+    private @Nullable Button filterPickerButton;
+
+    private @Nullable Button reservePickerButton;
 
     /**
      * Where each tab sits, worked out once in {@link #layOutTabs}.
@@ -351,17 +469,32 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 .bounds(groupButtonX, buttonY, groupButtonWidth, 16)
                 .build());
 
+        // §6, R4.6 — the item picker, and the two boxes give up fourteen pixels each for the button that opens
+        // it. Both boxes shrink rather than only the one being worked on, because the picker is the same
+        // affordance on both tabs and a control that moves between tabs has to be looked for.
+        this.picker = new NetworkItemPicker(
+                this.menu,
+                this.font,
+                this::pickItem,
+                // The Filter tab's box is the lower of the two, so its dropdown has the least room: measured
+                // down to the inventory's label, which is the first thing under the panel worth not covering.
+                (HubMenu.INVENTORY_TOP - 12) - (CONTENT_Y + 30 + PICKER_DROP_GAP));
+
         this.filterEntry = new EditBox(
                 this.font,
                 this.leftPos + CONTENT_X + 6,
                 this.topPos + CONTENT_Y + 30,
-                CONTENT_WIDTH - 12,
+                CONTENT_WIDTH - 12 - PICKER_BUTTON_WIDTH - 2,
                 12,
                 Component.translatable("gui.vstorage.hub.filter.add"));
         this.filterEntry.setBordered(false);
         this.filterEntry.setMaxLength(64);
         this.filterEntry.setHint(Component.translatable("gui.vstorage.hub.filter.add"));
+        // The picker filters on the client against a list it already holds, so this costs a string compare per
+        // keystroke and never a packet (§10).
+        this.filterEntry.setResponder(this::onEntryTyped);
         this.addRenderableWidget(this.filterEntry);
+        this.filterPickerButton = this.addRenderableWidget(this.pickerButton(this.topPos + CONTENT_Y + 29));
 
         // Round 4's row 98, "there is no add by search". §6 tab 4 has always said reserves are added "by
         // search"; what existed was clicking an item in your own inventory, which is a fine gesture and cannot
@@ -372,13 +505,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 this.font,
                 this.leftPos + CONTENT_X + 6,
                 this.topPos + CONTENT_Y + 4,
-                CONTENT_WIDTH - 12,
+                CONTENT_WIDTH - 12 - PICKER_BUTTON_WIDTH - 2,
                 12,
                 Component.translatable("gui.vstorage.hub.reserves.add"));
         this.reserveEntry.setBordered(false);
         this.reserveEntry.setMaxLength(64);
         this.reserveEntry.setHint(Component.translatable("gui.vstorage.hub.reserves.add"));
+        this.reserveEntry.setResponder(this::onEntryTyped);
         this.addRenderableWidget(this.reserveEntry);
+        this.reservePickerButton = this.addRenderableWidget(this.pickerButton(this.topPos + CONTENT_Y + 3));
 
         this.updateButtonVisibility();
     }
@@ -397,6 +532,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         // An armed void-overflow confirmation does not survive leaving the tab: it is about the chip in front of
         // you, and a click waiting on another tab would be a promise the player cannot see they made.
         this.disarmVoid();
+        // The picker is a list of candidates for the box it hangs under, so it goes away with the box. Left open
+        // it would hang over the next tab, filtered by text that tab's box no longer holds.
+        if (this.picker != null) {
+            this.picker.close();
+            this.picker.setQuery("");
+        }
         this.tab = target;
         this.scrollRow = 0;
         if (this.filterEntry != null) {
@@ -437,6 +578,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             if (!this.reserveEntry.visible) {
                 this.reserveEntry.setFocused(false);
             }
+        }
+        // Each picker button belongs to its box and is shown with it. A button whose box is hidden would open a
+        // dropdown anchored to nothing.
+        if (this.filterPickerButton != null) {
+            this.filterPickerButton.visible = this.tab == Tab.FILTER;
+        }
+        if (this.reservePickerButton != null) {
+            this.reservePickerButton.visible = this.tab == Tab.RESERVES;
         }
     }
 
@@ -574,21 +723,36 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 .reversed()
                 .thenComparingLong(ClusterInfo::linkPos));
         this.ladder = rows;
-        this.scrollRow = Math.min(this.scrollRow, Math.max(0, rows.size() - CONTENT_HEIGHT / ROW_HEIGHT));
+        this.scrollRow = Math.min(
+                this.scrollRow, Math.max(0, rows.size() - CONTENT_HEIGHT / LADDER_ROW_HEIGHT));
     }
 
     // ----------------------------------------------------------------- drawing
 
+    /**
+     * Two cards, not one panel (§7).
+     *
+     * <p>The Hub's card ends where its button strip does; the player's inventory is a card of its own, nine
+     * slots wide. As one panel the bottom third of this screen was an inventory strip floating in 138 pixels of
+     * empty grey, because a 320-pixel panel and a 162-pixel inventory cannot both be the right width.
+     */
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         super.extractBackground(graphics, mouseX, mouseY, partial);
-        VSPanel.panel(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
+        VSPanel.panel(graphics, this.leftPos, this.topPos, this.imageWidth, HubMenu.CARD_HEIGHT);
         VSPanel.inset(
                 graphics,
                 this.leftPos + CONTENT_X,
                 this.topPos + CONTENT_Y,
                 CONTENT_WIDTH,
                 CONTENT_HEIGHT);
+        InventoryCard.draw(
+                graphics,
+                this.font,
+                this.playerInventoryTitle,
+                this.leftPos,
+                this.topPos + HubMenu.CARD_HEIGHT + vstorage.settings.TerminalGeometry.GAP,
+                HubMenu.CARD_PAD);
         for (Slot slot : this.menu.slots) {
             VSPanel.slot(graphics, this.leftPos + slot.x, this.topPos + slot.y);
         }
@@ -596,14 +760,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        // The inventory's label belongs to its own card and is drawn with it, in the background pass — this
+        // pass is scissored to the Hub's content well a few lines below, which would clip it away.
         graphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, VSPanel.LABEL, false);
-        graphics.text(
-                this.font,
-                this.playerInventoryTitle,
-                this.inventoryLabelX,
-                this.inventoryLabelY,
-                VSPanel.LABEL,
-                false);
 
         this.drawTabs(graphics, mouseX - this.leftPos, mouseY - this.topPos);
 
@@ -812,14 +971,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             return;
         }
 
-        int rows = CONTENT_HEIGHT / ROW_HEIGHT;
+        int rows = CONTENT_HEIGHT / LADDER_ROW_HEIGHT;
         for (int i = 0; i < rows; i++) {
             int index = this.scrollRow + i;
             if (index >= this.ladder.size()) {
                 break;
             }
             ClusterInfo info = this.ladder.get(index);
-            int y = CONTENT_Y + 2 + i * ROW_HEIGHT;
+            int y = CONTENT_Y + 2 + i * LADDER_ROW_HEIGHT;
             boolean hovered = this.rowAt(mouseX, mouseY) == index;
 
             // Through VSPanel.row so the stripe, the hover and the selection wash are the same three things
@@ -830,30 +989,31 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                     CONTENT_X + 2,
                     y - 1,
                     CONTENT_WIDTH - 4,
-                    ROW_HEIGHT - 1,
+                    LADDER_ROW_HEIGHT - 1,
                     (index & 1) == 1,
                     hovered,
                     this.selected.contains(info.linkPos()));
             if (info.linkPos() == this.dragging) {
-                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, ROW_HEIGHT - 1, 0xFFFFFFFF);
+                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, LADDER_ROW_HEIGHT - 1, 0xFFFFFFFF);
             } else if (info.linkPos() == this.inspected) {
                 // The Filter tab acts on whatever was last clicked here, and until the first test round there
                 // was no way to see which row that was — "if you click a cluster it doesn't have a way to show
                 // it's selected". A copper outline, so it reads as picked rather than as dragged.
-                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, ROW_HEIGHT - 1, 0xFFE0703A);
+                graphics.outline(CONTENT_X + 2, y - 1, CONTENT_WIDTH - 4, LADDER_ROW_HEIGHT - 1, 0xFFE0703A);
             }
 
             // The steppers, at the same coordinates the click test uses so the buttons are where they look
-            // like they are however many digits a priority has (§6, tab 2; round 4's row 95).
+            // like they are however many digits a priority has (§6, tab 2; round 4's row 95). Centred on the
+            // row's full height rather than on its first line: they act on the row, not on the name.
             graphics.text(
                     this.font,
                     Component.literal("\u2212"),
                     CONTENT_X + LADDER_MINUS_X,
-                    y + 3,
+                    y + 7,
                     VSPanel.TEXT,
                     false);
             graphics.text(
-                    this.font, Component.literal("+"), CONTENT_X + LADDER_PLUS_X, y + 3, VSPanel.TEXT, false);
+                    this.font, Component.literal("+"), CONTENT_X + LADDER_PLUS_X, y + 7, VSPanel.TEXT, false);
 
             // Both numbers, always, with the one being edited bright: a ladder that showed only the priority
             // it writes would hide the other half of every row's behaviour, and "why does this drawer fill
@@ -863,43 +1023,78 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                     this.font,
                     Component.literal(Integer.toString(info.settings().insertPriority())),
                     CONTENT_X + 15,
-                    y + 3,
+                    y + 7,
                     this.axis.writesInsert() ? authoredColour : VSPanel.TEXT_DIM,
                     false);
             graphics.text(
                     this.font,
                     Component.literal(Integer.toString(info.settings().extractPriority())),
                     CONTENT_X + 32,
-                    y + 3,
-                    this.axis.writesExtract() ? authoredColour : VSPanel.TEXT_DIM,
+                    y + 7,
+                    // Copper when the mirrored axis derived it, so it reads as computed rather than typed.
+                    this.axis.derivesExtract()
+                            ? DERIVED_COLOUR
+                            : this.axis.writesExtract() ? authoredColour : VSPanel.TEXT_DIM,
                     false);
 
+            // Line one: what this cluster is called, its group, and how it routes.
             Component name = info.online()
                     ? info.typeName()
                     : info.typeName().copy().withStyle(ChatFormatting.DARK_GRAY);
-            graphics.text(
-                    this.font,
-                    VSPanel.clip(this.font, name, 84),
-                    CONTENT_X + 62,
-                    y + 3,
-                    VSPanel.TEXT,
-                    false);
+            int nameX = CONTENT_X + LADDER_NAME_X;
+            int nameWidth = LADDER_BAR_X - LADDER_NAME_X - 6;
+            graphics.text(this.font, VSPanel.clip(this.font, name, nameWidth), nameX, y + 1, VSPanel.TEXT, false);
 
+            String group = info.settings().group();
+            if (!ClusterSettings.NO_GROUP.equals(group)) {
+                // Beside the name rather than in a column of its own: a group is part of what to call this
+                // cluster, and a column would be empty on every ungrouped row.
+                int used = Math.min(nameWidth, this.font.width(name.getString()));
+                graphics.text(
+                        this.font,
+                        VSPanel.clip(this.font, Component.literal(group), nameWidth - used - 4),
+                        nameX + used + 4,
+                        y + 1,
+                        VSPanel.SELECT,
+                        false);
+            }
+
+            // Line two: the three facts that say what this cluster actually is. They were a tooltip, which is
+            // the wrong place for anything a list exists to compare — you cannot compare things you have to
+            // hover one at a time.
             graphics.text(
                     this.font,
-                    Component.literal(VSPanel.shortCount(info.items())),
-                    CONTENT_X + 150,
-                    y + 3,
+                    VSPanel.clip(
+                            this.font,
+                            Component.translatable(
+                                    "gui.vstorage.hub.ladder.detail",
+                                    info.containers(),
+                                    VSPanel.shortCount(info.items()),
+                                    info.usedSlots(),
+                                    info.totalSlots()),
+                            nameWidth),
+                    nameX,
+                    y + 11,
                     VSPanel.TEXT_DIM,
                     false);
 
-            VSPanel.bar(graphics, CONTENT_X + 182, y + 3, 30, 7, info.fillFraction());
-
+            // The fill bar and its percentage, stacked, so the bar has a number under it rather than beside it.
+            VSPanel.bar(graphics, CONTENT_X + LADDER_BAR_X, y + 2, LADDER_BAR_WIDTH, 7, info.fillFraction());
+            Component percent = Component.literal(Math.round(info.fillFraction() * 100.0F) + "%");
             graphics.text(
                     this.font,
-                    VSPanel.clip(this.font, Component.translatable(modeKey(info.settings().mode())), 86),
-                    CONTENT_X + 216,
-                    y + 3,
+                    percent,
+                    CONTENT_X + LADDER_BAR_X + (LADDER_BAR_WIDTH - this.font.width(percent)) / 2,
+                    y + 11,
+                    VSPanel.TEXT_DIM,
+                    false);
+
+            Component mode = Component.translatable(modeKey(info.settings().mode()));
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(this.font, mode, CONTENT_WIDTH - LADDER_MODE_X - 6),
+                    CONTENT_X + LADDER_MODE_X,
+                    y + 7,
                     VSPanel.TEXT_DIM,
                     false);
         }
@@ -997,6 +1192,147 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 total,
                 height / ROW_HEIGHT,
                 this.scrollRow);
+    }
+
+    /**
+     * §9.3 — the Filter and Reserves tabs take an item dragged out of a recipe viewer.
+     *
+     * <p>Two tabs, two meanings, and both are the meaning that tab's own inventory click already has: on Filter
+     * the item joins the inspected cluster's list, on Reserves it becomes a floor of one stack. The other five
+     * tabs offer no zone, because none of them is about a particular item — a drag onto the Map would have to
+     * invent an answer.
+     *
+     * <p>The zone is the whole content pane rather than a row, because these lists are sets: where in one you
+     * drop something does not mean anything.
+     */
+    @Override
+    public List<Zone> itemDropZones() {
+        if (!this.tabTakesAnItem()) {
+            return List.of();
+        }
+        return List.of(new Zone(
+                new net.minecraft.client.renderer.Rect2i(
+                        this.leftPos + CONTENT_X, this.topPos + CONTENT_Y, CONTENT_WIDTH, CONTENT_HEIGHT),
+                this::pickItem));
+    }
+
+    /** Whether the open tab is about a particular item, which is what both the drop zone and the picker need. */
+    private boolean tabTakesAnItem() {
+        return this.tab == Tab.FILTER || this.tab == Tab.RESERVES;
+    }
+
+    // ------------------------------------------------- the network item picker (§6, R4.6)
+
+    /** One of the two buttons that opens the picker, at the right-hand end of its box's row. */
+    private Button pickerButton(int y) {
+        return Button.builder(Component.translatable("gui.vstorage.picker.open"), button -> this.togglePicker())
+                .bounds(
+                        this.leftPos + CONTENT_X + CONTENT_WIDTH - 6 - PICKER_BUTTON_WIDTH,
+                        y,
+                        PICKER_BUTTON_WIDTH,
+                        14)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.picker.tooltip")))
+                .build();
+    }
+
+    private void togglePicker() {
+        if (this.picker == null) {
+            return;
+        }
+        this.picker.setQuery(this.activeEntryText());
+        this.picker.toggle();
+    }
+
+    /** Whichever of the two boxes the open tab owns, or null on a tab that has neither. */
+    private @Nullable EditBox activeEntry() {
+        return switch (this.tab) {
+            case FILTER -> this.filterEntry;
+            case RESERVES -> this.reserveEntry;
+            default -> null;
+        };
+    }
+
+    private String activeEntryText() {
+        EditBox box = this.activeEntry();
+        return box == null ? "" : box.getValue();
+    }
+
+    /** Typing in either box re-filters the picker's list; it never asks the server again (§10). */
+    private void onEntryTyped(String text) {
+        if (this.picker != null) {
+            this.picker.setQuery(text);
+        }
+    }
+
+    /**
+     * Where the dropdown hangs: straight under the box that is showing, and as wide as the content pane.
+     *
+     * <p>Screen coordinates, because {@code extractTooltip} and {@code mouseClicked} are both in that space —
+     * see {@link NetworkItemPicker#draw}. Returns -1 when no tab owns a box, which is also when the picker is
+     * closed.
+     */
+    private int pickerTop() {
+        return switch (this.tab) {
+            case FILTER -> this.topPos + CONTENT_Y + 30 + PICKER_DROP_GAP;
+            case RESERVES -> this.topPos + CONTENT_Y + 4 + PICKER_DROP_GAP;
+            default -> -1;
+        };
+    }
+
+    private int pickerLeft() {
+        return this.leftPos + CONTENT_X + 4;
+    }
+
+    private int pickerWidth() {
+        return CONTENT_WIDTH - 8;
+    }
+
+    /**
+     * What naming an item on this screen does — a drag from a recipe viewer and a click in the picker alike.
+     *
+     * <p>One method for both, and that is the point: they are the same sentence said two ways ("this item"), and
+     * when they were two lambdas the Reserves tab's drag set a floor of one stack while nothing said what its
+     * picker would do. The tab decides the verb; neither gesture does.
+     */
+    private void pickItem(ItemResource resource) {
+        switch (this.tab) {
+            case FILTER -> this.toggleFilterItem(resource);
+            // A stack is the floor a reserve starts at, and the steppers are right there to change it. Zero
+            // would be a row that means "no reserve", i.e. adding nothing.
+            case RESERVES -> ClientPacketDistributor.sendToServer(new SetReservePayload(
+                    this.menu.containerId, resource, resource.toStack(1).getMaxStackSize()));
+            default -> {
+                // No other tab is about an item. Reached only if a tab is added without deciding what a drop on
+                // it means, and doing nothing is the honest answer to that.
+            }
+        }
+    }
+
+    /**
+     * One of the three figures at the top of the Diagnostics tab: a label, the number, and a bar.
+     *
+     * <p>The bar is what turns a measurement into a verdict. "0.21 ms" means nothing to most players; a bar a
+     * fifth of the way along a budget does.
+     */
+    private void diagnosticStat(
+            GuiGraphicsExtractor graphics,
+            int x,
+            int y,
+            int width,
+            String labelKey,
+            String value,
+            float fraction,
+            int colour) {
+        graphics.text(
+                this.font,
+                VSPanel.clip(this.font, Component.translatable(labelKey), width - 6),
+                x,
+                y,
+                VSPanel.TEXT_DIM,
+                false);
+        graphics.text(this.font, Component.literal(value), x, y + 11, colour, false);
+        VSPanel.bar(graphics, x, y + 23, width - 8, 5, Math.clamp(fraction, 0.0F, 1.0F));
     }
 
     private static String modeKey(ClusterMode mode) {
@@ -1828,25 +2164,43 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         }
         int offline = this.menu.clusters().size() - online;
 
+        // §10 — the three numbers this tab exists for, before the table rather than inside it. Scan cost is
+        // what anybody opens this tab to find out, and it was the first of fourteen identical rows: a figure
+        // that decides whether this mod is what is costing you tick time should not have to be found.
+        //
+        // Each bar is the figure against the budget §10 commits to, because a number only means something next
+        // to the promise it is being held against.
         int y = CONTENT_Y + 6;
-        y = this.diagnosticRow(
+        int statWidth = (CONTENT_WIDTH - 12) / 3;
+        this.diagnosticStat(
                 graphics,
+                CONTENT_X + 6,
                 y,
+                statWidth,
                 "gui.vstorage.hub.diag.scan",
-                Component.literal(String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanAverageMillis())),
+                String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanAverageMillis()),
+                (float) (diagnostics.scanAverageMillis() / NetworkDiagnostics.SCAN_BUDGET_MILLIS),
                 diagnostics.withinScanBudget() ? OK_COLOUR : WARN_COLOUR);
-        y = this.diagnosticRow(
+        this.diagnosticStat(
                 graphics,
+                CONTENT_X + 6 + statWidth,
                 y,
+                statWidth,
                 "gui.vstorage.hub.diag.scan_peak",
-                Component.literal(String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanLastMillis())),
+                String.format(java.util.Locale.ROOT, "%.3f ms", diagnostics.scanLastMillis()),
+                (float) (diagnostics.scanLastMillis() / NetworkDiagnostics.SCAN_BUDGET_MILLIS),
                 VSPanel.TEXT_DIM);
-        y = this.diagnosticRow(
+        this.diagnosticStat(
                 graphics,
+                CONTENT_X + 6 + statWidth * 2,
                 y,
+                statWidth,
                 "gui.vstorage.hub.diag.rebuilds",
-                Component.literal(String.format(java.util.Locale.ROOT, "%.0f / min", diagnostics.rebuildsPerMinute())),
+                String.format(java.util.Locale.ROOT, "%.0f / min", diagnostics.rebuildsPerMinute()),
+                (float) (diagnostics.rebuildsPerMinute() / 60.0),
                 VSPanel.TEXT);
+        y += 34;
+
         y = this.diagnosticRow(
                 graphics,
                 y,
@@ -1973,6 +2327,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     @Override
     protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(graphics, mouseX, mouseY);
+        // Drawn from this pass for the reason the terminal's overlays are: it runs outside the panel's
+        // translation and above the slots, so a dropdown reaching past the content inset is not clipped by the
+        // scissor extractLabels sets.
+        if (this.picker != null && this.picker.isOpen() && this.pickerTop() >= 0) {
+            this.picker.draw(graphics, mouseX, mouseY, this.pickerLeft(), this.pickerTop(), this.pickerWidth());
+        }
         if (this.tab != Tab.PRIORITY) {
             return;
         }
@@ -1989,8 +2349,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                         info.settings().insertPriority(),
                         info.settings().extractPriority())
                 .withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("gui.vstorage.hub.containers", info.containers())
-                .withStyle(ChatFormatting.GRAY));
+        // The container count used to be here and is now the row's second line, where it can be compared with
+        // the rows above and below it. A tooltip that repeats the row is a tooltip that teaches the player it
+        // is not worth opening.
         if (!info.authored()) {
             lines.add(Component.translatable("gui.vstorage.hub.default").withStyle(ChatFormatting.DARK_GRAY));
         }
@@ -2003,14 +2364,19 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
     }
 
-    /** The ladder or reserve row under a screen position, or -1. */
+    /**
+     * The Priority ladder's row under a screen position, or -1.
+     *
+     * <p>The ladder's alone, and its rows are taller than every other list's — see {@link #LADDER_ROW_HEIGHT}.
+     * Every caller is a ladder gesture: the hover, the tooltip, the click and the drop.
+     */
     private int rowAt(double mouseX, double mouseY) {
         int x = (int) mouseX - this.leftPos - CONTENT_X;
         int y = (int) mouseY - this.topPos - CONTENT_Y - 2;
         if (x < 0 || x >= CONTENT_WIDTH || y < 0 || y >= CONTENT_HEIGHT) {
             return -1;
         }
-        return this.scrollRow + y / ROW_HEIGHT;
+        return this.scrollRow + y / LADDER_ROW_HEIGHT;
     }
 
     @Override
@@ -2035,7 +2401,8 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             }
             default -> 0;
         };
-        int max = Math.max(0, size - CONTENT_HEIGHT / ROW_HEIGHT);
+        int max = Math.max(
+                0, size - CONTENT_HEIGHT / (this.tab == Tab.PRIORITY ? LADDER_ROW_HEIGHT : ROW_HEIGHT));
         this.scrollRow = Math.clamp(this.scrollRow - (int) Math.signum(scrollY), 0, max);
         return true;
     }
@@ -2048,6 +2415,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        // Before the boxes: while the dropdown is up, Escape means "put this list away" rather than "close the
+        // screen". Every other key still reaches whichever box has focus, which is what makes the picker
+        // something you type at rather than something you leave and come back to.
+        if (this.picker != null && this.picker.keyPressed(event.key())) {
+            return true;
+        }
         if (this.tab == Tab.FILTER
                 && this.filterEntry != null
                 && this.filterEntry.isFocused()
@@ -2078,6 +2451,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // The dropdown owns every click inside it, including the ones that land between rows — the list it is
+        // drawn over is the one being edited, and a click falling through would delete an entry the player was
+        // reaching past.
+        if (this.picker != null
+                && this.pickerTop() >= 0
+                && this.picker.click(
+                        event.x(), event.y(), this.pickerLeft(), this.pickerTop(), this.pickerWidth())) {
+            return true;
+        }
         if (this.filterEntry != null
                 && this.filterEntry.isFocused()
                 && !this.filterEntry.isMouseOver(event.x(), event.y())) {
@@ -2169,16 +2551,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             if (event.hasShiftDown()) {
                 delta *= 5;
             }
-            ClusterSettings settings = info.settings();
-            // Whichever axes the ladder is currently writing, which is the same rule the drag uses: a nudge and
-            // a drag that disagreed about what "priority" meant would be two ladders in one list.
-            if (this.axis.writesInsert()) {
-                settings = settings.withInsertPriority(settings.insertPriority() + delta);
-            }
-            if (this.axis.writesExtract()) {
-                settings = settings.withExtractPriority(settings.extractPriority() + delta);
-            }
-            this.send(info, settings);
+            // Through the axis, which is the same rule the drag uses: a nudge and a drag that disagreed about
+            // what "priority" meant would be two ladders in one list.
+            this.send(info, this.axis.nudge(info.settings(), delta));
             this.inspected = info.linkPos();
             return true;
         }
@@ -2281,13 +2656,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         for (int i = 0; i < rows.size(); i++) {
             ClusterInfo info = rows.get(i);
             int priority = (rows.size() - 1 - i) * PRIORITY_STEP;
-            ClusterSettings settings = info.settings();
-            if (this.axis.writesInsert()) {
-                settings = settings.withInsertPriority(priority);
-            }
-            if (this.axis.writesExtract()) {
-                settings = settings.withExtractPriority(priority);
-            }
+            ClusterSettings settings = this.axis.write(info.settings(), priority);
             if (!settings.equals(info.settings()) || !info.authored()) {
                 this.send(info, settings);
             }

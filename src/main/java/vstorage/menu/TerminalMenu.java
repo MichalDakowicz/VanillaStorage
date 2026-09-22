@@ -7,15 +7,19 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.ArmorSlot;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
@@ -40,6 +44,7 @@ import vstorage.network.payload.KeepListPayload;
 import vstorage.registry.VSAttachments;
 import vstorage.registry.VSMenus;
 import vstorage.settings.KeepList;
+import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
 import vstorage.routing.NetworkRouter;
 import vstorage.routing.RoutingParticles;
@@ -59,18 +64,30 @@ import vstorage.routing.RoutingParticles;
  * it sends the difference against what this player was last told, not the whole list.
  */
 public class TerminalMenu extends AbstractNetworkMenu {
-    public static final int GRID_LEFT = 8;
-    public static final int GRID_TOP = 32;
-    public static final int CELL = 18;
+    // The terminal's geometry lives in TerminalGeometry, which has no Minecraft in it so that rowsThatFit — the
+    // inverse of the height arithmetic, and the thing keeping a tall default off the bottom of a small screen —
+    // can be unit-tested. These three names stay because thirty-odd call sites draw with them.
+    public static final int GRID_LEFT = TerminalGeometry.GRID_LEFT;
+    public static final int GRID_TOP = TerminalGeometry.GRID_TOP;
+    public static final int CELL = TerminalGeometry.CELL;
 
-    /** The scrollbar's column, to the right of the grid. Part of the panel's width wherever the grid ends. */
-    public static final int SCROLLBAR_WIDTH = 8;
+    /** The worn slots, top to bottom, in the order a player reads a body (§7). */
+    private static final EquipmentSlot[] ARMOUR_SLOTS = {
+        EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
 
-    /** Distance from the last grid row to the player inventory's first row, room for its label included. */
-    private static final int INVENTORY_GAP = 19;
-
-    /** Player inventory plus hotbar plus the panel's bottom edge. */
-    private static final int INVENTORY_BLOCK = 83;
+    /**
+     * The outline drawn in an empty armour slot.
+     *
+     * <p>Vanilla's own sprites, taken from {@code InventoryMenu} rather than copied as strings: they are what
+     * says which of the five slots is which, so the equipment card needs no header of its own — and a resource
+     * pack that restyles the inventory's armour slots restyles these for free.
+     */
+    private static final java.util.Map<EquipmentSlot, Identifier> EMPTY_ARMOUR_ICONS = java.util.Map.of(
+            EquipmentSlot.HEAD, InventoryMenu.EMPTY_ARMOR_SLOT_HELMET,
+            EquipmentSlot.CHEST, InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE,
+            EquipmentSlot.LEGS, InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS,
+            EquipmentSlot.FEET, InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS);
 
     /**
      * The grid this player asked for (§7, §14 2.4).
@@ -219,6 +236,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 networkDimension);
         this.wireless = wireless;
         this.layout = layout;
+        // §7 — the worn gear, in a card of its own beside the pack. Added before the crafting grid, because the
+        // grid captures its own slot indices from menu.slots.size() as it is built and everything after it
+        // would shift if these arrived later.
+        this.addEquipmentSlots(inventory, layout, crafting);
         // §4.5 — the Crafting Terminal is this terminal with a 3x3 under it, so it is a section of this menu
         // rather than a second one. The grid's slots are added after the player's, which is what makes the
         // index ranges quickMoveStack tests below stable: inventory first, then the nine, then the result.
@@ -228,6 +249,59 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (this.crafting != null && this.craftingBlock() instanceof CraftingTerminalBlockEntity terminal) {
             this.crafting.loadFrom(terminal.grid());
         }
+    }
+
+    /**
+     * The four armour slots and the offhand, in a card of their own beside the player's pack (§7).
+     *
+     * <p><b>This is a new capability rather than a new arrangement of an old one</b>, which is why it is called
+     * out here: everything else round 5 did to this screen moved something that was already on it. A terminal
+     * could not swap armour before. It earns the exception because the terminal is the screen a player stands
+     * at to reorganise, and "close the terminal, open the inventory, drag the chestplate, reopen the terminal"
+     * is four steps for the one thing the screen already in front of you is about.
+     *
+     * <p>Vanilla's own {@link ArmorSlot}, not a plain {@code Slot} with a predicate. It is what refuses a
+     * chestplate in the boots slot, what honours the curse that stops armour coming off, and what calls
+     * {@code onEquipItem} so the equip sound plays and the attributes update. A hand-written equivalent would
+     * be one that silently stops matching the next time equipment changes shape — and equipment has changed
+     * shape twice in the 1.21–26.2 span.
+     *
+     * <p>The offhand is an anonymous slot for the same reason vanilla's is: there is no {@code ArmorSlot} for
+     * it, because anything at all may be held there, and the only equipment-ish behaviour it needs is the
+     * {@code onEquipItem} call.
+     */
+    private void addEquipmentSlots(Inventory inventory, TerminalLayout layout, boolean crafting) {
+        Player owner = inventory.player;
+        int left = TerminalGeometry.equipSlotsLeft();
+        int top = TerminalGeometry.equipSlotsTop(layout.rows(), crafting);
+
+        for (int i = 0; i < ARMOUR_SLOTS.length; i++) {
+            EquipmentSlot equipment = ARMOUR_SLOTS[i];
+            this.addSlot(new ArmorSlot(
+                    inventory,
+                    owner,
+                    equipment,
+                    // Vanilla's own mapping of equipment slot to container index rather than the literal 39-i
+                    // its InventoryMenu writes: the numbers above the main inventory have moved before, and a
+                    // literal here would put a helmet in the saddle slot the next time they do.
+                    equipment.getIndex(Inventory.INVENTORY_SIZE),
+                    left,
+                    top + i * TerminalGeometry.CELL,
+                    EMPTY_ARMOUR_ICONS.get(equipment)));
+        }
+
+        this.addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, left, top + 4 * TerminalGeometry.CELL) {
+            @Override
+            public void setByPlayer(ItemStack stack, ItemStack previous) {
+                owner.onEquipItem(EquipmentSlot.OFFHAND, previous, stack);
+                super.setByPlayer(stack, previous);
+            }
+
+            @Override
+            public Identifier getNoItemIcon() {
+                return InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD;
+            }
+        });
     }
 
     /** The Crafting Terminal this menu was opened on, server side, or {@code null}. */
@@ -314,6 +388,20 @@ public class TerminalMenu extends AbstractNetworkMenu {
         return inventoryTopFor(this.layout, this.crafting != null);
     }
 
+    /** The inventory card's own top edge, which is where its header and the keep toggles go. */
+    public int inventoryCardTop() {
+        return TerminalGeometry.inventoryCardTop(this.layout.rows(), this.crafting != null);
+    }
+
+    /** The mod's card: everything about the network, and nothing about the player's pack. */
+    public int panelCardHeight() {
+        return TerminalGeometry.panelCardHeight(this.layout.rows(), this.crafting != null);
+    }
+
+    public int panelWidth() {
+        return TerminalGeometry.panelWidth(this.layout.columns());
+    }
+
     public int imageHeight() {
         return imageHeightFor(this.layout, this.crafting != null);
     }
@@ -330,22 +418,19 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     /** The same arithmetic for a size that is not this menu's — what a resize drag is about to ask for. */
     public static int imageWidthFor(TerminalLayout layout) {
-        return Math.max(194, GRID_LEFT * 2 + layout.columns() * CELL + SCROLLBAR_WIDTH + 6);
+        return TerminalGeometry.width(layout.columns());
     }
 
     public static int imageHeightFor(TerminalLayout layout, boolean crafting) {
-        return inventoryTopFor(layout, crafting) + INVENTORY_BLOCK;
+        return TerminalGeometry.height(layout.rows(), crafting);
     }
 
     private static int inventoryTopFor(TerminalLayout layout, boolean crafting) {
-        return GRID_TOP
-                + layout.rows() * CELL
-                + (crafting ? NetworkCraftingGrid.BLOCK_HEIGHT : 0)
-                + INVENTORY_GAP;
+        return TerminalGeometry.inventoryTop(layout.rows(), crafting);
     }
 
     private static int craftTopFor(TerminalLayout layout) {
-        return GRID_TOP + layout.rows() * CELL + NetworkCraftingGrid.TOP_GAP;
+        return TerminalGeometry.craftingTop(layout.rows());
     }
 
     // -------------------------------------------------------------- client API
@@ -747,6 +832,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
             case WITHDRAW_TO_CURSOR -> this.withdraw(player, level, data, payload, false);
             case WITHDRAW_TO_INVENTORY -> this.withdraw(player, level, data, payload, true);
             case CLEAR_GRID -> this.clearGrid(player, level, data);
+            case REFILL_GRID -> this.refillGrid(player, level, data);
         }
     }
 
@@ -1045,6 +1131,26 @@ public class TerminalMenu extends AbstractNetworkMenu {
                     0.4F,
                     1.4F);
         }
+    }
+
+    /**
+     * §4.5's Refill button: the 3×3's occupied slots topped up from the network.
+     *
+     * <p>Server-side like every other terminal action, because what it can take is the network's business and a
+     * client that decided for itself would be a client that could take a reserve it was refused.
+     */
+    private void refillGrid(ServerPlayer player, ServerLevel level, NetworkGraphData data) {
+        if (this.crafting == null) {
+            return;
+        }
+        this.crafting.topUpFromNetwork(level, data, this.network());
+        level.playSound(
+                null,
+                player.blockPosition(),
+                net.minecraft.sounds.SoundEvents.ITEM_PICKUP,
+                net.minecraft.sounds.SoundSource.PLAYERS,
+                0.4F,
+                1.2F);
     }
 
     /** The result slot is not a place a shift-click may gather into, exactly as in a crafting table. */

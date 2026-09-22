@@ -27,7 +27,7 @@ extract routing, priorities, filters, and a configuration screen you never have 
 | Machines, processing chains, multiblocks | That is AE2/RS territory |
 | Channels / bandwidth bookkeeping | Punishes building, no fun payoff |
 | Glowing sci-fi textures | Art direction is vanilla 16×: wood, copper, iron |
-| Wrench-walking to configure anything | All tuning happens in one screen (§6) |
+| Wrench-walking to configure **settings** | All tuning happens in one screen (§6). Sole exception: the Tuner cuts and restores a cable's connections (§4.16), which is *topology* rather than a setting — where wiring runs cannot be edited from a list of clusters, because the answer is a place |
 
 Unlimited range and cross-dimension access are **in scope**, but gated behind a real vanilla
 build cost — see §4.11.
@@ -140,7 +140,7 @@ must never be networked.
 
 ### 4.3 Storage Trim
 
-See §3.2.
+See §3.2. The slim, cuttable form of the same wiring is §4.16.
 
 ### 4.4 Storage Terminal
 
@@ -151,6 +151,19 @@ The main UI (§7). Wood-variant frames. Facadeable back face so it sits flush in
 Terminal plus a 3×3 grid backed by the network: ingredients pulled from the network, results pushed
 back. JEI/EMI recipe transfer fills the grid from network contents. Shift-craft crafts to the limit
 of available materials. Favourites bar for your eight most-used recipes.
+
+**A section of its own** *(round 5)*: a header, a well, and the long arrow into the result, rather than nine
+slots floating between the item grid and the inventory with nothing saying where the network ended and the
+workbench began. Two small buttons sit between the 3×3 and the arrow, because both are gestures nobody would
+guess:
+
+- **Clear** empties the grid back into the network. It exists because the grid persists across a close —
+  emptying it used to be a side effect of shutting the screen, and a behaviour a player relied on cannot simply
+  vanish.
+- **Refill** tops every *occupied* slot up to a full stack from the network. A recipe laid out one item per slot
+  crafts exactly once, and the only way to shift-craft it forty times was to drag each ingredient in by hand.
+  Occupied slots only: an empty slot is part of the pattern, not a gap to be filled. A player may spend a
+  reserve doing this (§5.3) — it is the planner's automated jobs that have to ask.
 
 ### 4.6 Artisan Bench + crafting upgrades (the RS-adjacent part)
 
@@ -196,7 +209,15 @@ Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `max
 - **Export Node** — pushes filtered network items into the container it faces.
 - **Stock Node** — "keep 64 iron ingots in this chest"; with an Artisan Bench it crafts to maintain
   stock.
+  - **Per row, with the node's amount as the default** *(round 5 — this replaces the single amount this section
+    used to promise)*. "Keep 64 torches and 16 diamonds here" is one Stock Node in every player's head and was
+    two in the mod. The header's number is what every row starts at; a row that wants something else carries its
+    own stepper. Stored as a list parallel to the filter's items, optional and empty by default, so a node or a
+    Config Card written before this reads back as "every row on the single amount" — which is what it did.
 - Redstone modes on all three: Always / High / Low / Pulse.
+- **The node's rate is on its own screen** *(round 5)*: "8 items every 0.4s", in the title row. Both numbers are
+  server config, which the client is never told (§13.6), so "why is this node slow" was a question only the
+  server's config file could answer.
 - **Which face of the container a node reaches through** — Facing (the block it points at, the default and the
   only behaviour before round 4), Top, Side, or Bottom. *(Added in round 4: "works but make it better by
   allowing to input into the top slot also".)* It matters because vanilla maps a furnace's three slots onto
@@ -205,6 +226,11 @@ Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `max
   slot indices deliberately: a slot number would work for a vanilla furnace and break for every modded smelter
   that numbers its slots differently, while faces are the contract every container already implements for
   hoppers. A container that treats all its faces alike ignores the setting.
+- **Config Card** — carries four independent setups rather than one. Right-click it in the air to choose the
+  active slot, or sneak-scroll while holding it to cycle the four; the active slot is what the usual
+  right-click-on-node gesture reads and writes. Empty slots stay in their numbered places rather than shifting
+  when another one is written or cleared, so a player can reliably learn “my import setup is slot 1.” Cards from
+  before the four-slot version open with their old setup in slot 1.
 
 ### 4.8 Storage Monitor
 
@@ -341,9 +367,11 @@ Three tiers, all without energy — you pay in build, not in batteries.
 
 | Item | Function |
 | --- | --- |
-| **Tuner** | The *only* handheld, and it holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, and shows conflict markers |
-| **Config Card** | A whole node setup — filter, redstone mode, round-robin, stock amount — stored in a data component. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click reads or writes; sneak always reads |
+| **Tuner** | Holds no settings. Reveals facades (§8) and network wiring while held, outlines cluster bounds, toggles container exclusion, shows conflict markers — and **cuts or restores a cable's connections** (§4.16), which is the one thing in the mod a handheld configures. It also **takes a cable off in one swing** (left-click), while everything else in the mod is mined normally. It no longer gates painting: that is the Paint Brush's job |
+| **Paint Brush** | Appearance, and only appearance, and **the only way to change any of it**. What happens is decided by the other hand: a block facades, a dye recolours, an empty hand toggles the clicked face's overlay, and sneak strips the facade. See §8.3 |
+| **Config Card** | Four whole node setups — filter, redstone mode, round-robin, stock amount — stored in data components. Reusable across Import/Export/Stock nodes, the Backpack Dock (§4.9) and the Tool Link's feed filter (§4.10). Right-click in air chooses a slot; sneak-scroll cycles; right-click reads or writes; sneak always reads |
 | **Wireless Terminal** | Full terminal in hand; right-click a hub to link. Range per §4.11 |
+| **Wireless Crafting Terminal** | The same, with §4.5's 3×3 under it. Closing it returns the grid to the network, then to you (§5.6) |
 | **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
 | **Storage Manual** | The guide book (§11) |
 
@@ -525,6 +553,85 @@ too generous lose nothing else in the mod.
 
 ---
 
+### 4.16 Cables — the slim wiring, and the one thing the Tuner configures
+
+*Planned from the start and lost out of this document somewhere along the way; restored in round 4 with the
+decisions that were open at the time.*
+
+A **cable** is a Storage Trim that is thin instead of a full cube. Same wiring, same network, same rules — the
+difference is that a run of them across a room reads as a line rather than as a row of blocks, and that a cable's
+connections can be **cut**.
+
+**Cables and trims are one system.** A cable touching a trim is connected; a build can be trims through the walls
+and cables across the room and it is one network. Trims stay the full-block option because they are the ones you
+facade into a wall; cables are the ones you want to see.
+
+**Every functional linking or IO block has a cable form**, and nothing else does:
+
+| Cable form | Of |
+| --- | --- |
+| Cable | Storage Trim (§4.3) — plain wiring |
+| Link Cable | Storage Link (§4.2) |
+| Import Cable / Export Cable / Stock Cable | The three automation nodes (§4.7) |
+| Tool Cable | Tool Link (§4.10) |
+
+Deliberately **not** the Network Hub, either terminal, the benches, the rack, the monitor or the wireless blocks.
+Those are things you stand at or look at; a cable is something a run passes through. Every cable form takes a
+facade (§8) exactly as its block form does, and a facaded cable draws the donor block whole — a cable you hid is
+hidden.
+
+**The Tuner cuts and restores connections.** Right-click a cable's face with the Tuner and the link to the
+neighbour on that side is severed; right-click the same face again and it is restored. That is the whole of it,
+and it is the only thing in the mod a handheld tool configures — see the qualified non-goal in §1. The reason it
+has to be a tool is that the thing being configured is *a place*: "these two runs must not join" is not a
+sentence the Hub's list of clusters can express, because neither run is a cluster.
+
+- **Cutting really splits the network** if that face was the only path between the two halves (§3.3). Each half
+  then needs its own hub, and each half's terminal says so — the existing hubless and two-hub states already
+  cover it.
+- **There is no "restore all six" gesture.** *(Round 4, explicitly: "no restore all six, it will be annoying
+  because sometimes you need to be shifting to access the pipe".)* Sneak is needed to reach a cable you are
+  standing on top of, so sneak cannot also mean something else here. Restoring a face is right-clicking that
+  face again.
+- **An import, export or stock cable keeps its target from placement**, exactly as the block form does, so the
+  Tuner never has to re-point one. Cutting a connection and choosing a target are different jobs and only the
+  first needs a tool.
+- **The Tuner also takes a cable off in one swing.** *(Round 4, asked for with the cables themselves: "add a
+  wrench that could unlink and break them instant with a right click, normanlly breakable too but needs time".)*
+  By hand a cable takes as long as the block it is the thin form of; with the Tuner it comes away at once, and it
+  drops. **Left-click, not right-click** — right-click is the cut gesture above, and one button cannot mean both
+  "sever this join" and "take the whole block". Cables only: a Tuner that instant-mined every block of ours would
+  empty a base by accident.
+
+**Why this is not a second logistics system.** Cables carry nothing. The network is still adjacency (§3.3) and
+still has no channels, no bandwidth and no throughput of its own; a cut face is one bit of saved state that the
+connectivity walk reads, and an uncut cable is indistinguishable from a trim to every other part of the mod. The
+non-goals in §1 stand untouched.
+
+**How it is built, because two of the choices are visible from inside the game.**
+
+- **Each cable form is its own block class extending the full block's**, so a Link Cable *is* a
+  `StorageLinkBlock` and an Import Cable *is* an automation node — same block entity, same filter, same rate,
+  same Config Card, same placement rule. "Same wiring, no new logic" is therefore true by construction rather
+  than by two implementations agreeing.
+- **A cable's arms are not on its blockstate.** Which of the six it reaches on is worked out per position when a
+  chunk is meshed and when something collides with it. Six connection booleans would have been the idiomatic
+  answer and it costs about 23,000 extra blockstates across the six forms, because our blocks already carry a dye
+  and the automation cables a six-way facing on top of it — close to doubling the whole game's blockstate count
+  for something no rule ever reads (§10).
+- **The arm is a hint, not the wiring.** It reaches our own blocks and anything in
+  `vstorage:cluster_members`, because that is what can be answered from a blockstate on a mesh thread. Cluster
+  membership in code is more generous than that — "anything exposing an item handler, unless blacklisted" (§4.2)
+  — so a modded container that advertises a handler without joining the tag is networked and draws no arm. That
+  is the safe direction of the two: the cable understates what it reaches, and holding the Tuner (§8.4) answers
+  the question properly.
+- **A facaded cable is a full cube to walk into as well as to look at**, because a cable you can walk through is
+  not hidden, it is a trap.
+- **A cable converts to and from its block form one for one, both ways** (§12). Not "thin uses less material":
+  a cable is the same wiring, so pricing it below a trim would say it is worse, and any other ratio makes the
+  pair a loop worth running — three cables back to a trim and out again to four is a copper duplicator, which a
+  mod whose non-goals include machines should not ship by accident.
+
 ## 5. Routing: priorities, filters, reserves
 
 ### 5.1 Insert algorithm
@@ -576,6 +683,20 @@ sort by:
 Insert and extract priorities are independent fields, so drawers can be insert-first *and*
 extract-first, or split. Classic setup: drawers +20/+20, chests 0/0, shulker archive −10/−50,
 overflow chest −100/0.
+
+**The Priority ladder can write them mirrored.** *(Round 4, at the user's request.)* §6 tab 2's axis button
+has a fourth position, **Mirrored**, where setting insert to 10 sets extract to −10 in the same edit. The
+argument for it is the user's own: *"if you have a cluster that holds a set item and it overflows, why take
+items from the correct to store cluster if it would be better to empty the overflow first"*. The cluster you
+most want a stack to land in is the one you least want it taken out of, and the overflow chest that receives
+last should be drained first — so the two numbers are usually each other's negation, and expressing that used
+to mean two passes over the same ladder with the axis flipped between them.
+
+Mirrored around **zero**, not around the ladder's own middle. Zero is a fixed point a player can reason
+about and the sign carries the meaning — positive is eager, negative is reluctant; the middle of the ladder
+moves every time a cluster is added, so the same drag would mean something different next week. The derived
+number is drawn in copper rather than white, so a number the screen worked out never looks like one the
+player typed.
 
 ### 5.3 Item Reserves — per item, network-wide
 
@@ -648,6 +769,18 @@ correct behaviour by joining a tag — no code change.
 
 Everything configurable lives here. No wrench, no walking, no per-block screens.
 
+**Round 5's layout pass.** The Hub is two cards now — its own, and the player's inventory as a card of its own
+(§7) — and two of its tabs changed shape:
+
+- **The Priority ladder's rows are two lines.** Name and group on top; how many containers, how many item types
+  and how full in slots underneath, with the fill bar and its percentage stacked at the right. Those three facts
+  were a tooltip, which is the wrong place for anything a list exists to compare: you cannot compare things you
+  have to hover one at a time. It costs a visible row — seven instead of eight — and that is the right way
+  round, because a list of eight rows you have to hover is one row shown eight times.
+- **Diagnostics opens with three figures**, not fourteen identical ones: scan cost per tick, the last scanning
+  tick, and structural rebuilds per minute, each with a bar against §10's own budget. Scan cost is what anybody
+  opens this tab to find out, and it should not have to be found among thirteen other rows.
+
 **Tab 1 — Map.** A live 2D graph of the network: cluster nodes sized by slot count, trims as edges,
 terminals and nodes as icons, hub at centre. Nodes are colour-coded by fill (green → amber → red)
 and greyed when offline. Click a node to select it; the inspector panel opens on the right. Ctrl-
@@ -677,6 +810,18 @@ minute, conflicts, offline clusters, uplink/beacon status, Tool Link status, cra
 A row for a feature this network is not using is **absent rather than zero** — an empty row reads as a
 broken feature — so a base with no Tool Link, no jobs and no wireless sees the first five and no more.
 
+**Picking an item, anywhere one is picked.** A filter, a reserve and an automation whitelist are all written by
+naming an item, and the two ways to name one — click it in your inventory, drag it out of a recipe viewer — both
+fail for the ordinary case, which is an item that is *on the network* and not in your hands. So every place an
+item can be picked (the Hub's Filter and Reserves tabs, a node's filter list, the Salvage Bench's automation
+list) also offers **the network's own items, searchable**, using §7's search vocabulary unchanged.
+
+The list is one question and one answer rather than a subscription: a picker is open for seconds inside a screen
+whose subject is something else, so charging every open Hub for a live item stream would break §10 for a feature
+nobody is looking at most of the time. A count in a picker may therefore be a second or two stale — which is
+cosmetic, because the click that follows is planned server-side against the real index. An empty list always
+comes with the network's status, so "nothing here" and "no hub here" are never the same message.
+
 Every tab is keyboard-navigable, every value has a tooltip explaining it, and every destructive
 action (void overflow, exclusion, clearing a group) confirms first.
 
@@ -686,8 +831,49 @@ action (void overflow, exclusion, clearing a group) confirms first.
 
 Vanilla 16× sprite work, standard container screens, and every ergonomic detail Tom's is missing.
 
+**The screen is several detached tiles, not one panel** *(round 5)*. The mod's own card, the player's inventory
+card, an icon rail down the left with the equipment card under it, and the scrollbar's card with the workstation
+tiles under it each carry their own vanilla frame, and each ends where its own content ends:
+
+- **Two cards, not one slab.** One panel meant one width governed both halves — a nine-wide grid gave the
+  inventory a strip with fourteen pixels of nothing in it, a sixteen-wide grid gave it a hundred and forty.
+  The inventory card is nine slots wide whatever the grid does.
+- **The icon rail** carries help, sort, craft mode, Workstations and quick deposit. Every one of them already
+  existed; all five were crowded into the panel's top row, competing with the title and the search box, and
+  quick deposit was a keybind with nothing on screen saying so. *(The reference layout has seven tiles. A
+  settings tile and a jobs tile are deliberately not built: the settings are client config with no screen of
+  ours to open, and craft mode already opens the planner.)*
+- **The scrollbar is its own card**, outside the grid's well, so the well contains exactly the list.
+- **A tile per workstation** (§4.10), up to four, under the scrollbar. The rail's Workstations tile still opens
+  the full list, which is also where an empty or unloaded link is explained — a tile is a shortcut, and a
+  shortcut to nothing is worse than no shortcut.
+- **The keep-list letters moved into the Inventory card's header.** Three letters beside your own items say
+  "these stay with me"; the same three letters in the corner of a panel about the network said nothing.
+- **A status strip** under the grid: how many of the network's item types you are looking at, and chips for the
+  conditions that change what the grid means — a filter is on, part of the network is unreachable, a bench is
+  present.
+- **Armour and the offhand**, in a narrow card under the icon rail — the one change in the round that is a new
+  capability rather than a new arrangement of an old one. A terminal could not swap armour before. It earns the
+  exception because the terminal is the screen you stand at to reorganise, and "close the terminal, open the
+  inventory, drag the chestplate, reopen the terminal" is four steps for the thing the screen in front of you is
+  already about. Five slots in one well, labelled by vanilla's own empty-slot outlines rather than by a header:
+  the card has to fit inside the inventory card's height or the whole composition grows and the item grid loses
+  a row. Shift-clicking one deposits it into the network like any other slot, and the keep list's **A** and
+  **O** letters protect them from quick deposit exactly as they always did.
+- The **resize grip** moved to the mod card's bottom-right corner, since the scrollbar it used to sit under is
+  no longer there.
+
 - Scrollable grid, **resizable** 3–12 rows × 9–16 columns by dragging the corner; layout saved per
   player.
+  - **Default 8 × 9, clamped to the window.** The default is deliberately taller than the 240 pixels vanilla
+    guarantees a screen, because the old 5-row default made "scroll" the first thing anybody did with any
+    terminal. The screen measures the window on open and asks for the tallest grid that fits, so a small window
+    or a large GUI scale gets a shorter terminal rather than a panel whose resize grip hangs below the bottom
+    edge — with the grip out of reach there would be no gesture left to shrink it with. On a 1080p screen at the
+    scale Minecraft picks for it that lands on 6 rows, and on a Crafting Terminal on the 3-row floor: the
+    crafting section's own header and well cost a row, which is the price of it reading as a bench rather than
+    as a short shelf of the network. The clamp only ever shrinks: growing back when the window is enlarged
+    would overwrite a size the player chose by hand. *(Added round 5.)*
 - Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. Two-way sync with JEI/EMI
   search.
   - **Both of those are client options** (`vstorage-client.toml`, `[terminal]`): `searchAutoFocus` and
@@ -738,38 +924,246 @@ Vanilla 16× sprite work, standard container screens, and every ergonomic detail
 
 ---
 
-## 8. Cosmetics: trim-click camouflage, wood families, dyes
+## 8. Cosmetics: one base coat, faces, facades, dyes, joins
 
-**Camouflage works like an armour trim: hold any block, right-click the facadeable block, done.**
-No GUI, no slot, no crafting step. Right-click with an empty hand + sneak to strip it back (the
-donor block pops out). Facadeable: trims, Storage Links, Tool Links, Import/Export/Stock nodes,
-terminal back faces, monitor frames.
+*Rewritten in round 4. The three decisions behind it were the user's, and they change this section more than
+anything since the first draft: **one base coat for the whole mod**, appearance comes from **facades only**, and
+a **Paint Brush** owns it.*
 
-- **A block with a screen or an action of its own is painted only with the Tuner in hand.** Trims, links and
-  Resonators have no competing use and are the blocks you paint by the hundred, so their gesture is bare. The
-  Hub, the terminals, the benches, the nodes, the uplink and the Tool Link all answer a plain right-click by
-  doing their job, and paint only when the mod's maintenance tool — which is already what reveals facades — is
-  held. Otherwise carrying building blocks past your own network repaints it, and reaching a screen depends on
-  having empty hands. Deliberately not the sneak modifier, which is how a player places a block against an
-  interactive one.
-- **Blocks with a block entity cannot be donors.** A facade is a picture, and a chest is not one; it is also
-  exactly the block somebody is most likely to be holding when they click a trim by accident, and eating it to
-  paint a wall is not a trade anybody agreed to.
+### 8.1 A block is a base coat plus a face
 
-- Rendering samples the donor block's baked quads, preserving biome tint and connected-texture
-  behaviour where the donor supports it. A whole storage wall can read as plain oak planks.
-- **Facades never hide the network from you.** Holding the Tuner (or any Vanilla Storage block)
-  switches facaded blocks to an X-ray outline overlay: the trim run, its colour, cluster bounds,
-  and link positions are all clearly visible while held, and invisible the moment you put it away.
-  Maintenance never means breaking walls to find a trim.
-- **Wood families** — trims, terminals, links, monitors, hub, docks in oak, spruce, birch, jungle,
-  acacia, dark oak, mangrove, cherry, pale oak, bamboo, crimson, warped, plus stone, deepslate, and
-  copper frames. A variant is a data component on one item (no 40-item creative tab); sneak-scroll
-  cycles a placed block through variants in world.
-- **Dye tinting** — 16 vanilla dyes on trims and frames by right-click.
+Every block's texture used to be its whole appearance, fifteen times over — a Storage Terminal's front was a
+picture of a frame *and* a screen, once per frame material. That is 405 files, and thirty more for every block
+added.
 
-Art rules: no emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes
-readable from 8 blocks. No hardcoded colours; all sprites in standard paths for resource packs.
+It is now two layers, composited by the model:
+
+| Layer | What it is | How many |
+| --- | --- | --- |
+| **Base coat** | The frame every block in the mod shares. One texture. | **1** |
+| **Face overlay** | A 16×16 with alpha saying what this block *is* — a screen, a grid, arrows, a rack. | **one per role** |
+
+A decorated face gets two quads at the same coordinates rather than one: the base coat, then the overlay a hair
+proud of it. Vanilla does exactly this for a lit furnace's front. It costs one extra quad per decorated face,
+which is nothing against a chunk mesh, and it takes the mod from 405 block textures to **seventeen** — one base
+coat and sixteen role overlays — with a new block costing **one** file instead of thirty.
+
+Three things fall out of the split that could not be done before it:
+
+- **A facade replaces the base coat and leaves the overlay.** A terminal disguised as oak planks still has its
+  screen on the front, so a camouflaged wall stays usable instead of becoming a puzzle.
+- **A face can be hidden.** "Hide this face" means "do not draw this overlay" — see §8.3. With one flat texture
+  per face there was nothing to hide separately.
+- **A cable is one overlay and a slim model** (§4.16) rather than a new texture set.
+
+**A block is baked with the faces it is designed with, and hiding is subtraction.** A block you stand at carries
+its overlay on its model's front; a block with no front to point at — a link, the hub, the Tool Link, the three
+wireless blocks — carries it on all six. Hiding a face removes a quad the model already baked; it never adds one.
+The alternative was six booleans on the blockstate, which multiplies every block in the mod by 64 and, with a
+facing and a dye already on there, puts the automation nodes past six thousand states each. Baking the natural set
+is also what lets a block's inventory icon be its own model, since an icon is drawn with no position to look a
+per-block face mask up for.
+
+One consequence to state, because it is the one thing this arrangement cannot do: the **multi-sided** option
+described in §8.3 — a decoration on several sides of a block that has one front — needs quads that were never
+baked, so it is not available. It is a face-screen feature and it waits with the face screen.
+
+### 8.2 Wood variants are gone; facades are the whole system
+
+*(Round 4: "remove scroll type changeing, replace with trimming fully".)* The fifteen frame materials and the
+sneak-scroll that cycled them are **removed**. `WoodVariant` is off the blockstate, the loot function that copied
+it is gone, and appearance is facades and dyes.
+
+The reasoning is that variants were a second appearance system competing with facades, and facades win on every
+axis: more choices, no scrolling, and they already worked on every block. Two consequences worth stating:
+
+- **An existing world's blocks change appearance once, on load**, falling back to the base coat. Nothing breaks;
+  they were only ever a texture.
+- **Sneak-scroll becomes free again**, which the Config Card (§4.12) is already using and which §8.3's Paint
+  Brush took up in round 5. Two features competing for one gesture was going to be a problem shortly regardless;
+  three of them share it now, and they share it by *which item is in your main hand*, which is the only
+  disambiguation a player can see. **The removal took the whole listener with it and nobody noticed for a
+  round** — the Config Card's cycling is documented in §4.12 and had simply stopped existing. Round 5 put it
+  back.
+
+Dyes stay. Sixteen colours multiplied over one base coat is the cheap axis, and it survives the split untouched.
+
+### 8.3 The Paint Brush
+
+Appearance is one item's job now, and it is not the Tuner's. *(Round 4: the Tuner becomes the cable wrench,
+§4.16.)* **Every appearance change in the mod needs the brush in hand** — there is no bare-handed gesture left,
+which is round 3's request taken literally: *"changing color and texture should be done while using a tool, not by
+hand, it's hard to do anything with a block in your hand"*.
+
+**Sneak-scroll while holding the brush chooses what a click does.** *(Round 5.)* Round 4 shipped a brush whose
+gestures were decided entirely by the other hand, which was the right rule and used every click the brush had —
+and §8.3's face screen needed one more. So the fifth gesture is not a click at all: it is the wheel, the same
+input §4.12's Config Card uses for its slots. The mode is on the brush's tooltip and on the actionbar as you
+scroll, so it is still a thing you can see rather than a thing to be told.
+
+| Mode | Right-click one of our blocks | Other hand |
+| --- | --- | --- |
+| **Wear a block** *(default)* | Wear that block's appearance as a facade | The donor block; it is spent |
+| **Recolour** | Recolour it (§8.2 — dyes stay) | The dye; it is spent |
+| **Faces** | Open the **face screen** for that block | — |
+| any | **Sneak**-right-click strips the facade; the donor pops out | — |
+| any | With a copy armed from the face screen: paste its faces here | — |
+
+The other hand still supplies the material, because a dye or a donor is a thing you have to be holding either
+way. What changed for a player who never touches the wheel is that the brush now says what it wanted instead of
+guessing: a dye in hand while the wheel is on *Wear a block* is a sentence, not a spent dye.
+
+**The empty-hand face toggle is gone**, and it is the one real loss in the change: clicking the face you meant
+was one click and it is now two. What it buys is a screen that can show all six faces at once — which the
+gesture never could — and the only place the copy-from scopes could have lived.
+
+Facadeable: cables and trims, Storage and Tool Links, the three nodes, terminal back faces, the hub and the
+wireless blocks — and every cable form of those (§4.16). Not the Storage Monitor: it is a two-pixel plate whose
+whole front is the screen, so there is no frame there for a donor to replace. Not the Armory Rack or the Backpack
+Dock either — their own faces are what make a room of them read as a gear room.
+
+**Blocks with a block entity cannot be donors.** A facade is a picture and a chest is not one; it is also exactly
+the block somebody is most likely to be holding when they reach for something to paint with, and eating it to
+paint a wall is not a trade anybody agreed to.
+
+**Rendering** samples the donor block's baked quads, preserving biome tint and connected-texture behaviour where
+the donor supports it. A whole storage wall can read as plain oak planks.
+
+**Hiding a face hides the overlay only.** The base coat stays, so the block is still a block, just an anonymous
+one *(round 4: "hide the overlay")*. Drawing nothing at all was the alternative and it was rejected: it looks
+like a hole in a wall and it stops the block being a full cube for lighting.
+
+**The face screen** *(round 5)*. Opened by the brush with its wheel on *Faces*. It draws a **net of the cube**
+rather than a list of six rows — six named rows are six things to read and a net is one glance — with the back
+face on a row of its own, since a net cannot show it. Turning a face off applies immediately; there is no OK
+button, because the block is right there behind the screen.
+
+It also carries **copy faces onto**, in three scopes:
+
+| Scope | What it reaches |
+| --- | --- |
+| The next block I click | Arms the brush. The next of our blocks you right-click gets these faces. |
+| Everything touching | Every block of the same kind reachable through touching blocks of that kind. |
+| Everything on this network | Every block of the same kind on the same network (§6). |
+
+**A copy carries the faces and nothing else** — not the facade, not the dye. Two reasons, and either alone
+would settle it. A facade costs the donor block and a dye costs the dye, so a copy that carried them would be a
+button that quietly spends a hundred items out of your pack, or refuses because it cannot; and a dye is not
+purely cosmetic, since under `colorSegregation` it is wiring (§3.2), so a cosmetics screen that copied it could
+split a network in half. The facade and the dye stay one-block gestures where the price is visible one block at
+a time.
+
+**The network scope is undoable rather than confirmed.** It can repaint a hundred blocks, and a confirmation
+dialogue asks a player to predict what a hundred blocks will look like where an undo lets them look. The undo is
+one step deep, faces only, and is **not saved** — it survives the screen closing and a walk across the base, not
+a server restart. A copy larger than 4096 blocks paints but records nothing, and says so.
+
+**Unloaded blocks are skipped, not loaded.** Reading a block's state is what says what its *default* face mask
+is, and forcing chunks in to answer that would make a cosmetics button the most expensive thing in the mod on a
+large base (§10). The message names how many blocks actually changed.
+
+**Multi-sided is not built.** §8.1 bakes the overlay on designed faces only, so "draw the marking on every face"
+needs a second model rather than a toggle. A control that toggled and did nothing would be worse than its
+absence; it is listed here so it is not mistaken for an oversight.
+
+### 8.4 Facades never hide the network from you
+
+Holding the Tuner switches facaded blocks to an outline overlay: the wiring run, its colour, cluster bounds and
+link positions, all clearly visible while held and invisible the moment you put it away. Maintenance never means
+breaking walls to find a trim. The outline traces the *silhouette* of each group rather than marking every block,
+so a run of six chests reads as one shape.
+
+### 8.5 Art rules
+
+No emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes readable from 8 blocks. No
+hardcoded colours; all sprites in standard paths for resource packs. **The base coat is drawn undyed** — it
+carries the tint index and the dye is multiplied over it at render time, so a saturated base coat cannot be dyed
+convincingly. **The overlays carry no tint index at all**, which is the point of the split: a dyed terminal tints
+its frame and keeps its screen the colour it was drawn. See `docs/TEXTURES.md` for the full inventory and the
+per-face detail.
+
+### 8.6 The base coat joins itself
+
+*(Round 6, the user's request: "i would love to make the blocks connected".)* A run of our blocks draws as **one
+continuous frame** rather than as a stack of separately-framed boxes. A storage wall reads as a wall; the join
+lines appear only at the edges of the run and around the notches in it.
+
+**One authored texture becomes five.** §8.1 made the base coat a single file shared by every block in the mod, and
+that is exactly what makes this cheap — the whole mod's connected frame is five 16×16 pictures, not five per
+block and not the classic forty-seven per block:
+
+| Tile | Frame drawn on | Used where |
+| --- | --- | --- |
+| `block/base` | all four edges | a block standing on its own — also every item icon and every particle |
+| `block/base/row` | top and bottom | a horizontal run |
+| `block/base/column` | left and right | a vertical run |
+| `block/base/interior` | nothing | buried in a wall |
+| `block/base/corner` | the corner elbows only | an inside corner, the frame turning round a notch |
+
+**A face is drawn as four quadrants, not as one of forty-seven whole tiles.** Each quadrant asks three questions —
+is the neighbour along u joined, along v, and diagonally between them — and those eight combinations map onto the
+five pictures above. Forty-seven tiles would be forty-seven pictures to draw and to keep mutually consistent for
+ever, against five. A face whose four quadrants agree is emitted as the single quad it was baked with, which is
+almost every face in a real base, so a wall of trims stays at six quads a block and only the blocks at a corner
+pay for four (§10).
+
+#### What joins
+
+Two neighbouring blocks join when **all** of these hold:
+
+- both are ours, carry the `color` blockstate, and want to join — which leaves out the Armory Rack and the
+  Backpack Dock (no `color`, not on the wiring graph, furniture rather than wiring) and the Storage Monitor (a
+  two-pixel plate with no 16×16 frame to continue into);
+- **neither is a cable.** A cable is a six-pixel core and three arms; a join line drawn across that reads as
+  damage (§4.16);
+- **neither is wearing a facade.** A facade replaces the base coat (§8.1), so there is no frame of ours on either
+  side of the join;
+- **their dyes are equal.**
+
+That last one is the interesting one, because the rule asked for was *same network*, and for the neighbours a
+connected texture looks at, **same dye and same network are the same predicate**:
+
+- `NetworkGraphData.connects` joins two *face-adjacent* positions unless a cable cut separates them or
+  `colorSegregation` says their colours may not meet. A network is one connected component of exactly that
+  relation (§3.3), so between adjacent blocks "same network" has no input beyond cuts and colour — there is no
+  traversal to do.
+- Cuts are a cable gesture (§4.16) and cables never join a base coat, so cuts drop out.
+- With `colorSegregation` on, the graph joins colours that *may* meet, which includes undyed to anything. This
+  test wants them *equal*, which is stricter — so every join drawn is a join the graph also made. With the option
+  off the graph joins everything adjacent and it holds trivially. The stricter test is also the visually correct
+  one: a frame line that vanishes across a colour change reads as a missing texture, not as a join.
+- The twelve diagonal neighbours are not face-adjacent, so none of the above reaches them directly. It does not
+  have to. **The diagonal is only consulted when both of that quadrant's edges are already joined** — that is a
+  property of the tile table, pinned by `BaseCoatTileTest.diagonalOnlyMattersInsideACorner` — and those two edges
+  are an L of face-adjacent same-dye blocks that reaches the diagonal. So wherever the answer can depend on a
+  diagonal, that diagonal is on this block's network.
+
+The consequence is worth stating plainly, because it is the reason this is not a §10 risk: **there is no client
+copy of the wiring graph, no sync packet, and no re-mesh when a network merges or splits.** Every input is a
+blockstate, and vanilla already re-meshes a chunk section when one of those changes — including the neighbouring
+section across a chunk boundary, which is what makes a wall update on both sides of a seam with nothing being told
+to invalidate. Sending the network id would also have been wrong on its own terms: `WiringGraph` renumbers
+components on every merge, so the id is not stable enough to key a mesh on.
+
+#### What it deliberately does not do
+
+- **It does not signal network health.** A wall with no hub, or with two, still draws as one wall. Inertness is
+  said with a red outline and a chat line (§3.3, §8.4). A texture that quietly changed shape when a hub broke
+  would be a diagnostic nobody could read, and §8.4's promise is that appearance never hides the network from you
+  — not that appearance reports on it.
+- **It does not join to a facade, or to vanilla chests and barrels.** A cluster of vanilla containers is the mod's
+  core metaphor (§3.1) but their textures are not ours to redraw.
+- **It has no config toggle.** One appearance, and the way to break a wall up deliberately is to dye part of it —
+  which is a gesture that already exists, is visible in the world, and under `colorSegregation` already means
+  something.
+
+#### Where the art stands
+
+`block/base` is still the placeholder inherited from `storage_trim.png` — a one-pixel border on a flat fill — and
+the other four are **derived from it mechanically** by `docs/dev/gen-base-coat-tiles.ps1`, the same way the role
+overlays in `docs/TEXTURES.md` were. That is deliberate: four hand-drawn variants of a placeholder is four things
+to redraw twice. The generator works only while the base coat is a flat fill inside a uniform inset band; the
+moment somebody draws a real base coat per §8.5, all five have to be drawn as a set and the script goes.
 
 ---
 
@@ -842,6 +1236,24 @@ JEI / EMI / REI (recipe transfer, search sync, ghost-slot drag), Jade / WTHIT (c
 look), Iron Chests, Curios (wireless terminal in a slot), Modonomicon or Patchouli for the manual
 (§11). All soft dependencies.
 
+**Naming an item without holding one — the two halves.** Every filter in the mod is written by clicking an item
+in your own inventory, which is a good gesture that cannot reach an item you are not carrying. Both halves of
+the answer are in, and they are deliberately independent so that neither needs the other installed:
+
+1. **Drag from a recipe viewer**, which is this section's ghost-slot drag. It reaches every item in the game.
+2. **The network item picker**, a dropdown under the entry box that lists *what this network holds*, filtered
+   by §7's own search vocabulary and sorted most-held first. It is on the Hub's Filter and Reserves tabs, on an
+   automation node, and on the Salvage Bench's Automation tab — the four places a filter is written. Rows carry
+   the count and name the part that is offline (§3.3), so "the network holds 9,042 of these and cannot reach
+   4,096 of them" is a row rather than a tooltip. An empty list says which kind of empty it is: nothing matched,
+   or this block is not on a network.
+
+   One request per opening, never a subscription — a picker is up for seconds inside a screen that is about
+   something else, and subscribing would charge every open Hub for a list nobody is looking at (§10). Counts may
+   therefore be a second or two stale, which is safe: a click writes a *name* into a filter, and the insert or
+   extract that eventually follows is planned server-side against the real index. *(Picker added round 5; its
+   packet shipped round 4.)*
+
 ---
 
 ## 10. Performance — the part that decides whether this mod is good
@@ -887,6 +1299,13 @@ graph update for a single block place under 50 µs.
 
 With this many blocks, discoverability is a feature.
 
+**The manual is two panes** *(round 5)*: the chapter list beside the page, rather than paging through fourteen
+chapters with no index. A manual you page through is a manual you read once — every question after that is
+"where is the bit about groups", and the answer used to be fourteen presses of a button. The turn buttons stay,
+because a chapter is still several pages; the list chooses the chapter rather than replacing the reading. The
+footer names the screen you came in from, which is what makes the '?' feel like a footnote rather than like
+leaving.
+
 - **Every block and item has a one-line "what it does" tooltip**, always visible (not shift-gated),
   plus shift-detail with the mechanics. Example: *Storage Link — "Puts a whole cluster of touching
   containers on the network."*
@@ -926,26 +1345,35 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | Storage Trim ×8 | 6 copper ingots + 1 redstone + 1 iron nugget |
 | Storage Link | copper block + chip + iron ingot |
 | Network Hub | iron block + 2 chips + redstone block |
-| Storage Terminal | chest + chip + 4 planks (variant follows the wood used) |
+| Storage Terminal | chest + chip + 4 planks |
 | Crafting Terminal | Storage Terminal + crafting table |
 | Artisan Bench | Crafting Terminal + iron block + 2 chips |
 | Sub-recipe / Substitution / Speed / Bulk / Workstation upgrades | chip + book / lapis / redstone block / chest / iron block |
 | Import / Export Node | Storage Link + hopper / dropper |
 | Stock Node | Export Node + comparator |
 | Storage Monitor | Storage Link + item frame + glass pane |
-| **Armory Rack** | 4 planks (variant) + 2 iron ingots + chip + 2 sticks |
+| **Armory Rack** | 4 planks + 2 iron ingots + chip + 2 sticks |
 | **Salvage Bench** | iron block + grindstone + chip + 2 iron ingots |
 | **Tool Link** | iron block + amethyst block + chip (one recipe — see §4.10 on why not per station) |
 | **Wireless Crafting Terminal** | Wireless Terminal + crafting table (§4.12 — an upgrade of the plain one, not a parallel branch) |
 | Tuner | iron ingot + amethyst shard + stick |
+| **Paint Brush** | stick + copper ingot + any wool (§8.3 — the cheapest tool in the mod, because appearance costs nothing else) |
 | Wireless Terminal | Storage Terminal + ender pearl + amethyst block |
 | Resonator | amethyst block + 4 copper ingots + chip |
 | **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
 | **Echo Anchor** | 4 echo shards + amethyst block + chip |
-| **Backpack Dock** | chest + chip + 2 leather + 3 planks (variant follows the wood used) |
+| **Backpack Dock** | chest + chip + 2 leather + 3 planks |
 | Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
+| **Cables** (§4.16) | one for one from the block they are the thin form of, and back again — Trim, Link, Tool Link and the three nodes |
 
 Trims are deliberately cheap. The real gates are the hub, the Tool Links, and the beacon tier.
+
+**No recipe carries a frame material any more.** §8.2 removed the fifteen wood variants, and with them the reason
+the terminal's recipe existed fifteen times: a shapeless ingredient matches an item rather than its components, so
+a recipe with one terminal in it could not tell a cherry terminal from an oak one and had to be told which to make.
+The frame is `#minecraft:planks` now and takes whatever wood you have, which is the more vanilla answer — and the
+Crafting Terminal recipe is finally exactly what this table always said, a terminal and a crafting table, having
+lost the extra plank it only ever needed for that disambiguation.
 
 ---
 

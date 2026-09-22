@@ -100,12 +100,21 @@ public record NetworkDiagnostics(
     }
 
     /**
+     * The per-tick scan budget §10 commits to, in milliseconds.
+     *
+     * <p>Named rather than written twice: the Hub's Diagnostics tab draws the measured cost as a fraction of
+     * it, and a bar whose full length was a different number from the one deciding the colour beside it would
+     * be two answers to the same question.
+     */
+    public static final double SCAN_BUDGET_MILLIS = 0.5;
+
+    /**
      * Whether the measured scan cost is inside the budget §10 commits to.
      *
      * <p>Drawn in colour on the tab: a green figure is a promise being kept, and a red one is the player's cue
      * to look at the cluster count before blaming the server.
      */
     public boolean withinScanBudget() {
-        return this.scanAverageMillis <= 0.5;
+        return this.scanAverageMillis <= SCAN_BUDGET_MILLIS;
     }
 }

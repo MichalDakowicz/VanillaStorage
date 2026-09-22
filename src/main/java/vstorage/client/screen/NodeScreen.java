@@ -57,7 +57,7 @@ import vstorage.settings.NodeSettings;
  * the left column is <i>when this runs</i> and the right is <i>where it reaches</i>. That split is also why the
  * Stock Node's amount can share a row with the face setting rather than needing a row of its own.
  */
-public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
+public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements ItemDropTarget {
     private static final int CONTENT_X = 8;
     private static final int CONTENT_WIDTH = NodeMenu.IMAGE_WIDTH - 16;
 
@@ -77,6 +77,13 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     private static final int ENTRY_Y = 92;
 
+    /** The picker button's width, and what the entry box gives up for it. The Hub's is the same size. */
+    private static final int PICKER_BUTTON_WIDTH = 14;
+
+
+    /** How far below the box the dropdown's top edge sits: clear of the box's own baseline. */
+    private static final int PICKER_DROP_GAP = 13;
+
     private static final int LIST_Y = 108;
 
     private static final int LIST_HEIGHT = 80;
@@ -88,6 +95,21 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     /** The gutter a list leaves on its right for the scrollbar, whether or not one is showing. */
     private static final int GUTTER = VSPanel.SCROLLBAR_WIDTH + 3;
+
+    /**
+     * A Stock Node's per-row Keep stepper, in columns measured from the list's right edge (§4.7).
+     *
+     * <p>The amount used to be one number for the whole node, in the header. "Keep 64 torches and 16 diamonds
+     * here" is one Stock Node in every player's head and was two in the mod; the header's number is now the
+     * default every row starts at, and a row that wants something else says so on the row.
+     */
+    private static final int KEEP_MINUS_X = CONTENT_WIDTH - GUTTER - 46;
+
+    private static final int KEEP_VALUE_X = CONTENT_WIDTH - GUTTER - 38;
+
+    private static final int KEEP_PLUS_X = CONTENT_WIDTH - GUTTER - 12;
+
+    private static final int KEEP_BUTTON_WIDTH = 10;
 
     /** How long a refused {@code #tag} entry keeps saying so. Long enough to read, short enough to forget. */
     private static final int REFUSAL_TICKS = 60;
@@ -110,6 +132,17 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
     private @Nullable Button stockDownButton;
     private @Nullable Button stockUpButton;
     private @Nullable EditBox entry;
+
+    /**
+     * §4.7, R4.6 — "what does this network hold", under the entry box.
+     *
+     * <p>The only structural change a node's screen needed. Everything else it asks for is already a button; the
+     * one thing it could not answer was "what is the item id of the thing I want to filter for", which is a
+     * question about the network rather than about the node.
+     */
+    private @Nullable NetworkItemPicker picker;
+
+    private @Nullable Button pickerButton;
 
     private int scrollRow;
 
@@ -190,14 +223,46 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
                 this.font,
                 this.leftPos + CONTENT_X + 6,
                 this.topPos + ENTRY_Y,
-                CONTENT_WIDTH - 12,
+                CONTENT_WIDTH - 12 - PICKER_BUTTON_WIDTH - 2,
                 12,
                 Component.translatable("gui.vstorage.hub.filter.add"));
         this.entry.setBordered(false);
         this.entry.setMaxLength(64);
         this.entry.setHint(Component.translatable(
                 stock ? "gui.vstorage.node.stock_add" : "gui.vstorage.hub.filter.add"));
+        this.entry.setResponder(text -> {
+            if (this.picker != null) {
+                this.picker.setQuery(text);
+            }
+        });
         this.addRenderableWidget(this.entry);
+
+        // R4.6 — the item picker. Bounded by the inventory's label, which is the first thing under the list
+        // well that a dropdown must not cover; on this panel that is four rows, and four honest rows beat six
+        // whose last two cannot be clicked.
+        this.picker = new NetworkItemPicker(
+                this.menu,
+                this.font,
+                this::toggleItem,
+                (NodeMenu.INVENTORY_TOP - 12) - (ENTRY_Y + PICKER_DROP_GAP));
+        this.pickerButton = this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.vstorage.picker.open"),
+                        button -> {
+                            this.picker.setQuery(this.entry == null ? "" : this.entry.getValue());
+                            this.picker.toggle();
+                        })
+                .bounds(
+                        this.leftPos + CONTENT_X + CONTENT_WIDTH - 6 - PICKER_BUTTON_WIDTH,
+                        this.topPos + ENTRY_Y - 1,
+                        PICKER_BUTTON_WIDTH,
+                        14)
+                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.picker.tooltip")))
+                .build());
+    }
+
+    /** Where the picker's dropdown hangs, in screen coordinates. See {@link NetworkItemPicker#draw}. */
+    private int pickerTop() {
+        return this.topPos + ENTRY_Y + PICKER_DROP_GAP;
     }
 
     @Override
@@ -238,6 +303,22 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
                 this.inventoryLabelX,
                 this.inventoryLabelY,
                 VSPanel.LABEL,
+                false);
+
+        // §4.7 — how fast this node runs, in the title row. "Why is this slow" was a question only the
+        // server's config file could answer: a node moves a batch every interval by design, and neither number
+        // was anywhere a player could see. A chip, because it is a fact about the block rather than a setting
+        // on it — nothing here changes it.
+        Component rate = Component.translatable(
+                "gui.vstorage.node.rate",
+                this.menu.rateBatch(),
+                String.format(java.util.Locale.ROOT, "%.1f", this.menu.rateInterval() / 20.0F));
+        graphics.text(
+                this.font,
+                rate,
+                CONTENT_X + CONTENT_WIDTH - 16 - this.font.width(rate),
+                this.titleLabelY,
+                VSPanel.TEXT_DIM,
                 false);
 
         NodeSettings settings = this.menu.settings();
@@ -345,9 +426,46 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
                 graphics.text(
                         this.font, Component.literal(row.sigil), CONTENT_X + 8, y + 4, VSPanel.TEXT_DIM, false);
             }
+            if (this.isStock()) {
+                // Only on a Stock Node: the other two roles have nothing to keep, and a stepper that edited a
+                // number they never read would be a control that does nothing.
+                graphics.text(
+                        this.font,
+                        Component.literal("\u2212"),
+                        CONTENT_X + KEEP_MINUS_X,
+                        y + 4,
+                        VSPanel.TEXT,
+                        false);
+                Component keep = Component.literal(
+                        VSPanel.shortCount(this.menu.settings().stockFor(index)));
+                graphics.text(
+                        this.font,
+                        keep,
+                        CONTENT_X + KEEP_VALUE_X + (24 - this.font.width(keep)) / 2,
+                        y + 4,
+                        // Dim while the row is on the node's own default, bright once it has an amount of its
+                        // own: the difference between "this row is following the header" and "this row was set".
+                        index < this.menu.settings().stockOverrides().size()
+                                        && this.menu.settings().stockOverrides().get(index)
+                                                != vstorage.settings.NodeSettings.USE_DEFAULT_STOCK
+                                ? VSPanel.TEXT
+                                : VSPanel.TEXT_DIM,
+                        false);
+                graphics.text(
+                        this.font,
+                        Component.literal("+"),
+                        CONTENT_X + KEEP_PLUS_X,
+                        y + 4,
+                        VSPanel.TEXT,
+                        false);
+            }
+
             graphics.text(
                     this.font,
-                    VSPanel.clip(this.font, row.label, CONTENT_WIDTH - 24 - GUTTER),
+                    VSPanel.clip(
+                            this.font,
+                            row.label,
+                            (this.isStock() ? KEEP_MINUS_X - 4 : CONTENT_WIDTH - GUTTER) - 24),
                     CONTENT_X + 22,
                     y + 4,
                     VSPanel.LABEL,
@@ -376,6 +494,17 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
     @Override
     public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(graphics, mouseX, mouseY);
+        // This pass runs outside the panel's translation and above the slots, which is where a dropdown that
+        // overhangs the list well has to be drawn from.
+        if (this.picker != null && this.picker.isOpen()) {
+            this.picker.draw(
+                    graphics,
+                    mouseX,
+                    mouseY,
+                    this.leftPos + CONTENT_X + 4,
+                    this.pickerTop(),
+                    CONTENT_WIDTH - 8);
+        }
         if (this.hoveredSlot != null || this.hoveredRow < 0) {
             return;
         }
@@ -426,12 +555,28 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // The dropdown owns every click inside it, so a click aimed at a row cannot fall through and delete an
+        // entry of the list it is drawn over.
+        if (this.picker != null
+                && this.picker.click(
+                        event.x(),
+                        event.y(),
+                        this.leftPos + CONTENT_X + 4,
+                        this.pickerTop(),
+                        CONTENT_WIDTH - 8)) {
+            return true;
+        }
         if (this.entry != null && this.entry.isFocused() && !this.entry.isMouseOver(event.x(), event.y())) {
             this.entry.setFocused(false);
         }
 
         int row = this.rowAt((int) event.x() - this.leftPos, (int) event.y() - this.topPos);
         if (row >= 0) {
+            // The steppers first: a click on one of them is not a click on the row, and clicking a row removes
+            // it. Getting that order wrong would make nudging an amount delete the entry.
+            if (this.clickKeepStepper(row, (int) event.x() - this.leftPos)) {
+                return true;
+            }
             ItemFilter edited = removeEntry(this.menu.settings().filter(), row);
             if (edited != null) {
                 this.send(this.menu.settings().withFilter(edited));
@@ -462,6 +607,10 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        // Before the box: while the dropdown is up, Escape puts it away rather than closing the screen.
+        if (this.picker != null && this.picker.keyPressed(event.key())) {
+            return true;
+        }
         if (this.entry != null
                 && this.entry.isFocused()
                 && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
@@ -495,6 +644,22 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
         return index < entries(this.menu.settings().filter()).size() ? index : -1;
     }
 
+    /**
+     * §9.3 — the filter list takes an item dragged out of a recipe viewer.
+     *
+     * <p>The whole list well is one zone rather than a zone per row, because the list is a set: where in it you
+     * drop something does not mean anything, and a row-sized target would make a drag into an eight-pixel
+     * exercise. Adding goes through {@link #toggleItem}, so a drag of something already listed removes it — the
+     * same gesture clicking your own inventory has, which is what stops a drag being a second set of rules.
+     */
+    @Override
+    public List<Zone> itemDropZones() {
+        return List.of(new Zone(
+                new net.minecraft.client.renderer.Rect2i(
+                        this.leftPos + CONTENT_X, this.topPos + LIST_Y, CONTENT_WIDTH, LIST_HEIGHT),
+                this::toggleItem));
+    }
+
     // ----------------------------------------------------------------- edits
 
     private void cycleRedstone() {
@@ -521,6 +686,31 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> {
     private void toggleComponents() {
         ItemFilter filter = this.menu.settings().filter();
         this.send(this.menu.settings().withFilter(filter.withComponentSensitive(!filter.componentSensitive())));
+    }
+
+    /**
+     * A click on one row's Keep stepper, or the news that it was not one (§4.7).
+     *
+     * <p>Steps from what the row currently holds — which is the node's default until the row has an amount of
+     * its own — so the first press moves from 64 to 80 rather than from nothing to 16.
+     */
+    private boolean clickKeepStepper(int row, int localX) {
+        if (!this.isStock()) {
+            return false;
+        }
+        int step = this.minecraft != null && this.minecraft.hasShiftDown() ? 1 : 16;
+        int direction;
+        if (localX >= CONTENT_X + KEEP_MINUS_X && localX < CONTENT_X + KEEP_MINUS_X + KEEP_BUTTON_WIDTH) {
+            direction = -1;
+        } else if (localX >= CONTENT_X + KEEP_PLUS_X && localX < CONTENT_X + KEEP_PLUS_X + KEEP_BUTTON_WIDTH) {
+            direction = 1;
+        } else {
+            return false;
+        }
+        this.send(this.menu
+                .settings()
+                .withStockFor(row, this.menu.settings().stockFor(row) + direction * step));
+        return true;
     }
 
     /** Sixteen a click, or one with shift — the same step-and-fine-step pairing the priority ladder uses. */

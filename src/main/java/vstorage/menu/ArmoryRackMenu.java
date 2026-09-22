@@ -10,6 +10,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import vstorage.block.entity.ArmoryRackBlockEntity;
 import vstorage.registry.VSMenus;
+import vstorage.settings.TerminalGeometry;
 
 /**
  * The Armory Rack's 54 slots (OVERVIEW §4.13).
@@ -30,11 +31,22 @@ public class ArmoryRackMenu extends AbstractContainerMenu {
 
     public static final int IMAGE_WIDTH = 176;
 
+    /** The inner margin of both cards. Five: at 176 pixels wide, nine slots and their well leave no more. */
+    public static final int CARD_PAD = 5;
+
     public static final int SLOTS_TOP = 18;
 
-    public static final int INVENTORY_TOP = SLOTS_TOP + ROWS * 18 + 13;
+    /** The line that says what the rack takes, under the slots — see the screen for why it is there. */
+    public static final int ACCEPTS_Y = SLOTS_TOP + ROWS * 18 + 5;
 
-    public static final int IMAGE_HEIGHT = INVENTORY_TOP + 76 + 7;
+    /** The rack's own card ends under that line. */
+    public static final int CARD_HEIGHT = ACCEPTS_Y + 9 + CARD_PAD;
+
+    public static final int INVENTORY_TOP =
+            CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventorySlotsTop(CARD_PAD);
+
+    public static final int IMAGE_HEIGHT =
+            CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventoryCardHeight(CARD_PAD);
 
     private final Container rack;
 
@@ -45,10 +57,15 @@ public class ArmoryRackMenu extends AbstractContainerMenu {
 
         for (int row = 0; row < ROWS; row++) {
             for (int column = 0; column < COLUMNS; column++) {
-                this.addSlot(new GearSlot(rack, row * COLUMNS + column, 8 + column * 18, SLOTS_TOP + row * 18));
+                this.addSlot(new GearSlot(
+                        rack,
+                        row * COLUMNS + column,
+                        TerminalGeometry.inventorySlotsLeft(CARD_PAD) + column * 18,
+                        SLOTS_TOP + row * 18));
             }
         }
-        this.addStandardInventorySlots(inventory, 8, INVENTORY_TOP);
+        this.addStandardInventorySlots(
+                inventory, TerminalGeometry.inventorySlotsLeft(CARD_PAD), INVENTORY_TOP);
     }
 
     public ArmoryRackMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {

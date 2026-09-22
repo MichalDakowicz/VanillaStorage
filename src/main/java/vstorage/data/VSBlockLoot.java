@@ -11,7 +11,6 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.data.loot.BlockLootSubProvider;
-import vstorage.loot.CopyWoodVariantFunction;
 import vstorage.registry.VSBlocks;
 
 /**
@@ -19,8 +18,8 @@ import vstorage.registry.VSBlocks;
  *
  * <p>Every block drops itself, which is the only sane answer for storage infrastructure: losing a hub to a
  * mis-swing would be a punishment with no lesson in it. The one thing worth spelling out is
- * {@link CopyWoodVariantFunction} — without it a cherry trim would drop as oak, and the fifteen-material system
- * (OVERVIEW §8) would quietly stop working the first time anyone rearranged a wall.
+ * that there is nothing left worth spelling out: the frame-material copy this used to need went with the
+ * fifteen materials themselves (§8.2), so every block simply drops itself.
  */
 public class VSBlockLoot extends BlockLootSubProvider {
     private static final List<Block> BLOCKS = List.of(
@@ -56,7 +55,16 @@ public class VSBlockLoot extends BlockLootSubProvider {
             // travels (§4.7), and a node item that silently carried one would make two ways to do it.
             VSBlocks.IMPORT_NODE.get(),
             VSBlocks.EXPORT_NODE.get(),
-            VSBlocks.STOCK_NODE.get());
+            VSBlocks.STOCK_NODE.get(),
+            // §4.16 — a cable drops itself, cuts and all thrown away with the block. A cable item that carried
+            // its cut faces would make "which of these six is the one I cut" a question about an item in a
+            // hotbar, and the answer would be invisible there.
+            VSBlocks.CABLE.get(),
+            VSBlocks.LINK_CABLE.get(),
+            VSBlocks.TOOL_CABLE.get(),
+            VSBlocks.IMPORT_CABLE.get(),
+            VSBlocks.EXPORT_CABLE.get(),
+            VSBlocks.STOCK_CABLE.get());
 
     public VSBlockLoot(HolderLookup.Provider registries) {
         super(Set.of(), FeatureFlags.VANILLA_SET, registries);
@@ -75,8 +83,7 @@ public class VSBlockLoot extends BlockLootSubProvider {
                                 block,
                                 LootPool.lootPool()
                                         .setRolls(ConstantValue.exactly(1.0F))
-                                        .add(LootItem.lootTableItem(block)
-                                                .apply(CopyWoodVariantFunction.copyWoodVariant())))));
+                                        .add(LootItem.lootTableItem(block)))));
     }
 
     @Override

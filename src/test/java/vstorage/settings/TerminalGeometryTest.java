@@ -1,0 +1,145 @@
+package vstorage.settings;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * The terminal's layout arithmetic, and mostly its inverse (OVERVIEW §7).
+ *
+ * <p>{@link TerminalGeometry#rowsThatFit} is the interesting one: it is what keeps the deliberately over-tall
+ * default grid from putting the resize grip below the bottom of a small window, and an off-by-one there is a
+ * terminal a player cannot shrink. So the property tested here is the one that matters — whatever
+ * {@code rowsThatFit} returns must actually fit, and one more row must not.
+ *
+ * <p>Deliberately almost no assertions on particular pixel values. The layout has already changed twice; a test
+ * that pinned every constant would have to be rewritten each time and would be checking that the numbers are
+ * the numbers rather than that the screen holds together.
+ */
+class TerminalGeometryTest {
+
+    private static final int MIN_ROWS = TerminalLayout.MIN_ROWS;
+    private static final int MAX_ROWS = TerminalLayout.MAX_ROWS;
+
+    @Test
+    void heightGrowsByOneCellPerRow() {
+        assertEquals(TerminalGeometry.CELL, TerminalGeometry.height(6, false) - TerminalGeometry.height(5, false));
+    }
+
+    @Test
+    void craftingCostsExactlyItsBlock() {
+        assertEquals(
+                TerminalGeometry.CRAFT_BLOCK_HEIGHT,
+                TerminalGeometry.height(5, true) - TerminalGeometry.height(5, false));
+    }
+
+    /** The two cards are separate objects, and the inventory's does not follow the grid's width. */
+    @Test
+    void theInventoryCardIsNineSlotsWhateverTheGridDoes() {
+        int narrow = TerminalGeometry.inventoryCardWidth();
+        assertEquals(narrow, TerminalGeometry.inventoryCardWidth());
+        assertTrue(TerminalGeometry.width(16) > TerminalGeometry.width(9));
+        assertTrue(TerminalGeometry.panelWidth(16) > narrow);
+    }
+
+    @Test
+    void thePanelNeverGoesBelowTheWidthItsOwnTitleRowNeeds() {
+        assertEquals(TerminalGeometry.MIN_PANEL_WIDTH, TerminalGeometry.panelWidth(TerminalLayout.MIN_COLUMNS));
+        assertTrue(TerminalGeometry.panelWidth(TerminalLayout.MAX_COLUMNS) > TerminalGeometry.MIN_PANEL_WIDTH);
+    }
+
+    /** The side columns are outside the card, and the whole composition is wider than the card alone. */
+    @Test
+    void theRailAndTheScrollColumnAreOutsideTheCard() {
+        for (int columns = TerminalLayout.MIN_COLUMNS; columns <= TerminalLayout.MAX_COLUMNS; columns++) {
+            assertTrue(TerminalGeometry.rightLeft(columns) >= TerminalGeometry.PANEL_LEFT
+                    + TerminalGeometry.panelWidth(columns));
+            assertEquals(
+                    TerminalGeometry.rightLeft(columns) + TerminalGeometry.TILE,
+                    TerminalGeometry.width(columns));
+        }
+    }
+
+    /**
+     * The equipment card costs the composition nothing (§7).
+     *
+     * <p>It stands beside the inventory card, so the moment it is taller than one the whole screen grows and
+     * {@link TerminalGeometry#rowsThatFit} starts handing back a shorter grid. That is what a header line or a
+     * second well for the offhand would buy, and this is the assertion that would catch it.
+     */
+    @Test
+    void theEquipmentCardFitsInsideTheInventoryCardsHeight() {
+        assertTrue(
+                TerminalGeometry.EQUIP_HEIGHT <= TerminalGeometry.INVENTORY_CARD_HEIGHT,
+                "the equipment card is taller than the inventory card, which costs the grid a row");
+        assertEquals(
+                TerminalGeometry.height(6, false),
+                TerminalGeometry.inventoryCardTop(6, false) + TerminalGeometry.INVENTORY_CARD_HEIGHT);
+    }
+
+    /** The left column holds both the rail and the equipment card, and the rail still hugs the mod's card. */
+    @Test
+    void theRailIsPushedToTheRightOfTheLeftColumn() {
+        assertEquals(TerminalGeometry.LEFT_COLUMN + TerminalGeometry.GAP, TerminalGeometry.PANEL_LEFT);
+        assertEquals(TerminalGeometry.LEFT_COLUMN - TerminalGeometry.TILE, TerminalGeometry.RAIL_LEFT);
+        assertTrue(TerminalGeometry.EQUIP_LEFT + TerminalGeometry.EQUIP_WIDTH <= TerminalGeometry.LEFT_COLUMN);
+        assertTrue(TerminalGeometry.RAIL_LEFT >= 0);
+    }
+
+    /** The whole point of the class: what it says fits, fits — and it is the tallest such grid. */
+    @Test
+    void whatFitsActuallyFits() {
+        for (boolean crafting : new boolean[] {false, true}) {
+            for (int screenHeight = 200; screenHeight <= 900; screenHeight++) {
+                int rows = TerminalGeometry.rowsThatFit(screenHeight, crafting);
+                if (rows > MIN_ROWS) {
+                    assertTrue(
+                            TerminalGeometry.height(rows, crafting) <= screenHeight,
+                            "rows " + rows + " overflow a " + screenHeight + "px screen, crafting=" + crafting);
+                }
+                if (rows < MAX_ROWS) {
+                    assertTrue(
+                            TerminalGeometry.height(rows + 1, crafting) > screenHeight,
+                            "rows " + rows + " left room for another on a " + screenHeight + "px screen");
+                }
+            }
+        }
+    }
+
+    /** A screen too short for the smallest grid gets the smallest grid, not zero rows and not a negative one. */
+    @Test
+    void aTinyScreenStillGetsAGrid() {
+        assertEquals(MIN_ROWS, TerminalGeometry.rowsThatFit(0, false));
+        assertEquals(MIN_ROWS, TerminalGeometry.rowsThatFit(120, true));
+    }
+
+    @Test
+    void aHugeScreenIsCappedByTheSpecsBound() {
+        assertEquals(MAX_ROWS, TerminalGeometry.rowsThatFit(4000, false));
+        assertEquals(MAX_ROWS, TerminalGeometry.rowsThatFit(4000, true));
+    }
+
+    /**
+     * The window sizes the default was chosen against.
+     *
+     * <p>1080p at the GUI scale Minecraft picks for it is 270 logical pixels tall, and 720p at its own is 240 —
+     * the floor vanilla guarantees. The eight-row default fits neither, which is why the clamp exists. What
+     * these pin down is the shape of the trade: on the common window the player gains a row on the old five-row
+     * default, and on the smallest window vanilla supports they get exactly that old default back rather than a
+     * broken screen.
+     *
+     * <p>TerminalLayout.DEFAULT itself is off limits here: reading it runs the record's static initialiser,
+     * which builds a codec, which needs Minecraft on the classpath.
+     */
+    @Test
+    void theDefaultClampsToSomethingTallerThanTheOldDefault() {
+        assertEquals(8, TerminalGeometry.DEFAULT_ROWS);
+        assertEquals(6, TerminalGeometry.rowsThatFit(270, false));
+        assertEquals(5, TerminalGeometry.rowsThatFit(240, false));
+        // A Crafting Terminal pays for its 3x3 out of the same height and lands on the floor at 1080p. That is
+        // the cost of the crafting section having a header and a well of its own, and it is recorded here so
+        // that a future trim of the chrome shows up as this number going back up.
+        assertEquals(3, TerminalGeometry.rowsThatFit(270, true));
+    }
+}

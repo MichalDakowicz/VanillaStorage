@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -59,9 +60,26 @@ import vstorage.settings.SalvageSettings;
  *       a scrollbar the moment it overflows.</li>
  * </ul>
  */
-public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
+public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implements ItemDropTarget {
     /** The gutter a list leaves on its right for the scrollbar, whether or not one is showing. */
     private static final int GUTTER = VSPanel.SCROLLBAR_WIDTH + 3;
+
+    /**
+     * The Automation tab's filter column, as constants rather than as the same sum written in three places.
+     *
+     * <p>It was worked out inline in {@code drawAutomation} and now has to agree with two widgets built in
+     * {@code init}, which is exactly the arrangement that puts a button a few pixels from where it is drawn.
+     */
+    private static final int FILTER_LEFT = SalvageMenu.PANES_LEFT + 6 + 160;
+
+    private static final int FILTER_WIDTH = SalvageMenu.IMAGE_WIDTH - SalvageMenu.PANES_LEFT - FILTER_LEFT - 6;
+
+    /** How far into that column the search box starts: past the whitelist/blacklist label it shares a row with. */
+    private static final int FILTER_ENTRY_INSET = 56;
+
+    private static final int PICKER_BUTTON_WIDTH = 14;
+
+    private static final int PICKER_DROP_GAP = 13;
 
     /** Where a row's text starts: past the item cell. */
     private static final int TEXT_INSET = 21;
@@ -72,6 +90,21 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
     private @Nullable Button redstoneButton;
     private @Nullable Button thresholdDownButton;
     private @Nullable Button thresholdUpButton;
+
+    /**
+     * §4.14, R4.6 — the item picker on the Automation tab, and the box that narrows it.
+     *
+     * <p>This tab is the one place in the mod where a filter was writable only by holding the item: the list is
+     * "which tools does this bench take apart on its own", and the tools it should be taking apart are by
+     * definition ones the network is holding rather than ones in your pack. The box exists because the picker
+     * without one lists the network by count, which on any real network is four thousand cobblestone before the
+     * first pickaxe.
+     */
+    private @Nullable NetworkItemPicker picker;
+
+    private @Nullable EditBox filterEntry;
+
+    private @Nullable Button pickerButton;
 
     /** Set by the first click on Salvage, cleared by anything that changes the queue (§4.14's confirmation). */
     private boolean armed;
@@ -135,6 +168,48 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                 .bounds(autoLeft + 122, autoTop + 48, 18, 18)
                 .build());
 
+        // R4.6 — the picker, on the filter column's own header row. The box shares that row with the
+        // whitelist/blacklist label rather than taking a line of its own, because a line of its own would have
+        // cost the filter list one of its four visible rows and this tab already scrolls at four.
+        int filterLeft = this.leftPos + FILTER_LEFT;
+        this.filterEntry = new EditBox(
+                this.font,
+                filterLeft + FILTER_ENTRY_INSET,
+                autoTop - 2,
+                FILTER_WIDTH - FILTER_ENTRY_INSET - PICKER_BUTTON_WIDTH - 4,
+                12,
+                Component.translatable("gui.vstorage.hub.filter.add"));
+        this.filterEntry.setBordered(false);
+        this.filterEntry.setMaxLength(64);
+        this.filterEntry.setHint(Component.translatable("gui.vstorage.salvage.filter.search"));
+        this.filterEntry.setResponder(text -> {
+            if (this.picker != null) {
+                this.picker.setQuery(text);
+            }
+        });
+        this.addRenderableWidget(this.filterEntry);
+
+        this.picker = new NetworkItemPicker(
+                this.menu,
+                this.font,
+                resource -> ClientPacketDistributor.sendToServer(new SalvageActionPayload(
+                        this.menu.containerId, SalvageActionPayload.Action.TOGGLE_FILTER, resource, 0)),
+                (SalvageMenu.INVENTORY_TOP - 12) - (SalvageMenu.LIST_TOP + 6 + PICKER_DROP_GAP));
+        this.pickerButton = this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.vstorage.picker.open"),
+                        button -> {
+                            this.picker.setQuery(this.filterEntry == null ? "" : this.filterEntry.getValue());
+                            this.picker.toggle();
+                        })
+                .bounds(
+                        filterLeft + FILTER_WIDTH - PICKER_BUTTON_WIDTH,
+                        autoTop - 3,
+                        PICKER_BUTTON_WIDTH,
+                        14)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.picker.tooltip")))
+                .build());
+
         this.updateWidgets();
     }
 
@@ -161,6 +236,19 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         this.redstoneButton.setMessage(this.redstoneLabel());
         this.thresholdDownButton.visible = automation;
         this.thresholdUpButton.visible = automation;
+        if (this.filterEntry != null) {
+            this.filterEntry.visible = automation;
+            if (!automation) {
+                this.filterEntry.setFocused(false);
+            }
+        }
+        if (this.pickerButton != null) {
+            this.pickerButton.visible = automation;
+        }
+        // A dropdown belongs to the tab whose list it edits. Left open it would hang over the candidates.
+        if (!automation && this.picker != null) {
+            this.picker.close();
+        }
     }
 
     // --------------------------------------------------------------- drawing
@@ -363,7 +451,10 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                     VSPanel.clip(this.font, second, textWidth),
                     textLeft,
                     y + 11,
-                    outcome.allowed() ? VSPanel.GOOD : VSPanel.WARN,
+                    // Danger, not warning, for a refusal: a queued row that will not be salvaged is a thing that
+                    // is not going to happen, and amber is the colour this screen already uses for "look at
+                    // this" — the offline notice, a queue summary. Two meanings on one colour is one too many.
+                    outcome.allowed() ? VSPanel.GOOD : VSPanel.DANGER,
                     false);
         }
 
@@ -460,7 +551,13 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                     VSPanel.clip(this.font, lines.get(line), width),
                     SalvageMenu.PANES_LEFT,
                     SalvageMenu.BUTTON_TOP + 1 + line * 9,
-                    VSPanel.WARN,
+                    // The design lab wanted refusals moved into the Outcome pane as danger rows. Half of that
+                    // is right and is done — a refusal is drawn in danger colour now, on the queue row it
+                    // belongs to. The other half is a straight reversal of a fix this screen already carries:
+                    // these lines used to be in the outcome pane, stacked under the totals and cut off by
+                    // whichever ran out of room first. They are a summary of the queue rather than a yield, and
+                    // beside the button is where the player is about to look.
+                    line == 0 && this.menu.view().networkOnly() ? VSPanel.WARN : VSPanel.DANGER,
                     false);
         }
     }
@@ -494,8 +591,8 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
                 left + 150, SalvageMenu.LIST_TOP + 4, SalvageMenu.LIST_TOP + SalvageMenu.LIST_HEIGHT - 5,
                 VSPanel.RULE);
 
-        int filterLeft = left + 160;
-        int filterWidth = SalvageMenu.IMAGE_WIDTH - SalvageMenu.PANES_LEFT - filterLeft - 6;
+        int filterLeft = FILTER_LEFT;
+        int filterWidth = FILTER_WIDTH;
         ItemFilter filter = settings.filter();
         graphics.text(
                 this.font,
@@ -592,6 +689,18 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
     @Override
     public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(graphics, mouseX, mouseY);
+        // Above everything and outside the panel translation, which is where a dropdown drawn over the filter
+        // list belongs. Before the early return, because the picker is not a tooltip: it stays up whether or
+        // not the mouse is over a row.
+        if (this.picker != null && this.picker.isOpen()) {
+            this.picker.draw(
+                    graphics,
+                    mouseX,
+                    mouseY,
+                    this.leftPos + FILTER_LEFT,
+                    this.pickerTop(),
+                    FILTER_WIDTH);
+        }
         if (this.hoveredSlot != null || this.hoveredPane < 0) {
             return;
         }
@@ -702,6 +811,31 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         }
     }
 
+    /**
+     * §9.3, §4.14 — the Automation tab's filter takes a dragged item.
+     *
+     * <p>Only on that tab: the Salvage and Uncraft tabs have no filter to write, and a zone that lit up over a
+     * queue would be promising something the screen cannot do. The action is the same TOGGLE_FILTER payload the
+     * inventory click sends, so a drag and a click cannot drift apart.
+     */
+    @Override
+    public List<Zone> itemDropZones() {
+        if (!this.menu.automationTab()) {
+            return List.of();
+        }
+        return List.of(new Zone(
+                new net.minecraft.client.renderer.Rect2i(
+                        this.leftPos + SalvageMenu.PANES_LEFT,
+                        this.topPos + SalvageMenu.LIST_TOP,
+                        SalvageMenu.IMAGE_WIDTH - 2 * SalvageMenu.PANES_LEFT,
+                        SalvageMenu.LIST_HEIGHT),
+                resource -> ClientPacketDistributor.sendToServer(new SalvageActionPayload(
+                        this.menu.containerId,
+                        SalvageActionPayload.Action.TOGGLE_FILTER,
+                        resource,
+                        0))));
+    }
+
     // ---------------------------------------------------------------- geometry
 
     private static int tabLeft(int index) {
@@ -772,10 +906,44 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> {
         return true;
     }
 
+    /** Where the dropdown hangs, in screen coordinates. See {@link NetworkItemPicker#draw}. */
+    private int pickerTop() {
+        return this.topPos + SalvageMenu.LIST_TOP + 6 + PICKER_DROP_GAP;
+    }
+
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        // Escape puts the dropdown away rather than closing the bench.
+        if (this.picker != null && this.picker.keyPressed(event.key())) {
+            return true;
+        }
+        // While the box has focus the keys are its own, or "e" closes the screen mid-word. Escape is the one
+        // exception, so a box you clicked into is never a box you cannot leave.
+        if (this.filterEntry != null
+                && this.filterEntry.isFocused()
+                && event.key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            return this.filterEntry.keyPressed(event) || super.keyPressed(event);
+        }
+        return super.keyPressed(event);
+    }
+
     // ---------------------------------------------------------------- clicking
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // The dropdown owns every click inside it: the list under it is the filter being edited, and a click
+        // falling through would remove an entry the player was reaching past.
+        if (this.picker != null
+                && this.picker.click(
+                        event.x(), event.y(), this.leftPos + FILTER_LEFT, this.pickerTop(), FILTER_WIDTH)) {
+            return true;
+        }
+        if (this.filterEntry != null
+                && this.filterEntry.isFocused()
+                && !this.filterEntry.isMouseOver(event.x(), event.y())) {
+            this.filterEntry.setFocused(false);
+        }
+
         int x = (int) event.x() - this.leftPos;
         int y = (int) event.y() - this.topPos;
 

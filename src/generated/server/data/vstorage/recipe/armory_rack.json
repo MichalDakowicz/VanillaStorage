@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "C": "minecraft:chest",
+    "F": "#minecraft:planks",
+    "N": "minecraft:iron_nugget"
+  },
+  "pattern": [
+    "FNF",
+    "NCN",
+    "FNF"
+  ],
+  "result": {
+    "id": "vstorage:armory_rack"
+  }
+}

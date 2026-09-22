@@ -18,8 +18,25 @@ import net.minecraft.util.FormattedCharSequence;
  * code, and a chapter added here is one entry in this list plus two lines of language file.
  */
 public class ManualScreen extends Screen {
-    private static final int WIDTH = 260;
+    private static final int WIDTH = 320;
     private static final int HEIGHT = 200;
+
+    /**
+     * The chapter list down the left — the change round 5 made to this screen.
+     *
+     * <p>A manual you page through with no index is a manual you read once. Every other question a player brings
+     * to it is "where is the bit about groups", and the answer was fourteen presses of a button. The list is the
+     * thing a manual needs and the one thing paging cannot give you.
+     *
+     * <p>Eleven-pixel rows rather than eighteen, so all fourteen chapters fit without the list itself having to
+     * scroll. A list with a scrollbar inside a book would be two things to navigate instead of one.
+     */
+    private static final int LIST_WIDTH = 104;
+
+    private static final int LIST_ROW_HEIGHT = 11;
+
+    /** Where the page's own text starts, past the list. */
+    private static final int PAGE_LEFT = LIST_WIDTH + 16;
 
     /** The chapters, in the order §11 lists them. */
     private static final List<String> CHAPTERS = List.of(
@@ -44,6 +61,9 @@ public class ManualScreen extends Screen {
 
     /** Text lines that fit between the title and the button row. */
     private static final int BODY_TOP = 30;
+
+    /** How wide the page's text is wrapped: the panel, less the list and both margins. */
+    private static final int PAGE_WIDTH = WIDTH - PAGE_LEFT - 12;
 
     private static final int BODY_BOTTOM = HEIGHT - 30;
 
@@ -103,14 +123,38 @@ public class ManualScreen extends Screen {
         this.left = (this.width - WIDTH) / 2;
         this.top = (this.height - HEIGHT) / 2;
 
+        // The turn buttons stay: a chapter is still several pages, and the list chooses the chapter rather
+        // than replacing the act of reading through one.
         this.addRenderableWidget(Button.builder(
                         Component.literal("<"), button -> this.turn(-1))
-                .bounds(this.left + 8, this.top + HEIGHT - 26, 20, 18)
+                .bounds(this.left + PAGE_LEFT, this.top + HEIGHT - 26, 20, 18)
                 .build());
         this.addRenderableWidget(Button.builder(
                         Component.literal(">"), button -> this.turn(1))
                 .bounds(this.left + WIDTH - 28, this.top + HEIGHT - 26, 20, 18)
                 .build());
+    }
+
+    /** Which chapter row a screen position falls on, or -1. */
+    private int chapterAt(double mouseX, double mouseY) {
+        int x = (int) mouseX - this.left - 8;
+        int y = (int) mouseY - this.top - BODY_TOP;
+        if (x < 0 || x >= LIST_WIDTH || y < 0) {
+            return -1;
+        }
+        int index = y / LIST_ROW_HEIGHT;
+        return index < CHAPTERS.size() ? index : -1;
+    }
+
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        int chapter = this.chapterAt(event.x(), event.y());
+        if (chapter >= 0) {
+            this.chapter = chapter;
+            this.page = 0;
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
     }
 
     /**
@@ -140,7 +184,7 @@ public class ManualScreen extends Screen {
 
     private List<FormattedCharSequence> bodyOf(int chapter) {
         return this.font.split(
-                Component.translatable("gui.vstorage.manual." + CHAPTERS.get(chapter) + ".body"), WIDTH - 24);
+                Component.translatable("gui.vstorage.manual." + CHAPTERS.get(chapter) + ".body"), PAGE_WIDTH);
     }
 
     /** How many pages the whole manual is, for the counter at the bottom. */
@@ -166,16 +210,56 @@ public class ManualScreen extends Screen {
         // The dimmed level behind the page is Screen's own background pass; this only adds the panel and the
         // text, in front of it.
         VSPanel.panel(graphics, this.left, this.top, WIDTH, HEIGHT);
+        VSPanel.inset(
+                graphics,
+                this.left + 6,
+                this.top + BODY_TOP - 2,
+                LIST_WIDTH + 4,
+                CHAPTERS.size() * LIST_ROW_HEIGHT + 4);
         super.extractRenderState(graphics, mouseX, mouseY, partial);
+
+        VSPanel.header(
+                graphics,
+                this.font,
+                Component.translatable("gui.vstorage.manual.contents"),
+                this.left + 8,
+                this.top + 12,
+                LIST_WIDTH);
 
         String key = "gui.vstorage.manual." + CHAPTERS.get(this.chapter);
         graphics.text(
                 this.font,
-                Component.translatable(key),
-                this.left + 12,
+                VSPanel.clip(this.font, Component.translatable(key), PAGE_WIDTH),
+                this.left + PAGE_LEFT,
                 this.top + 12,
                 VSPanel.LABEL,
                 false);
+
+        // The index. Selection is the row's own wash rather than a colour on the text, so the chapter you are
+        // reading is findable at a glance rather than by comparing fourteen shades of grey.
+        int hovered = this.chapterAt(mouseX, mouseY);
+        for (int index = 0; index < CHAPTERS.size(); index++) {
+            int rowY = this.top + BODY_TOP + index * LIST_ROW_HEIGHT;
+            VSPanel.row(
+                    graphics,
+                    this.left + 8,
+                    rowY - 1,
+                    LIST_WIDTH,
+                    LIST_ROW_HEIGHT,
+                    false,
+                    index == hovered,
+                    index == this.chapter);
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(
+                            this.font,
+                            Component.translatable("gui.vstorage.manual." + CHAPTERS.get(index)),
+                            LIST_WIDTH - 6),
+                    this.left + 11,
+                    rowY + 1,
+                    index == this.chapter ? VSPanel.TEXT : VSPanel.LABEL,
+                    false);
+        }
 
         // Wrapped rather than hand-broken, so a translation with longer words still fits the page; then cut
         // into pages, so a long chapter cannot draw over the buttons.
@@ -184,7 +268,7 @@ public class ManualScreen extends Screen {
         int last = Math.min(lines.size(), first + LINES_PER_PAGE);
         int y = this.top + BODY_TOP;
         for (int line = first; line < last; line++) {
-            graphics.text(this.font, lines.get(line), this.left + 12, y, VSPanel.LABEL, false);
+            graphics.text(this.font, lines.get(line), this.left + PAGE_LEFT, y, VSPanel.LABEL, false);
             y += LINE_HEIGHT;
         }
 
@@ -192,9 +276,24 @@ public class ManualScreen extends Screen {
                 this.font,
                 Component.translatable(
                         "gui.vstorage.manual.page", this.currentPage(), this.totalPages()),
-                this.left + WIDTH / 2,
+                this.left + PAGE_LEFT + PAGE_WIDTH / 2,
                 this.top + HEIGHT - 22,
                 VSPanel.LABEL);
+
+        // §11 — where you came in. A manual opened from a screen closes back to it, and saying which screen is
+        // what makes the '?' feel like a footnote rather than like leaving.
+        if (this.parent != null) {
+            graphics.text(
+                    this.font,
+                    VSPanel.clip(
+                            this.font,
+                            Component.translatable("gui.vstorage.manual.from", this.parent.getTitle()),
+                            LIST_WIDTH + 4),
+                    this.left + 8,
+                    this.top + HEIGHT - 20,
+                    VSPanel.TEXT_DIM,
+                    false);
+        }
     }
 
     @Override

@@ -177,7 +177,7 @@ public class AutomationNodeBlock extends NetworkNodeBlock implements EntityBlock
      * to the dye and camouflage gestures every block of ours shares.
      */
     @Override
-    protected InteractionResult useItemOn(
+    protected InteractionResult useNonPaintItemOn(
             ItemStack stack,
             BlockState state,
             Level level,
@@ -194,7 +194,7 @@ public class AutomationNodeBlock extends NetworkNodeBlock implements EntityBlock
             }
             return InteractionResult.SUCCESS_SERVER;
         }
-        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        return super.useNonPaintItemOn(stack, state, level, pos, player, hand, hit);
     }
 
     /**
@@ -229,15 +229,5 @@ public class AutomationNodeBlock extends NetworkNodeBlock implements EntityBlock
         }
     }
 
-    /**
-     * A plain right-click here does this block's job; painting it needs the Tuner in hand.
-     *
-     * <p>See {@link NetworkNodeBlock#cosmeticsUnlocked}: carrying building blocks past your own network should
-     * not repaint it, and reaching a screen should not depend on having empty hands.
-     */
-    @Override
-    protected boolean cosmeticsUnlocked(net.minecraft.world.entity.player.Player player) {
-        return holdingTuner(player);
-    }
 
 }

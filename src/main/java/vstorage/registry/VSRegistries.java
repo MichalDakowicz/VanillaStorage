@@ -21,7 +21,6 @@ public final class VSRegistries {
         VSRecipeTypes.RECIPE_SERIALIZERS.register(modBus);
         VSConditions.CONDITION_CODECS.register(modBus);
         VSDataComponents.DATA_COMPONENTS.register(modBus);
-        VSLootFunctions.LOOT_FUNCTIONS.register(modBus);
         VSAttachments.ATTACHMENTS.register(modBus);
         VSCapabilities.register(modBus);
         // Registered last: its display items are a live view of VSItems.ITEMS, so every item holder has

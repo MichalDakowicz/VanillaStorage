@@ -1,5 +1,6 @@
 package vstorage.data;
 
+import java.util.Optional;
 import java.util.stream.Stream;
 import net.minecraft.client.data.models.BlockModelGenerators;
 import net.minecraft.client.data.models.ItemModelGenerators;
@@ -10,106 +11,149 @@ import net.minecraft.client.data.models.model.ModelTemplate;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
 import net.minecraft.client.data.models.model.TextureSlot;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import org.jspecify.annotations.Nullable;
 import vstorage.VanillaStorage;
 import vstorage.block.ArmoryRackBlock;
-import vstorage.block.NetworkNodeBlock;
+import vstorage.cosmetic.FaceMask;
 import vstorage.block.StorageMonitorBlock;
 import vstorage.block.StorageTerminalBlock;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.registry.VSBlocks;
 import vstorage.registry.VSItems;
 
 /**
  * Blockstates and models.
  *
- * <p>Each block dispatches on {@link NetworkNodeBlock#VARIANT} to one model per frame material (OVERVIEW §8) —
- * fifteen small cube models rather than fifteen registered blocks, which is the whole point of keeping the
- * variant on the state and on a data component instead of in the registry.
+ * <p><b>Every block in the mod is one shared base coat plus at most one role overlay (OVERVIEW §8.1).</b> There
+ * is no per-block frame texture and no variant dispatch left: a block is {@code vs_cube} if it is undecorated
+ * wiring and {@code vs_cube_faced} if it has a role, and the only thing that differs between two faced blocks is
+ * which overlay sprite the mapping names. That is what took the mod from 405 block textures to seventeen, and it
+ * is why a new block costs one file rather than thirty.
+ *
+ * <p>Three facts about the templates that are not readable from the JSON and are load-bearing:
+ *
+ * <ul>
+ *   <li><b>The overlay is baked on exactly the faces the block is designed with</b> — the front for a block you
+ *       stand at, all six for one with no front — and §8.3's "hide this face" is a <em>subtraction</em> from that
+ *       at render time ({@code client.render.FaceOverlayPart}) rather than a blockstate property. Six booleans on
+ *       the state would multiply every block in the mod by 64, and with a facing and a dye already there the node
+ *       blocks would pass six thousand states each. Baking the natural set is also what lets the item model be the
+ *       block model: an icon is drawn with no position to look a mask up for, so a terminal baked with six screens
+ *       would be a hotbar cube with a screen on every side.</li>
+ *   <li><b>The base coat carries {@code tintindex: 0} and the overlay carries none.</b> The sixteen dyes of §8 are
+ *       a client-side multiply, and the point of the split is that a dyed terminal tints its frame and keeps its
+ *       screen the colour it was drawn. Vanilla's {@code cube_all} has no tint index at all, which is why these
+ *       templates are ours rather than vanilla's.</li>
+ *   <li><b>The overlay element is inflated by 0.03 of a texel.</b> An opaque base coat bakes onto the solid chunk
+ *       layer and an overlay with alpha bakes onto cutout (26.2 derives the layer from the sprite's own
+ *       transparency — see API-NOTES §29), and two coplanar quads drawn in two passes z-fight. 0.03 is invisible
+ *       and enough.</li>
+ * </ul>
  *
  * <p>The trim's {@code waterlogged} property is deliberately <em>not</em> dispatched on: it changes what the
  * block counts as to the fluid system, not what it looks like, so listing it would double the blockstate file
  * for two identical halves.
- *
- * <p>Item models are one per item, not one per variant. The variant is visible the moment the block is placed,
- * and a component-selected item model would be a lot of machinery for an inventory icon.
  */
 public class VSModels extends ModelProvider {
     public VSModels(PackOutput output) {
         super(output, VanillaStorage.MOD_ID);
     }
 
+    /** §8.1 — the one texture every block in the mod shares. */
+    private static final Material BASE_COAT = new Material(VanillaStorage.id("block/base"));
+
+    private static final TextureSlot BASE = TextureSlot.create("base");
+    private static final TextureSlot OVERLAY = TextureSlot.create("overlay");
+
     @Override
     protected void registerModels(BlockModelGenerators blockModels, ItemModelGenerators itemModels) {
-        this.cubePerVariant(blockModels, VSBlocks.STORAGE_TRIM.get());
-        this.cubePerVariant(blockModels, VSBlocks.STORAGE_LINK.get());
-        this.cubePerVariant(blockModels, VSBlocks.NETWORK_HUB.get());
-        this.terminal(blockModels);
-        // §4.5 — same shape as the terminal, its own front texture so the two are told apart in a wall.
-        this.orientable(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), StorageTerminalBlock.FACING);
-        this.orientable(blockModels, VSBlocks.ARMORY_RACK.get(), ArmoryRackBlock.FACING);
-        // §4.9 — a front face, because a dock has a side you hang the pack on and a wall of them should read
-        // as a kit room rather than as more cubes.
+        // §3.2 — the only undecorated block in the mod. A trim is the base coat and nothing else, which is also
+        // what makes it the block a facade reads best on.
+        this.plain(blockModels, VSBlocks.STORAGE_TRIM.get());
+
+        // Cube blocks with a role. Their overlay shows on all six faces by default because there is no front to
+        // point at: a Resonator's radius is a sphere, an uplink's beacon can be in any direction, and which
+        // neighbour a Tool Link adopted is decided by which neighbour has a screen. Six identical faces is the
+        // honest answer to all three, where a front face would be pointing at one of six possible answers.
+        this.faced(blockModels, VSBlocks.STORAGE_LINK.get(), "link");
+        this.faced(blockModels, VSBlocks.NETWORK_HUB.get(), "hub");
+        this.faced(blockModels, VSBlocks.TOOL_LINK.get(), "tool_link");
+        this.faced(blockModels, VSBlocks.RESONATOR.get(), "resonator");
+        this.faced(blockModels, VSBlocks.BEACON_UPLINK.get(), "uplink");
+        this.faced(blockModels, VSBlocks.ECHO_ANCHOR.get(), "anchor");
+
+        // Blocks you stand at: the overlay is on the face you stand at, and the blockstate's rotation carries it
+        // there. §4.5's crafting terminal is the same shape as §4.4's with its own overlay, which is the whole of
+        // what tells the two apart in a wall.
+        this.orientable(blockModels, VSBlocks.STORAGE_TERMINAL.get(), StorageTerminalBlock.FACING, "terminal");
+        this.orientable(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), StorageTerminalBlock.FACING, "crafting");
+        this.orientable(blockModels, VSBlocks.ARMORY_RACK.get(), ArmoryRackBlock.FACING, "rack");
+        // §4.9, docs/TEXTURES.md §4.1 — a bracket rather than a cube, so the pack in it is visible from across
+        // a room. Its own template, and the only block in the mod whose shape is not a cube or a plate.
+        this.dock(blockModels);
         this.orientable(
-                blockModels, VSBlocks.BACKPACK_DOCK.get(), vstorage.block.BackpackDockBlock.FACING);
-        // §4.6 — a front face like the terminal's, because it is a workbench you stand at.
-        this.orientable(blockModels, VSBlocks.ARTISAN_BENCH.get(), vstorage.block.ArtisanBenchBlock.FACING);
-        // §4.14 — a workbench you stand at, like the Artisan Bench beside it.
-        this.orientable(blockModels, VSBlocks.SALVAGE_BENCH.get(), vstorage.block.SalvageBenchBlock.FACING);
-        // §4.11 — plain cubes like the trim and the hub: no facing, nothing to point at. The Resonator's
-        // radius is a sphere and the uplink's beacon can be in any direction, so an oriented model would be
-        // making a promise about direction that the mechanic does not keep.
-        // §4.10 — a plain cube as well, and for the same kind of reason: which neighbour it adopted is decided
-        // by which neighbour has a screen, so a front face would be pointing at one of six possible answers.
-        this.cubePerVariant(blockModels, VSBlocks.TOOL_LINK.get());
-        this.cubePerVariant(blockModels, VSBlocks.RESONATOR.get());
-        this.cubePerVariant(blockModels, VSBlocks.BEACON_UPLINK.get());
-        this.cubePerVariant(blockModels, VSBlocks.ECHO_ANCHOR.get());
+                blockModels, VSBlocks.ARTISAN_BENCH.get(), vstorage.block.ArtisanBenchBlock.FACING, "bench");
+        this.orientable(
+                blockModels, VSBlocks.SALVAGE_BENCH.get(), vstorage.block.SalvageBenchBlock.FACING, "salvage");
+
         this.monitor(blockModels);
+
         // §4.7 — the nodes are six-way, so the rotation dispatch is vanilla's own ROTATION_FACING rather than
-        // the four-way one the terminal uses. Same fifteen models each; four more rotations of them.
-        this.sixWay(blockModels, VSBlocks.IMPORT_NODE.get());
-        this.sixWay(blockModels, VSBlocks.EXPORT_NODE.get());
-        this.sixWay(blockModels, VSBlocks.STOCK_NODE.get());
+        // the four-way one the terminals use. One model each; six rotations of it.
+        this.sixWay(blockModels, VSBlocks.IMPORT_NODE.get(), "import");
+        this.sixWay(blockModels, VSBlocks.EXPORT_NODE.get(), "export");
+        this.sixWay(blockModels, VSBlocks.STOCK_NODE.get(), "stock");
 
-        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_TRIM.get(), variantModel("storage_trim", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_LINK.get(), variantModel("storage_link", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(VSBlocks.NETWORK_HUB.get(), variantModel("network_hub", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.STORAGE_TERMINAL.get(), variantModel("storage_terminal", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.CRAFTING_TERMINAL.get(), variantModel("crafting_terminal", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.ARMORY_RACK.get(), variantModel("armory_rack", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.BACKPACK_DOCK.get(), variantModel("backpack_dock", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.STORAGE_MONITOR.get(), variantModel("storage_monitor", WoodVariant.DEFAULT));
+        // §4.16 — the slim forms. Same overlays as the blocks they are the thin form of: a Link Cable is a
+        // Storage Link, so it wears the link's marking, and nothing about a cable needs art of its own. Which
+        // arms are drawn is decided per position at mesh time (CableModel), so there is nothing here for a
+        // blockstate to dispatch on beyond the facing the three automation cables already had.
+        this.cable(blockModels, VSBlocks.CABLE.get(), null);
+        this.cable(blockModels, VSBlocks.LINK_CABLE.get(), "link");
+        this.cable(blockModels, VSBlocks.TOOL_CABLE.get(), "tool_link");
+        this.sixWayCable(blockModels, VSBlocks.IMPORT_CABLE.get(), "import");
+        this.sixWayCable(blockModels, VSBlocks.EXPORT_CABLE.get(), "export");
+        this.sixWayCable(blockModels, VSBlocks.STOCK_CABLE.get(), "stock");
 
+        // Every icon is the placed model. That works because a block is baked with the overlay it was designed
+        // with rather than with all six: an oriented block's overlay is on its model's north face, which is the
+        // face vanilla's own block/block gui transform turns towards you — the same reason a furnace icon shows
+        // its front.
+        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_TRIM.get(), blockModel("storage_trim"));
+        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_LINK.get(), blockModel("storage_link"));
+        blockModels.registerSimpleItemModel(VSBlocks.NETWORK_HUB.get(), blockModel("network_hub"));
+        blockModels.registerSimpleItemModel(VSBlocks.TOOL_LINK.get(), blockModel("tool_link"));
+        blockModels.registerSimpleItemModel(VSBlocks.RESONATOR.get(), blockModel("resonator"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.IMPORT_NODE.get(), variantModel("import_node", WoodVariant.DEFAULT));
+                VSBlocks.BEACON_UPLINK.get(), blockModel("beacon_uplink"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.EXPORT_NODE.get(), variantModel("export_node", WoodVariant.DEFAULT));
+                VSBlocks.ECHO_ANCHOR.get(), blockModel("echo_anchor"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.STOCK_NODE.get(), variantModel("stock_node", WoodVariant.DEFAULT));
-
+                VSBlocks.STORAGE_MONITOR.get(), blockModel("storage_monitor"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.ARTISAN_BENCH.get(), variantModel("artisan_bench", WoodVariant.DEFAULT));
-
+                VSBlocks.STORAGE_TERMINAL.get(), blockModel("storage_terminal"));
         blockModels.registerSimpleItemModel(
-                VSBlocks.SALVAGE_BENCH.get(), variantModel("salvage_bench", WoodVariant.DEFAULT));
-
-        blockModels.registerSimpleItemModel(VSBlocks.TOOL_LINK.get(), variantModel("tool_link", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(VSBlocks.RESONATOR.get(), variantModel("resonator", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.BEACON_UPLINK.get(), variantModel("beacon_uplink", WoodVariant.DEFAULT));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.ECHO_ANCHOR.get(), variantModel("echo_anchor", WoodVariant.DEFAULT));
+                VSBlocks.CRAFTING_TERMINAL.get(), blockModel("crafting_terminal"));
+        blockModels.registerSimpleItemModel(VSBlocks.ARMORY_RACK.get(), blockModel("armory_rack"));
+        blockModels.registerSimpleItemModel(VSBlocks.BACKPACK_DOCK.get(), blockModel("backpack_dock"));
+        blockModels.registerSimpleItemModel(VSBlocks.ARTISAN_BENCH.get(), blockModel("artisan_bench"));
+        blockModels.registerSimpleItemModel(VSBlocks.SALVAGE_BENCH.get(), blockModel("salvage_bench"));
+        blockModels.registerSimpleItemModel(VSBlocks.IMPORT_NODE.get(), blockModel("import_node"));
+        blockModels.registerSimpleItemModel(VSBlocks.EXPORT_NODE.get(), blockModel("export_node"));
+        blockModels.registerSimpleItemModel(VSBlocks.STOCK_NODE.get(), blockModel("stock_node"));
+        blockModels.registerSimpleItemModel(VSBlocks.CABLE.get(), blockModel("cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.LINK_CABLE.get(), blockModel("link_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.TOOL_CABLE.get(), blockModel("tool_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.IMPORT_CABLE.get(), blockModel("import_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.EXPORT_CABLE.get(), blockModel("export_cable"));
+        blockModels.registerSimpleItemModel(VSBlocks.STOCK_CABLE.get(), blockModel("stock_cable"));
 
         for (vstorage.crafting.CraftingUpgrade upgrade : vstorage.crafting.CraftingUpgrade.all()) {
             itemModels.generateFlatItem(VSItems.upgrade(upgrade).get(), ModelTemplates.FLAT_ITEM);
@@ -117,6 +161,9 @@ public class VSModels extends ModelProvider {
         itemModels.generateFlatItem(VSItems.CONFIG_CARD.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.STORAGE_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.TUNER.get(), ModelTemplates.FLAT_ITEM);
+        // §8.3 — the Paint Brush. Its sprite is a placeholder alongside the base coat's, and for the same
+        // reason: the art conversation is one conversation, and the plumbing does not wait on it.
+        itemModels.generateFlatItem(VSItems.PAINT_BRUSH.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.STORAGE_MANUAL.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(VSItems.WIRELESS_TERMINAL.get(), ModelTemplates.FLAT_ITEM);
         // §4.12 — the crafting variant. Its sprite is currently a copy of the plain terminal's and is
@@ -128,61 +175,66 @@ public class VSModels extends ModelProvider {
         itemModels.generateFlatItem(VSItems.BACKPACK_TERMINAL_UPGRADE.get(), ModelTemplates.FLAT_ITEM);
     }
 
+    private static final ModelTemplate VS_CUBE = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cube")), Optional.empty(), BASE);
+
+    /** Base coat with the overlay on the model's north face — the one the blockstate's rotation aims. */
+    private static final ModelTemplate VS_CUBE_FACED = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cube_faced")), Optional.empty(), BASE, OVERLAY);
+
+    /** Base coat with the overlay on all six, for a block with no front to point at. */
+    private static final ModelTemplate VS_CUBE_FACED_ALL = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cube_faced_all")), Optional.empty(), BASE, OVERLAY);
+
     /**
-     * Our own cube and orientable templates, whose faces carry {@code tintindex: 0}.
+     * §4.16 — a six-pixel core with an arm toward each face, and no overlay.
      *
-     * <p>Vanilla's {@code cube_all} has no tint index, and a face without one cannot be dyed at all — the
-     * sixteen colours of §8 are a client-side multiply over the frame texture, which is also why one texture
-     * set covers all of them instead of sixteen sets of art.
+     * <p>All six arms are in every cable model, always. Which of them reach is a filter over the baked quads at
+     * mesh time ({@code client.render.CableModel}), for the same reason hiding a face is: six connection booleans
+     * on the state would cost about 23,000 blockstates across the six cable forms, because our blocks already
+     * carry a dye and the automation cables a six-way facing on top of it.
      */
-    private static final ModelTemplate TINTED_CUBE_ALL = new ModelTemplate(
-            java.util.Optional.of(VanillaStorage.id("block/tinted_cube_all")),
-            java.util.Optional.empty(),
-            TextureSlot.ALL);
+    private static final ModelTemplate VS_CABLE = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cable")), Optional.empty(), BASE);
 
-    private static final ModelTemplate TINTED_CUBE_ORIENTABLE = new ModelTemplate(
-            java.util.Optional.of(VanillaStorage.id("block/tinted_cube_orientable")),
-            java.util.Optional.empty(),
-            TextureSlot.TOP,
-            TextureSlot.SIDE,
-            TextureSlot.FRONT);
+    /** A cable with its role overlay on the core's north face, aimed by the blockstate's rotation. */
+    private static final ModelTemplate VS_CABLE_FACED = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cable_faced")), Optional.empty(), BASE, OVERLAY);
 
-    private static final ModelTemplate TINTED_MONITOR = new ModelTemplate(
-            java.util.Optional.of(VanillaStorage.id("block/tinted_monitor")),
-            java.util.Optional.empty(),
-            TextureSlot.FRONT,
-            TextureSlot.SIDE);
+    /** A cable with its role overlay on all six of the core, for a form with no front to point at. */
+    private static final ModelTemplate VS_CABLE_FACED_ALL = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cable_faced_all")), Optional.empty(), BASE, OVERLAY);
 
-    /** A plain cube whose every face is the variant's texture: the trim, the link and the hub. */
-    private void cubePerVariant(BlockModelGenerators blockModels, Block block) {
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(
-                                createCube(variant, block, blockModels)))));
+    private static final ModelTemplate VS_MONITOR = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_monitor")), Optional.empty(), BASE, OVERLAY);
+
+    /** Base coat only: the trim, and any cable core that carries no role. */
+    private void plain(BlockModelGenerators blockModels, Block block) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                block,
+                BlockModelGenerators.plainVariant(VS_CUBE.create(
+                        block, new TextureMapping().put(BASE, BASE_COAT), blockModels.modelOutput))));
+    }
+
+    /** Base coat plus a role overlay, no facing: the decoration is the same on all six faces. */
+    private void faced(BlockModelGenerators blockModels, Block block, String role) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                block,
+                BlockModelGenerators.plainVariant(create(VS_CUBE_FACED_ALL, block, role, blockModels))));
     }
 
     /**
-     * The terminal is oriented, so its state dispatches on the variant for the model and then rotates that model
-     * for the facing. Splitting it that way keeps it fifteen models instead of sixty.
-     */
-    private void terminal(BlockModelGenerators blockModels) {
-        this.orientable(blockModels, VSBlocks.STORAGE_TERMINAL.get(), StorageTerminalBlock.FACING);
-    }
-
-    /**
-     * A block with a front face: variant chooses the model, facing rotates it.
+     * A block with a front face: one model, rotated by its facing.
      *
-     * <p>Splitting the two dispatches is what keeps an oriented block at fifteen models rather than sixty —
-     * the rotation is a transform on the state, not four more files.
+     * <p>The rotation carries the overlay to the facing direction, which matters more than it looks: baked quads
+     * are rotated at bake time, cullfaces included, so the face mask that {@code FaceOverlays} filters on is in
+     * <em>world</em> space — the direction the player is looking at and clicked on, not the model's north.
      */
     private void orientable(
-            BlockModelGenerators blockModels,
-            Block block,
-            net.minecraft.world.level.block.state.properties.EnumProperty<Direction> facing) {
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(
-                                createOrientable(variant, block, blockModels))))
+            BlockModelGenerators blockModels, Block block, EnumProperty<Direction> facing, String role) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(create(VS_CUBE_FACED, block, role, blockModels)))
                 .with(PropertyDispatch.modify(facing)
                         .select(Direction.NORTH, BlockModelGenerators.NOP)
                         .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
@@ -190,34 +242,59 @@ public class VSModels extends ModelProvider {
                         .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
     }
 
-    /**
-     * A block with a front face that may point in any of six directions (§4.7).
-     *
-     * <p>The same variant-then-rotate split as {@link #orientable}, with vanilla's {@code ROTATION_FACING}
-     * doing the second half — reusing it rather than writing out six mutators means an up-facing node is
-     * rotated exactly the way an observer or a dispenser is, which is what makes it look placed rather than
-     * hand-turned.
-     */
-    private void sixWay(BlockModelGenerators blockModels, Block block) {
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(
-                                createOrientable(variant, block, blockModels))))
+    /** §4.9 — a back plate, two arms and a shelf, with the role overlay on the plate you see through the gap. */
+    private static final ModelTemplate VS_DOCK = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_dock")), Optional.empty(), BASE, OVERLAY);
+
+    /** A cable with no facing: the plain Cable, and the Link and Tool forms whose marking is on all six. */
+    private void cable(BlockModelGenerators blockModels, Block block, @Nullable String role) {
+        Identifier model = role == null
+                ? VS_CABLE.create(block, new TextureMapping().put(BASE, BASE_COAT), blockModels.modelOutput)
+                : create(VS_CABLE_FACED_ALL, block, role, blockModels);
+        blockModels.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(block, BlockModelGenerators.plainVariant(model)));
+    }
+
+    /** A cable that points at a container, so a six-way rotation like the node it is the thin form of (§4.7). */
+    private void sixWayCable(BlockModelGenerators blockModels, Block block, String role) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(create(VS_CABLE_FACED, block, role, blockModels)))
                 .with(BlockModelGenerators.ROTATION_FACING));
+    }
+
+    /** A block with a front face that may point in any of six directions (§4.7). */
+    private void sixWay(BlockModelGenerators blockModels, Block block, String role) {
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(create(VS_CUBE_FACED, block, role, blockModels)))
+                .with(BlockModelGenerators.ROTATION_FACING));
+    }
+
+    /** The dock is a bracket, so it gets its own template and the same four-way rotation a terminal has. */
+    private void dock(BlockModelGenerators blockModels) {
+        Block block = VSBlocks.BACKPACK_DOCK.get();
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(create(VS_DOCK, block, "dock", blockModels)))
+                .with(PropertyDispatch.modify(vstorage.block.BackpackDockBlock.FACING)
+                        .select(Direction.NORTH, BlockModelGenerators.NOP)
+                        .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
+                        .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180)
+                        .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
     }
 
     /** The monitor is two pixels deep and always faces the room, so it gets its own thin template. */
     private void monitor(BlockModelGenerators blockModels) {
         Block block = VSBlocks.STORAGE_MONITOR.get();
-        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block)
-                .with(PropertyDispatch.initial(NetworkNodeBlock.VARIANT)
-                        .generate(variant -> BlockModelGenerators.plainVariant(TINTED_MONITOR.createWithSuffix(
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block,
+                        BlockModelGenerators.plainVariant(VS_MONITOR.create(
                                 block,
-                                "_" + variant.getSerializedName(),
                                 new TextureMapping()
-                                        .put(TextureSlot.FRONT, TextureMapping.getBlockTexture(block, "_front" + suffix(variant)))
-                                        .put(TextureSlot.SIDE, TextureMapping.getBlockTexture(block, suffix(variant))),
-                                blockModels.modelOutput))))
+                                        .put(BASE, BASE_COAT)
+                                        .put(OVERLAY, overlay("monitor")),
+                                blockModels.modelOutput)))
                 .with(PropertyDispatch.modify(StorageMonitorBlock.FACING)
                         .select(Direction.NORTH, BlockModelGenerators.NOP)
                         .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
@@ -225,31 +302,21 @@ public class VSModels extends ModelProvider {
                         .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
     }
 
-    private static Identifier createCube(WoodVariant variant, Block block, BlockModelGenerators blockModels) {
-        return TINTED_CUBE_ALL.createWithSuffix(
+    private static Identifier create(
+            ModelTemplate template, Block block, String role, BlockModelGenerators blockModels) {
+        return template.create(
                 block,
-                "_" + variant.getSerializedName(),
-                new TextureMapping().put(TextureSlot.ALL, TextureMapping.getBlockTexture(block, suffix(variant))),
+                new TextureMapping().put(BASE, BASE_COAT).put(OVERLAY, overlay(role)),
                 blockModels.modelOutput);
     }
 
-    private static Identifier createOrientable(WoodVariant variant, Block block, BlockModelGenerators blockModels) {
-        return TINTED_CUBE_ORIENTABLE.createWithSuffix(
-                block,
-                "_" + variant.getSerializedName(),
-                new TextureMapping()
-                        .put(TextureSlot.TOP, TextureMapping.getBlockTexture(block, suffix(variant)))
-                        .put(TextureSlot.SIDE, TextureMapping.getBlockTexture(block, suffix(variant)))
-                        .put(TextureSlot.FRONT, TextureMapping.getBlockTexture(block, "_front" + suffix(variant))),
-                blockModels.modelOutput);
+    /** §8.1 — one transparent 16x16 per role, in its own folder so "is this quad an overlay" is a path test. */
+    private static Material overlay(String role) {
+        return new Material(VanillaStorage.id("block/" + FaceMask.OVERLAY_TEXTURE_FOLDER + "/" + role));
     }
 
-    private static String suffix(WoodVariant variant) {
-        return "_" + variant.getSerializedName();
-    }
-
-    private static Identifier variantModel(String name, WoodVariant variant) {
-        return VanillaStorage.id("block/" + name + suffix(variant));
+    private static Identifier blockModel(String name) {
+        return VanillaStorage.id("block/" + name);
     }
 
     // Taken from the registers rather than listed by hand: a block added later cannot then silently ship with

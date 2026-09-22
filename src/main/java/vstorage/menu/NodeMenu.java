@@ -50,10 +50,41 @@ public class NodeMenu extends AbstractNetworkMenu {
     /** The client's copy, and on the server the last value sent. Authored on the block entity, not here. */
     private NodeSettings settings;
 
+    /**
+     * How fast this node runs: items per operation, and ticks between operations (§4.7, §13).
+     *
+     * <p>Both are server config, which the client is never told (§13.6 keeps it server-side) — so a player
+     * asking "why is this node slow" had to open the server's config file to find out that it moves eight items
+     * a second by design. Two ints through vanilla's own container data is the whole fix; they change only on a
+     * config reload, and a payload would have been a second protocol for two numbers.
+     */
+    private final net.minecraft.world.inventory.ContainerData rate =
+            new net.minecraft.world.inventory.SimpleContainerData(2);
+
     public NodeMenu(int containerId, Inventory inventory, BlockPos pos, NodeRole role, NodeSettings settings) {
         super(VSMenus.NODE.get(), containerId, inventory, pos, INVENTORY_LEFT, INVENTORY_TOP);
         this.role = role;
         this.settings = settings;
+        this.addDataSlots(this.rate);
+    }
+
+    /** How many items one operation moves. */
+    public int rateBatch() {
+        return Math.max(1, this.rate.get(0));
+    }
+
+    /** How many ticks pass between operations. */
+    public int rateInterval() {
+        return Math.max(1, this.rate.get(1));
+    }
+
+    @Override
+    public void broadcastChanges() {
+        if (this.serverPlayer() != null) {
+            this.rate.set(0, vstorage.config.VSConfig.SERVER.nodeBatch.get());
+            this.rate.set(1, vstorage.config.VSConfig.SERVER.nodeInterval.get());
+        }
+        super.broadcastChanges();
     }
 
     public NodeMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {

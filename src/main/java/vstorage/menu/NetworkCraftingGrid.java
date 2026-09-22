@@ -17,6 +17,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 import vstorage.network.NetworkGraphData;
+import vstorage.settings.TerminalGeometry;
 import vstorage.routing.NetworkRouter;
 
 /**
@@ -45,14 +46,25 @@ import vstorage.routing.NetworkRouter;
  * also the only safe answer there.
  */
 public final class NetworkCraftingGrid {
-    /** Pixels between the item grid's last row and the 3×3's first. */
-    public static final int TOP_GAP = 6;
+    /** How much taller a terminal is for having a crafting grid: the header, the well and three rows. */
+    public static final int BLOCK_HEIGHT = TerminalGeometry.CRAFT_BLOCK_HEIGHT;
 
-    /** How much taller a terminal is for having a crafting grid: the gap, three rows of slots, and a margin. */
-    public static final int BLOCK_HEIGHT = TOP_GAP + 3 * 18 + 4;
+    /**
+     * The result slot's column, measured from the 3×3's left edge.
+     *
+     * <p>Far enough right that it reads as an output rather than as a tenth input, and past the two small
+     * buttons and the long arrow that now sit between the two — the arrow is what makes the gap mean
+     * "and this comes out" instead of "and here is another grid".
+     */
+    private static final int RESULT_OFFSET_X = 3 * 18 + 46;
 
-    /** The result slot's column, far enough right of the 3×3 to read as an output rather than a tenth input. */
-    private static final int RESULT_OFFSET_X = 3 * 18 + 12;
+    /** Where the Refill and Clear buttons go: immediately right of the 3×3, stacked. */
+    public static final int GRID_BUTTONS_OFFSET_X = 3 * 18 + 2;
+
+    /** The long arrow between the 3×3's buttons and the result slot. */
+    public static final int ARROW_OFFSET_X = 3 * 18 + 20;
+
+    public static final int ARROW_WIDTH = 22;
 
     /**
      * The most crafts one shift-click may perform.
@@ -196,6 +208,44 @@ public final class NetworkCraftingGrid {
                     now.isEmpty()
                             ? resource.toStack(taken.moved())
                             : now.copyWithCount(now.getCount() + taken.moved()));
+        }
+    }
+
+    /**
+     * Tops every occupied input slot up to a full stack from the network — the Refill button (§4.5).
+     *
+     * <p>A different verb from {@link #refillFromNetwork}, which restores a grid to what it held before a
+     * craft. This one asks for more than there ever was, and it exists for the gesture the reference screen
+     * puts next to Clear: you have laid out a recipe with one of each and you want to shift-craft it forty
+     * times, and the alternative is dragging each ingredient in from the grid by hand.
+     *
+     * <p>Only occupied slots, for the reason the automatic refill gives: an empty slot is a slot the player
+     * emptied deliberately, and filling it would rewrite their pattern rather than stock it.
+     *
+     * <p>A player spending a reserve is allowed (§5.3) — it is the planner's automated jobs that have to ask.
+     */
+    public void topUpFromNetwork(ServerLevel level, NetworkGraphData data, int network) {
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack now = this.craftSlots.getItem(slot);
+            if (now.isEmpty()) {
+                continue;
+            }
+            int wanted = now.getMaxStackSize() - now.getCount();
+            if (wanted <= 0) {
+                continue;
+            }
+            NetworkRouter.Result taken = NetworkRouter.extract(
+                    level,
+                    data,
+                    network,
+                    ItemResource.of(now),
+                    wanted,
+                    this.menu.pos().asLong(),
+                    false,
+                    false);
+            if (taken.moved() > 0) {
+                this.craftSlots.setItem(slot, now.copyWithCount(now.getCount() + taken.moved()));
+            }
         }
     }
 

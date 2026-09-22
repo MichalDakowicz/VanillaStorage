@@ -11,6 +11,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
@@ -23,9 +24,11 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 import vstorage.block.entity.BackpackDockBlockEntity;
-import vstorage.cosmetic.WoodVariant;
 import vstorage.dock.DockStock;
 import vstorage.item.ConfigCardItem;
 import vstorage.network.NetworkGraphData;
@@ -57,30 +60,88 @@ import vstorage.settings.NodeSettings;
 public class BackpackDockBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    /** §8 — docks are named in the wood families, like the terminal and the rack. */
-    public static final EnumProperty<WoodVariant> VARIANT = NetworkNodeBlock.VARIANT;
+    /**
+     * A bracket rather than a cube (docs/TEXTURES.md §4.1).
+     *
+     * <p>Round 4: <em>"backpack dock would look very good as a model instead of a block so items could be visible
+     * inside"</em>. §4.9's whole point is that a wall of docks is a kit room — "my mining pack is the third one" —
+     * and a cube cannot say that. The pack itself has hung on the front since {@code BackpackDockRenderer}; this is
+     * the silhouette it hangs in.
+     *
+     * <p>A back plate three pixels deep against the wall, two two-pixel arms, and a shelf across the bottom. The
+     * shape has to match the model or the block is a lie about where it is: a dock you can walk through the middle
+     * of while it looks solid is the same class of bug §4.16 avoids by making a facaded cable a full cube.
+     *
+     * <p>Built per facing rather than dynamically, because unlike a cable this shape depends only on the
+     * blockstate — which means vanilla's per-state shape cache is correct for it and {@code hasDynamicShape} is
+     * not needed.
+     */
+    private static final java.util.Map<Direction, VoxelShape> SHAPES = bracketShapes();
+
 
     public BackpackDockBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.defaultBlockState()
-                .setValue(FACING, Direction.NORTH)
-                .setValue(VARIANT, WoodVariant.DEFAULT));
+                .setValue(FACING, Direction.NORTH));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(FACING, VARIANT);
+        builder.add(FACING);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return this.defaultBlockState()
-                .setValue(FACING, context.getHorizontalDirection().getOpposite())
-                .setValue(
-                        VARIANT,
-                        context.getItemInHand()
-                                .getOrDefault(VSDataComponents.WOOD_VARIANT.get(), WoodVariant.DEFAULT));
+                .setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return SHAPES.get(state.getValue(FACING));
+    }
+
+    /**
+     * The bracket, in the model's own orientation and then rotated to each facing.
+     *
+     * <p>Model space is FACING=NORTH, which is the blockstate's unrotated variant: the plate is at the +Z side
+     * because that is the wall the dock was placed against, and the opening faces −Z at the player. Getting that
+     * backwards would put the plate in the room and the opening in the wall, which reads as a dock mounted inside
+     * out — and would look almost right until you tried to take the pack.
+     */
+    private static java.util.Map<Direction, VoxelShape> bracketShapes() {
+        VoxelShape north = Shapes.or(
+                Block.box(0, 0, 13, 16, 16, 16),
+                Block.box(0, 1, 4, 2, 15, 13),
+                Block.box(14, 1, 4, 16, 15, 13),
+                Block.box(2, 1, 4, 14, 3, 13));
+
+        java.util.EnumMap<Direction, VoxelShape> shapes = new java.util.EnumMap<>(Direction.class);
+        shapes.put(Direction.NORTH, north);
+        shapes.put(Direction.SOUTH, rotateY(north, 2));
+        shapes.put(Direction.EAST, rotateY(north, 1));
+        shapes.put(Direction.WEST, rotateY(north, 3));
+        return java.util.Collections.unmodifiableMap(shapes);
+    }
+
+    /** One quarter turn about Y, {@code times} times. Written out because 26.2 has no shape-rotation helper. */
+    private static VoxelShape rotateY(VoxelShape shape, int times) {
+        VoxelShape turned = shape;
+        for (int i = 0; i < times; i++) {
+            VoxelShape source = turned;
+            java.util.List<net.minecraft.world.phys.AABB> boxes = source.toAabbs();
+            VoxelShape next = Shapes.empty();
+            for (net.minecraft.world.phys.AABB box : boxes) {
+                // (x, z) -> (1 - z, x): a quarter turn clockwise seen from above, which is what Y_ROT_90 does to
+                // the model. The two have to agree or the shape and the picture point different ways.
+                next = Shapes.or(
+                        next,
+                        Shapes.box(1.0 - box.maxZ, box.minY, box.minX, 1.0 - box.minZ, box.maxY, box.maxX));
+            }
+            turned = next;
+        }
+        return turned;
     }
 
     @Override
@@ -230,7 +291,6 @@ public class BackpackDockBlock extends Block implements EntityBlock {
     public ItemStack getCloneItemStack(
             LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
         ItemStack stack = super.getCloneItemStack(level, pos, state, includeData, player);
-        stack.set(VSDataComponents.WOOD_VARIANT.get(), state.getValue(VARIANT));
         return stack;
     }
 }

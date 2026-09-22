@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "vstorage:tool_cable"
+  ],
+  "result": {
+    "id": "vstorage:tool_link"
+  }
+}

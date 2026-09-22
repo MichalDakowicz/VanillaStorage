@@ -54,6 +54,20 @@ public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock
         this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
     }
 
+    /**
+     * The monitor's base coat does not join its neighbours' (OVERVIEW §8.6).
+     *
+     * <p>Its whole front is the screen and its body is a two-pixel plate, so there is no 16×16 frame for a join
+     * line to continue into — the same reason {@code VSModelSwap} leaves it out of the paint wrapper entirely.
+     * Saying so here rather than relying on that omission matters because this answer is also read of the
+     * monitor as somebody else's <em>neighbour</em>: a trim beside a monitor must not open its own frame towards
+     * a block that has no frame to meet it.
+     */
+    @Override
+    public boolean baseCoatConnects() {
+        return false;
+    }
+
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
@@ -99,7 +113,7 @@ public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock
      * while ferrying items cannot silently repoint the display.
      */
     @Override
-    protected InteractionResult useItemOn(
+    protected InteractionResult useNonPaintItemOn(
             ItemStack stack,
             BlockState state,
             Level level,
@@ -107,12 +121,12 @@ public class StorageMonitorBlock extends NetworkNodeBlock implements EntityBlock
             Player player,
             InteractionHand hand,
             BlockHitResult hit) {
-        if (stack.isEmpty() || holdingTuner(player)) {
-            // With the Tuner in hand the click is a cosmetic one (see NetworkNodeBlock#cosmeticsUnlocked);
-            // without it, a monitor's job is to take what you are holding, and it should not eat a dye to
-            // repaint itself when you meant to deposit sixteen of them.
-            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        if (stack.isEmpty()) {
+            return super.useNonPaintItemOn(stack, state, level, pos, player, hand, hit);
         }
+        // A monitor's job is to take what you are holding, and every appearance gesture is behind the Paint Brush
+        // now (§8.3), which NetworkNodeBlock intercepts before this method is reached. So there is nothing left to
+        // exempt here: a dye in hand is sixteen dyes to deposit, not a repaint.
         if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)) {
             return InteractionResult.SUCCESS;
         }

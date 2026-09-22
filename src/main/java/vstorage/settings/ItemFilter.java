@@ -86,6 +86,16 @@ public record ItemFilter(
     }
 
     /** True when this filter expresses no opinion, whatever its mode says. */
+    /**
+     * How many entries this filter names, across all three kinds.
+     *
+     * <p>For the places that summarise a filter in one number — a Config Card slot, a node's header — where
+     * "three items, one tag and a mod" is more detail than the space holds and "5 entries" is the right amount.
+     */
+    public int entryCount() {
+        return this.items.size() + this.tags.size() + this.mods.size();
+    }
+
     public boolean isEmpty() {
         return this.items.isEmpty() && this.tags.isEmpty() && this.mods.isEmpty();
     }

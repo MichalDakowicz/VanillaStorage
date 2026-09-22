@@ -13,10 +13,11 @@ import vstorage.registry.VSBlocks;
 /**
  * Dye tinting (OVERVIEW §8).
  *
- * <p>Sixteen colours from one texture set: the frame sprites are drawn flat and the dye is multiplied over
- * them at render time, so a colour costs nothing in art and nothing in registry entries. The tint index lives
- * in our own {@code tinted_cube_all} and {@code tinted_cube_orientable} model parents, because a face with no
- * tint index cannot be coloured at all.
+ * <p>Sixteen colours from one texture: the base coat is drawn flat and the dye is multiplied over it at render
+ * time, so a colour costs nothing in art and nothing in registry entries. The tint index lives on the base coat's
+ * faces in our own {@code vs_*} model templates, because a face with no tint index cannot be coloured at all —
+ * and it lives on <em>only</em> those faces, which is the point of §8.1's split: a dyed terminal tints its frame
+ * and keeps its screen the colour it was drawn.
  *
  * <p><b>Every block that carries the {@code color} blockstate is registered here, and that is not a detail.</b>
  * The dye gesture lives on {@link NetworkNodeBlock}, so it works on all of them; a block that took the dye,
@@ -25,9 +26,9 @@ import vstorage.registry.VSBlocks;
  * of the crafting terminal, the two benches, the resonator and the monitor. The rule now is: if the block has
  * {@link NetworkNodeBlock#COLOR}, it is in the list below.
  *
- * <p>The Armory Rack is the one deliberate omission. Its faces carry a tint index because it shares the
- * templates, but it is not a {@link NetworkNodeBlock} and has no {@code color} property at all: the rack is
- * furniture rather than wiring, and its colour is its wood.
+ * <p>The Armory Rack and the Backpack Dock are the deliberate omissions. Their base coats carry a tint index
+ * because they share the templates, but neither is a {@link NetworkNodeBlock} and neither has a {@code color}
+ * property at all: they are furniture for a gear room rather than wiring.
  *
  * <p>Client only, and deliberately so: the dye is a blockstate the server owns, and this is only how it is
  * drawn. A dedicated server never runs a line of it.
@@ -69,6 +70,16 @@ public final class VSColors {
                 VSBlocks.STORAGE_MONITOR.get(),
                 VSBlocks.IMPORT_NODE.get(),
                 VSBlocks.EXPORT_NODE.get(),
-                VSBlocks.STOCK_NODE.get());
+                VSBlocks.STOCK_NODE.get(),
+                // §4.16 — the cables take the dye too, and they are the form it shows on best: a run across a
+                // room is a coloured line, where a dyed trim in a wall is a coloured wall. Leaving them out
+                // would not be a missing feature so much as a silent one — they carry NetworkNodeBlock.COLOR
+                // like everything above, so the property would be there and simply never drawn.
+                VSBlocks.CABLE.get(),
+                VSBlocks.LINK_CABLE.get(),
+                VSBlocks.TOOL_CABLE.get(),
+                VSBlocks.IMPORT_CABLE.get(),
+                VSBlocks.EXPORT_CABLE.get(),
+                VSBlocks.STOCK_CABLE.get());
     }
 }
