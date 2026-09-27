@@ -562,7 +562,7 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 | **Chips**     | **0** — the user's call; see §5                |
 | **Model**     | `vs_cube_faced` — full cube, oriented          |
 | **Overlay**   | `overlay/rack.png`, **front only**             |
-| **Textures**  | `block/base.png` (tinted) + `overlay/rack.png` |
+| **Textures**  | `block/rack_base.png` (tinted) + `overlay/rack.png` |
 | **Slim form** | none                                           |
 
 **Shaped** · `recipe/armory_rack.json`
