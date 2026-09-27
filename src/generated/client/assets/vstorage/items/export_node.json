@@ -1,6 +1,12 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vstorage:block/export_node"
+    "model": "vstorage:block/export_node",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -25998
+      }
+    ]
   }
 }

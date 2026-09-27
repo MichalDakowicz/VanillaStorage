@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import vstorage.block.NetworkNodeBlock;
+import vstorage.cosmetic.TrimColor;
 import vstorage.registry.VSBlocks;
 
 /**
@@ -26,9 +27,12 @@ import vstorage.registry.VSBlocks;
  * of the crafting terminal, the two benches, the resonator and the monitor. The rule now is: if the block has
  * {@link NetworkNodeBlock#COLOR}, it is in the list below.
  *
- * <p>The Armory Rack and the Backpack Dock are the deliberate omissions. Their base coats carry a tint index
- * because they share the templates, but neither is a {@link NetworkNodeBlock} and neither has a {@code color}
- * property at all: they are furniture for a gear room rather than wiring.
+ * <p>The Armory Rack and the Backpack Dock take no dye: neither is a {@link NetworkNodeBlock} and neither has a
+ * {@code color} property at all, because they are furniture for a gear room rather than wiring. They still get a
+ * tint source, a constant one. They used to be left out entirely, which was harmless while "undyed" meant white and
+ * a missing tint source drew the texture unchanged; since undyed became copper ({@link TrimColor#UNDYED_TINT}), a
+ * block with no source draws the near-grey texture itself, and a rack would have been the one grey block in a
+ * copper room.
  *
  * <p>Client only, and deliberately so: the dye is a blockstate the server owns, and this is only how it is
  * drawn. A dedicated server never runs a line of it.
@@ -81,5 +85,8 @@ public final class VSColors {
                 VSBlocks.IMPORT_CABLE.get(),
                 VSBlocks.EXPORT_CABLE.get(),
                 VSBlocks.STOCK_CABLE.get());
+
+        BlockTintSource undyed = state -> TrimColor.UNDYED_TINT;
+        event.register(List.of(undyed), VSBlocks.ARMORY_RACK.get(), VSBlocks.BACKPACK_DOCK.get());
     }
 }

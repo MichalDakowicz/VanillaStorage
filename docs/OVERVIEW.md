@@ -1078,7 +1078,12 @@ so a run of six chests reads as one shape.
 No emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes readable from 8 blocks. No
 hardcoded colours; all sprites in standard paths for resource packs. **The base coat is drawn undyed** — it
 carries the tint index and the dye is multiplied over it at render time, so a saturated base coat cannot be dyed
-convincingly. **The overlays carry no tint index at all**, which is the point of the split: a dyed terminal tints
+convincingly. **Undyed is copper**, and that is a tint too: an undyed block multiplies the same near-grey texture
+by `TrimColor.UNDYED_TINT` rather than drawing it unchanged. Copper drawn into the texture was the alternative, and
+it loses because a multiply only darkens — blue over copper is a near-black purple. It also makes White a real
+dye (pale steel) instead of one that looked like no dye at all. Block item icons, the Armory Rack and the Backpack
+Dock carry the same constant, so nothing undyed is ever the grey texture itself. **The overlays carry no tint
+index at all**, which is the point of the split: a dyed terminal tints
 its frame and keeps its screen the colour it was drawn. See `docs/TEXTURES.md` for the full inventory and the
 per-face detail.
 

@@ -1,6 +1,12 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vstorage:block/storage_link"
+    "model": "vstorage:block/storage_link",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -25998
+      }
+    ]
   }
 }

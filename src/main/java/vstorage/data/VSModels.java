@@ -7,6 +7,7 @@ import net.minecraft.client.data.models.ItemModelGenerators;
 import net.minecraft.client.data.models.ModelProvider;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
+import net.minecraft.client.data.models.model.ItemModelUtils;
 import net.minecraft.client.data.models.model.ModelTemplate;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
@@ -23,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import vstorage.VanillaStorage;
 import vstorage.block.ArmoryRackBlock;
 import vstorage.cosmetic.FaceMask;
+import vstorage.cosmetic.TrimColor;
 import vstorage.block.StorageMonitorBlock;
 import vstorage.block.StorageTerminalBlock;
 import vstorage.registry.VSBlocks;
@@ -125,35 +127,30 @@ public class VSModels extends ModelProvider {
         // Every icon is the placed model. That works because a block is baked with the overlay it was designed
         // with rather than with all six: an oriented block's overlay is on its model's north face, which is the
         // face vanilla's own block/block gui transform turns towards you — the same reason a furnace icon shows
-        // its front.
-        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_TRIM.get(), blockModel("storage_trim"));
-        blockModels.registerSimpleItemModel(VSBlocks.STORAGE_LINK.get(), blockModel("storage_link"));
-        blockModels.registerSimpleItemModel(VSBlocks.NETWORK_HUB.get(), blockModel("network_hub"));
-        blockModels.registerSimpleItemModel(VSBlocks.TOOL_LINK.get(), blockModel("tool_link"));
-        blockModels.registerSimpleItemModel(VSBlocks.RESONATOR.get(), blockModel("resonator"));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.BEACON_UPLINK.get(), blockModel("beacon_uplink"));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.ECHO_ANCHOR.get(), blockModel("echo_anchor"));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.STORAGE_MONITOR.get(), blockModel("storage_monitor"));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.STORAGE_TERMINAL.get(), blockModel("storage_terminal"));
-        blockModels.registerSimpleItemModel(
-                VSBlocks.CRAFTING_TERMINAL.get(), blockModel("crafting_terminal"));
-        blockModels.registerSimpleItemModel(VSBlocks.ARMORY_RACK.get(), blockModel("armory_rack"));
-        blockModels.registerSimpleItemModel(VSBlocks.BACKPACK_DOCK.get(), blockModel("backpack_dock"));
-        blockModels.registerSimpleItemModel(VSBlocks.ARTISAN_BENCH.get(), blockModel("artisan_bench"));
-        blockModels.registerSimpleItemModel(VSBlocks.SALVAGE_BENCH.get(), blockModel("salvage_bench"));
-        blockModels.registerSimpleItemModel(VSBlocks.IMPORT_NODE.get(), blockModel("import_node"));
-        blockModels.registerSimpleItemModel(VSBlocks.EXPORT_NODE.get(), blockModel("export_node"));
-        blockModels.registerSimpleItemModel(VSBlocks.STOCK_NODE.get(), blockModel("stock_node"));
-        blockModels.registerSimpleItemModel(VSBlocks.CABLE.get(), blockModel("cable"));
-        blockModels.registerSimpleItemModel(VSBlocks.LINK_CABLE.get(), blockModel("link_cable"));
-        blockModels.registerSimpleItemModel(VSBlocks.TOOL_CABLE.get(), blockModel("tool_cable"));
-        blockModels.registerSimpleItemModel(VSBlocks.IMPORT_CABLE.get(), blockModel("import_cable"));
-        blockModels.registerSimpleItemModel(VSBlocks.EXPORT_CABLE.get(), blockModel("export_cable"));
-        blockModels.registerSimpleItemModel(VSBlocks.STOCK_CABLE.get(), blockModel("stock_cable"));
+        // its front. See blockItem for why each one also carries a tint.
+        this.blockItem(blockModels, VSBlocks.STORAGE_TRIM.get(), blockModel("storage_trim"));
+        this.blockItem(blockModels, VSBlocks.STORAGE_LINK.get(), blockModel("storage_link"));
+        this.blockItem(blockModels, VSBlocks.NETWORK_HUB.get(), blockModel("network_hub"));
+        this.blockItem(blockModels, VSBlocks.TOOL_LINK.get(), blockModel("tool_link"));
+        this.blockItem(blockModels, VSBlocks.RESONATOR.get(), blockModel("resonator"));
+        this.blockItem(blockModels, VSBlocks.BEACON_UPLINK.get(), blockModel("beacon_uplink"));
+        this.blockItem(blockModels, VSBlocks.ECHO_ANCHOR.get(), blockModel("echo_anchor"));
+        this.blockItem(blockModels, VSBlocks.STORAGE_MONITOR.get(), blockModel("storage_monitor"));
+        this.blockItem(blockModels, VSBlocks.STORAGE_TERMINAL.get(), blockModel("storage_terminal"));
+        this.blockItem(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), blockModel("crafting_terminal"));
+        this.blockItem(blockModels, VSBlocks.ARMORY_RACK.get(), blockModel("armory_rack"));
+        this.blockItem(blockModels, VSBlocks.BACKPACK_DOCK.get(), blockModel("backpack_dock"));
+        this.blockItem(blockModels, VSBlocks.ARTISAN_BENCH.get(), blockModel("artisan_bench"));
+        this.blockItem(blockModels, VSBlocks.SALVAGE_BENCH.get(), blockModel("salvage_bench"));
+        this.blockItem(blockModels, VSBlocks.IMPORT_NODE.get(), blockModel("import_node"));
+        this.blockItem(blockModels, VSBlocks.EXPORT_NODE.get(), blockModel("export_node"));
+        this.blockItem(blockModels, VSBlocks.STOCK_NODE.get(), blockModel("stock_node"));
+        this.blockItem(blockModels, VSBlocks.CABLE.get(), blockModel("cable"));
+        this.blockItem(blockModels, VSBlocks.LINK_CABLE.get(), blockModel("link_cable"));
+        this.blockItem(blockModels, VSBlocks.TOOL_CABLE.get(), blockModel("tool_cable"));
+        this.blockItem(blockModels, VSBlocks.IMPORT_CABLE.get(), blockModel("import_cable"));
+        this.blockItem(blockModels, VSBlocks.EXPORT_CABLE.get(), blockModel("export_cable"));
+        this.blockItem(blockModels, VSBlocks.STOCK_CABLE.get(), blockModel("stock_cable"));
 
         for (vstorage.crafting.CraftingUpgrade upgrade : vstorage.crafting.CraftingUpgrade.all()) {
             itemModels.generateFlatItem(VSItems.upgrade(upgrade).get(), ModelTemplates.FLAT_ITEM);
@@ -313,6 +310,18 @@ public class VSModels extends ModelProvider {
     /** §8.1 — one transparent 16x16 per role, in its own folder so "is this quad an overlay" is a path test. */
     private static Material overlay(String role) {
         return new Material(VanillaStorage.id("block/" + FaceMask.OVERLAY_TEXTURE_FOLDER + "/" + role));
+    }
+
+    /**
+     * A block's item model: its placed model, with the undyed copper multiplied over the base coat.
+     *
+     * <p>A block item is never dyed — the dye is a blockstate, and a broken block drops undyed — so the icon is
+     * always the undyed look, which since the generated base coat is copper ({@link TrimColor#UNDYED_TINT}), not the texture as
+     * drawn. An item model with no tint source draws a tint-index quad unmultiplied, so without this every block in
+     * the inventory would be the near-grey texture while the same block placed was copper.
+     */
+    private void blockItem(BlockModelGenerators blockModels, Block block, Identifier model) {
+        blockModels.registerSimpleTintedItemModel(block, model, ItemModelUtils.constantTint(TrimColor.UNDYED_TINT));
     }
 
     private static Identifier blockModel(String name) {
