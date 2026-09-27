@@ -15,16 +15,17 @@ join itself (§8.6):
 
 |                | Round 3 | After §8.2 | After §8.1 | **Now** |
 | -------------- | ------- | ---------- | ---------- | -------------- |
-| Block textures | 405     | 27         | 17         | **22**         |
+| Block textures | 405     | 27         | 17         | **27**         |
 | Block models   | 255     | 17         | 23         | **34 generated + 1 cable item** |
 | Templates      | 3       | 3          | 8          | **10**         |
 | Recipes        | ~90     | 30         | 43         | **45**         |
 
-The 22 block textures are five connected base-coat tiles, a borderless copper building
-tile, a narrow Rack frame, and fifteen role overlays. The decorative Base Coat Block, Slab and Stairs use the same building tile and
-vanilla slab/stair geometry. Their surfaces meet without a frame line. They carry no network state.
+The 27 block textures are five connected base-coat tiles, six copper building tiles,
+a narrow Rack frame, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
+and joins adjacent full blocks and double slabs into one outline. Half slabs and Stairs use the matching borderless center field
+on vanilla geometry. They carry no network state.
 
-**All thirty-five are drawn by code.** Each group has
+**All forty are drawn by code.** Each group has
 a script in `tools/` that writes it, and the scripts are the source — to change a texture, change the script and
 re-run it (§6 below). The placeholders derived from the old oak set are gone, and with them the two files this
 section used to call knowingly wrong: the Wireless Crafting Terminal is now an oak handset with an amber grid
@@ -34,8 +35,8 @@ rather than a copy of the plain one's iron and cyan, and the Paint Brush is draw
 block multiplies it by `TrimColor.UNDYED_TINT` — the same multiply a dye does. Drawing copper into the texture
 was the obvious alternative and it is the one that loses: a multiply only darkens, so blue over copper comes out a
 near-black purple. Block item icons carry the same constant tint (`VSModels.blockItem`), and so does the Backpack
-Dock, which takes no dye. The Armory Rack uses vanilla oak planks under a narrow spruce rim; the Base Coat building tile
-(`block/base_building.png`) is baked in copper.
+Dock, which takes no dye. The Armory Rack uses vanilla oak planks under a narrow spruce rim; the six Base Coat
+building tiles are baked in copper.
 
 **Rotated blocks are uvlocked.** Without it a Y rotation turned a terminal's top and bottom faces with the block,
 so two terminals facing opposite ways drew one frame lit from the left beside one lit from the right, and the
@@ -88,14 +89,17 @@ and, at an inside corner, per quarter of a face — from the neighbours a block 
 | `block/base/column.png`    | left and right         | a vertical run                                          |
 | `block/base/interior.png`  | nothing                | buried in a wall                                        |
 | `block/base/corner.png`    | the corner elbows only | an inside corner, the frame turning round a notch        |
-| `block/base_building.png`  | no frame               | decorative full block, slab and stairs; copper baked in |
-| `block/rack_frame.png`     | thin outer rim         | Armory Rack over vanilla oak planks, all six faces      |
+| `block/base_building.png`        | no frame               | decorative slab and stairs; copper baked in         |
+| `block/base_building_framed.png` | all four edges         | decorative full block; copper baked in              |
+| `block/base_building/*.png`      | connected variants     | adjacent decorative full blocks; copper baked in    |
+| `block/rack_frame.png`           | thin outer rim         | Armory Rack over vanilla oak planks, all six faces  |
 
 All five carry `tintindex: 0` by inheritance — they are drawn on the same quads, so the dye multiplies over
 whichever tile got chosen — and all five are on all six faces of every template.
 
-**`block/base.png` is the only one a model or a resource pack has to know about.** The other four reach the atlas
-through **`assets/minecraft/atlases/blocks.json`**, because nothing references them at bake time. A pack that
+**`block/base.png` is the only functional base-coat tile a model or a resource pack has to know about.** The other
+four, plus the decorative block's four connected variants, reach the atlas through
+**`assets/minecraft/atlases/blocks.json`**, because nothing references them at bake time. A pack that
 replaces only `base.png` gets a mod whose lone blocks are repainted and whose walls are not, which is a legible
 half-way state rather than a crash.
 
@@ -206,12 +210,12 @@ they are not part of any texture, and `overlay/monitor.png` is the background th
 | --------------------------- | ------ |
 | Base coat — authored        | 1      |
 | Base coat — derived (§8.6)  | 4      |
-| Building tile                | 1      |
+| Building tiles               | 6      |
 | Rack frame                   | 1      |
 | Role overlays               | 15     |
-| **Block textures**          | **22** |
+| **Block textures**          | **27** |
 | Item textures (below)       | 13     |
-| **Everything**              | **35** |
+| **Everything**              | **40** |
 
 ---
 
@@ -345,7 +349,7 @@ Pillow and nothing else. Each can also be run on its own:
 
 | Script                                | Writes                                   | Notes                                                                 |
 | ------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
-| `tools/generate_base_coat.py`         | `block/base.png`, `block/base/*.png`, `block/base_building.png`, `block/rack_frame.png` | the five tiles, copper building tile and rack rim |
+| `tools/generate_base_coat.py`         | `block/base.png`, `block/base/*.png`, `block/base_building*.png`, `block/base_building/*.png`, `block/rack_frame.png` | five tiles, six copper building tiles, rack rim |
 | `tools/generate_overlays.py`          | `block/overlay/*.png`                    | its `OVERLAYS` table lists all role marks           |
 | `tools/generate_items.py`             | `item/*.png`                             | the upgrades share one card; the handsets share one body              |
 | `tools/generate_texture_preview.py`   | `docs/texture-preview.png`               | nothing ships from it — see below                                     |
@@ -358,7 +362,7 @@ shows on the sheet is one the game will draw. It is not proof — lighting, ambi
 game's — which is why lane 1E of the test plan exists.
 
 **Why scripts and not an editor.** A palette change, a frame profile, or a new block's overlay is an edit and a
-re-run instead of thirty-five files touched by hand; and a set that has to stay mutually consistent (five tiles,
+re-run instead of forty files touched by hand; and a set that has to stay mutually consistent (five tiles,
 five upgrade cards, two handsets) stays consistent because it is one function. Shapes where procedure loses — a
 twelve-pixel cog, a sword on the diagonal — are written as explicit pixels or small ASCII stamps in the script,
 which is still the source.

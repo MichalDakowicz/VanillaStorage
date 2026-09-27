@@ -1,14 +1,18 @@
 package vstorage.cosmetic;
 
 import java.util.Arrays;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import vstorage.block.CableBlock;
 import vstorage.block.NetworkNodeBlock;
 import vstorage.network.PaintView;
+import vstorage.registry.VSBlocks;
 
 /**
  * Which of a block's eighteen neighbours its base coat joins (OVERVIEW §8.6).
@@ -19,8 +23,9 @@ import vstorage.network.PaintView;
  * quadrant's diagonal neighbour is a cube <em>edge</em> neighbour: the six faces and the twelve edges are read,
  * the eight corners never are.
  *
- * <p><b>The join test is dye equality, and that is the whole of it.</b> §8.6 asks for a frame that continues only
- * between blocks on one network, and for the neighbours this class looks at that reduces to the dye:
+ * <p><b>For functional blocks, the join test is dye equality.</b> §8.6 asks for a frame that continues only
+ * between blocks on one network, and for those neighbours this class looks at that reduces to the dye.
+ * Decorative full blocks and double slabs have no dye or network state; they join only the same building material.
  *
  * <ul>
  *   <li>{@code NetworkGraphData.connects} joins two <em>face-adjacent</em> positions unless a cable cut separates
@@ -123,13 +128,26 @@ public final class BaseCoatJoin {
             return NONE;
         }
         TrimColor mine = state.getValue(NetworkNodeBlock.COLOR);
+        return scan(pos, neighbour -> joins(level, neighbour, mine, anyPaint));
+    }
+
+    /** Decorative full blocks and double slabs join without joining a functional network or partial-height shape. */
+    public static int buildingNeighbourhood(BlockGetter level, BlockPos pos) {
+        return scan(pos, neighbour -> {
+            BlockState other = level.getBlockState(neighbour);
+            return other.is(VSBlocks.BASE_COAT_BLOCK.get())
+                    || other.is(VSBlocks.BASE_COAT_SLAB.get()) && other.getValue(SlabBlock.TYPE) == SlabType.DOUBLE;
+        });
+    }
+
+    private static int scan(BlockPos pos, Predicate<BlockPos> joins) {
         Direction[] directions = Direction.values();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         int bits = NONE;
 
         for (Direction direction : directions) {
             cursor.setWithOffset(pos, direction);
-            if (joins(level, cursor, mine, anyPaint)) {
+            if (joins.test(cursor)) {
                 bits |= 1 << direction.get3DDataValue();
             }
         }
@@ -141,7 +159,7 @@ public final class BaseCoatJoin {
                 }
                 cursor.setWithOffset(pos, directions[first]);
                 cursor.move(directions[second]);
-                if (joins(level, cursor, mine, anyPaint)) {
+                if (joins.test(cursor)) {
                     bits |= 1 << (FACE_BITS + index);
                 }
             }

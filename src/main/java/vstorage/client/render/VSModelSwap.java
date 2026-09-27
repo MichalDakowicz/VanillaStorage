@@ -3,7 +3,9 @@ package vstorage.client.render;
 import java.util.Map;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import vstorage.block.NetworkNodeBlock;
@@ -35,6 +37,9 @@ public final class VSModelSwap {
                 models.computeIfPresent(state, (ignored, baked) -> new CableModel(baked));
             } else if (isPaintable(state.getBlock())) {
                 models.computeIfPresent(state, (ignored, baked) -> new PaintedBlockModel(baked));
+            } else if (state.is(VSBlocks.BASE_COAT_BLOCK.get())
+                    || state.is(VSBlocks.BASE_COAT_SLAB.get()) && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE) {
+                models.computeIfPresent(state, (ignored, baked) -> new BuildingCoatModel(baked));
             }
         }
     }

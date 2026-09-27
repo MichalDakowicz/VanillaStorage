@@ -31,6 +31,8 @@ U_NEG, U_POS, V_NEG, V_POS = 1, 2, 4, 8
 UNEG_VNEG, UPOS_VNEG, UNEG_VPOS, UPOS_VPOS = 16, 32, 64, 128
 QUADRANT_TILE = [ISOLATED, ROW, COLUMN, CORNER, ISOLATED, ROW, COLUMN, INTERIOR]
 TILE_FILE = ["base", "base/interior", "base/column", "base/row", "base/corner"]
+BUILDING_TILE_FILE = ["base_building_framed", "base_building/interior", "base_building/column",
+                      "base_building/row", "base_building/corner"]
 
 
 def quadrant_tile(ring: int, pos_u: bool, pos_v: bool) -> int:
@@ -95,14 +97,15 @@ def vanilla_oak() -> Image.Image:
 
 # -- composition ------------------------------------------------------------------------------------------------
 
-def wall(layout: list[str], dyes: dict[str, int], overlays: dict[str, str] | None = None) -> Image.Image:
+def wall(layout: list[str], dyes: dict[str, int], overlays: dict[str, str] | None = None,
+         tile_files: list[str] = TILE_FILE) -> Image.Image:
     """A flat wall of block faces at 1 texel = 1 pixel.
 
     ``layout`` is rows of characters; ``.`` is empty, a lower-case letter is a plain block whose dye group is that
     letter (blocks join only within a group, as they join only with the same dye in game), and a character listed
     in ``overlays`` is a block of group ``a`` carrying that overlay, drawn untinted on top as the model does.
     """
-    tiles = [load(f"block/{name}.png") for name in TILE_FILE]
+    tiles = [load(f"block/{name}.png") for name in tile_files]
     grid: dict[tuple[int, int], str] = {}
     marks: dict[tuple[int, int], str] = {}
     for y, row in enumerate(layout):
@@ -175,6 +178,15 @@ def main() -> None:
     for i, name in enumerate(TILE_FILE):
         strip.paste(load(f"block/{name}.png"), (i * 16, 0))
     sections.append(("base coat as drawn, before any tint: lone / interior / column / row / corner", scaled(strip, 8)))
+
+    building = Image.new("RGBA", (80, 32))
+    building.paste(load("block/base_building_framed.png"), (0, 0))
+    building.paste(wall(["aa", "aa"], {"a": 0xFFFFFF}, tile_files=BUILDING_TILE_FILE), (16, 0))
+    interior = load("block/base_building.png")
+    for y in range(2):
+        for x in range(2):
+            building.paste(interior, (48 + x * 16, y * 16))
+    sections.append(("building forms: bordered lone block / 2x2 joined full blocks / slab-stair field", scaled(building, 6)))
 
     joined = wall(WALL, {"a": DYES["undyed"], "b": DYES["undyed"], "c": DYES["undyed"]})
     dyed = wall(WALL, {"a": DYES["light_blue"], "b": DYES["red"], "c": DYES["lime"]})

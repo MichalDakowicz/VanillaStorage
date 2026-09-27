@@ -1176,8 +1176,10 @@ PowerShell deriver that stripped edges off the old flat placeholder is deleted.
 
 Players can craft the default copper base material as a Base Coat Block, then craft matching slabs and stairs.
 These three are ordinary building blocks: they have no wiring, dye or paint state and do not join the network.
-They use one borderless, repeating copper tile on all faces so their exposed surfaces meet without a frame line.
-The tile is derived from the same brushed field as §8.6. Functional blocks keep the framed connected coat.
+An isolated full block keeps the base-coat border; adjacent full blocks and double slabs join their frame into one outline.
+Slabs and stairs use the borderless center field, so their exposed surfaces meet without extra frame lines.
+All six copper tiles derive from the same brushed field as §8.6.
+Functional blocks keep the framed connected coat.
 
 All cables keep branching world models (§4.16); their inventory models show straight segments because
 there are no neighbours in an inventory. Tool Links receive the same block tint source as other dyeable nodes,

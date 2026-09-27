@@ -267,21 +267,27 @@ def rack_frame() -> Sprite:
     return s
 
 
+def copper_baked(tile: Sprite) -> Sprite:
+    """Bake the undyed copper tint into a decorative tile without network state."""
+    building = Sprite()
+    for y in range(16):
+        for x in range(16):
+            red, green, blue, alpha = tile.get(x, y)
+            building.px(x, y, (red, green * 154 // 255, blue * 114 // 255, alpha))
+    return building
+
+
 def main() -> None:
     base_tiles = tiles()
     for name, sprite in base_tiles.items():
         sprite.save(f"block/{name}.png")
-    # Building forms use the borderless tile on every face. Its 16-pixel period meets across full blocks,
-    # half-height slabs and stair corners; baking the undyed copper keeps these ordinary blocks free of a tint
-    # source or network state while matching the default coat on functional blocks.
-    building = Sprite()
-    for y in range(16):
-        for x in range(16):
-            red, green, blue, alpha = base_tiles["base/interior"].get(x, y)
-            building.px(x, y, (red, green * 154 // 255, blue * 114 // 255, alpha))
-    building.save("block/base_building.png")
+    # Full blocks show the familiar base-coat border. Slab and stair surfaces share its seamless center field.
+    copper_baked(base_tiles["base/interior"]).save("block/base_building.png")
+    copper_baked(base_tiles["base"]).save("block/base_building_framed.png")
+    for name in ("interior", "column", "row", "corner"):
+        copper_baked(base_tiles[f"base/{name}"]).save(f"block/base_building/{name}.png")
     rack_frame().save("block/rack_frame.png")
-    print("wrote 5 base-coat tiles, building material and rack frame")
+    print("wrote 5 base-coat tiles, 6 building materials and rack frame")
 
 
 if __name__ == "__main__":

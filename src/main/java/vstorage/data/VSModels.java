@@ -73,6 +73,7 @@ public class VSModels extends ModelProvider {
     /** §8.1 — the one texture every block in the mod shares. */
     private static final Material BASE_COAT = new Material(VanillaStorage.id("block/base"));
     private static final Material BUILDING_COAT = new Material(VanillaStorage.id("block/base_building"));
+    private static final Material BUILDING_FRAMED = new Material(VanillaStorage.id("block/base_building_framed"));
 
     /** §4.13 — the rack is built from planks, so its base uses the vanilla wood texture directly. */
     private static final Material RACK_BASE = new Material(Identifier.fromNamespaceAndPath("minecraft", "block/oak_planks"));
@@ -187,12 +188,12 @@ public class VSModels extends ModelProvider {
     private static final ModelTemplate VS_CUBE = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cube")), Optional.empty(), BASE);
 
-    /** Borderless, block-aligned material lets slabs and stairs meet the full decorative block without a rim. */
+    /** Full blocks keep the base-coat border; slab and stair faces use the matching center field. */
     private void buildingForms(BlockModelGenerators blockModels) {
         Block full = VSBlocks.BASE_COAT_BLOCK.get();
         Block slab = VSBlocks.BASE_COAT_SLAB.get();
         Block stairs = VSBlocks.BASE_COAT_STAIRS.get();
-        TextureMapping cube = TextureMapping.cube(BUILDING_COAT);
+        TextureMapping cube = TextureMapping.cube(BUILDING_FRAMED);
         TextureMapping shaped = new TextureMapping()
                 .put(TextureSlot.BOTTOM, BUILDING_COAT)
                 .put(TextureSlot.TOP, BUILDING_COAT)
