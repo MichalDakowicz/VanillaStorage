@@ -569,19 +569,19 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│    Copper     │     Iron      │    Copper     │
+│    #planks    │     Iron      │    #planks    │
 ├───────────────┼───────────────┼───────────────┤
 │     Iron      │     Chest     │     Iron      │
 ├───────────────┼───────────────┼───────────────┤
-│    Copper     │     Iron      │    Copper     │
+│    #planks    │     Iron      │    #planks    │
 └───────────────┴───────────────┴───────────────┘
 ```
 
-| Legend | Item                     | ×   |
-| ------ | ------------------------ | --- |
-| Copper | `minecraft:copper_ingot` | 4   |
-| Iron   | `minecraft:iron_ingot`   | 4   |
-| Chest  | `#chest`                 | 1   |
+| Legend  | Item                   | ×   |
+| ------- | ---------------------- | --- |
+| #planks | `#planks`              | 4   |
+| Iron    | `minecraft:iron_ingot` | 4   |
+| Chest   | `#chest`               | 1   |
 
 **No chip, deliberately — the rack is a better chest before it is a network block.** It is the only block in the mod you can craft and place with nothing else built, and the argument for it is the one that makes a chest a chest: the rack's own job is holding non-stackables densely, and the network is what makes that job _reachable_ rather than what makes it work. Four copper, four iron and a chest buys the furniture; a Storage Link touching it buys the indexing. See §5 — this reverses the verdict that section used to carry.
 
