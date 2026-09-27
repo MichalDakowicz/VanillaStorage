@@ -2,6 +2,7 @@
   "variants": {
     "facing=east": {
       "model": "vstorage:block/armory_rack",
+      "uvlock": true,
       "y": 90
     },
     "facing=north": {
@@ -9,10 +10,12 @@
     },
     "facing=south": {
       "model": "vstorage:block/armory_rack",
+      "uvlock": true,
       "y": 180
     },
     "facing=west": {
       "model": "vstorage:block/armory_rack",
+      "uvlock": true,
       "y": 270
     }
   }

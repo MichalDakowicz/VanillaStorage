@@ -1081,8 +1081,9 @@ carries the tint index and the dye is multiplied over it at render time, so a sa
 convincingly. **Undyed is copper**, and that is a tint too: an undyed block multiplies the same near-grey texture
 by `TrimColor.UNDYED_TINT` rather than drawing it unchanged. Copper drawn into the texture was the alternative, and
 it loses because a multiply only darkens — blue over copper is a near-black purple. It also makes White a real
-dye (pale steel) instead of one that looked like no dye at all. Block item icons, the Armory Rack and the Backpack
-Dock carry the same constant, so nothing undyed is ever the grey texture itself. **The overlays carry no tint
+dye (pale steel) instead of one that looked like no dye at all. Block item icons and the Backpack Dock carry the same
+constant, so nothing undyed is ever the grey texture itself — except the **Armory Rack**, which is made of planks
+and so has a wooden base of its own, drawn in colour and never tinted (§4.13 furniture, not wiring). **The overlays carry no tint
 index at all**, which is the point of the split: a dyed terminal tints
 its frame and keeps its screen the colour it was drawn. See `docs/TEXTURES.md` for the full inventory and the
 per-face detail.
@@ -1164,7 +1165,7 @@ components on every merge, so the id is not stable enough to key a mesh on.
 
 #### Where the art stands
 
-All five tiles are drawn, as a set, by `tools/generate_base_coat.py`: a 3-pixel bevelled frame round a seamless
+All five tiles are drawn, as a set, by `tools/generate_base_coat.py`: a 2-pixel bevelled frame round a seamless
 brushed field, with every tile cropped out of one render of a small wall so that no quadrant can disagree with its
 neighbour. `docs/TEXTURES.md` §2.1 and §6 say how, and why the reference's diagonal "strike" was taken out. The
 PowerShell deriver that stripped edges off the old flat placeholder is deleted.

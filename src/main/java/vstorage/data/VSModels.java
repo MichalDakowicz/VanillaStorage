@@ -12,6 +12,7 @@ import net.minecraft.client.data.models.model.ModelTemplate;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
 import net.minecraft.client.data.models.model.TextureSlot;
+import net.minecraft.client.renderer.block.dispatch.VariantMutator;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -19,6 +20,7 @@ import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import org.jspecify.annotations.Nullable;
 import vstorage.VanillaStorage;
@@ -71,6 +73,9 @@ public class VSModels extends ModelProvider {
     /** §8.1 — the one texture every block in the mod shares. */
     private static final Material BASE_COAT = new Material(VanillaStorage.id("block/base"));
 
+    /** §4.13 — the Armory Rack's wooden base, from tools/generate_base_coat.py. Never tinted, never joined. */
+    private static final Material RACK_BASE = new Material(VanillaStorage.id("block/base_wood"));
+
     private static final TextureSlot BASE = TextureSlot.create("base");
     private static final TextureSlot OVERLAY = TextureSlot.create("overlay");
 
@@ -96,7 +101,9 @@ public class VSModels extends ModelProvider {
         // what tells the two apart in a wall.
         this.orientable(blockModels, VSBlocks.STORAGE_TERMINAL.get(), StorageTerminalBlock.FACING, "terminal");
         this.orientable(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), StorageTerminalBlock.FACING, "crafting");
-        this.orientable(blockModels, VSBlocks.ARMORY_RACK.get(), ArmoryRackBlock.FACING, "rack");
+        // §4.13 — the rack is built from planks, so its base is wood rather than the copper base coat, drawn in
+        // colour and untinted (see its item model below, and VSColors for why it has no tint source).
+        this.orientable(blockModels, VSBlocks.ARMORY_RACK.get(), ArmoryRackBlock.FACING, "rack", RACK_BASE);
         // §4.9, docs/TEXTURES.md §4.1 — a bracket rather than a cube, so the pack in it is visible from across
         // a room. Its own template, and the only block in the mod whose shape is not a cube or a plate.
         this.dock(blockModels);
@@ -138,7 +145,9 @@ public class VSModels extends ModelProvider {
         this.blockItem(blockModels, VSBlocks.STORAGE_MONITOR.get(), blockModel("storage_monitor"));
         this.blockItem(blockModels, VSBlocks.STORAGE_TERMINAL.get(), blockModel("storage_terminal"));
         this.blockItem(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), blockModel("crafting_terminal"));
-        this.blockItem(blockModels, VSBlocks.ARMORY_RACK.get(), blockModel("armory_rack"));
+        // The one untinted icon: the rack's wooden base is drawn in its own colours, so copper over it would be
+        // copper-stained wood.
+        blockModels.registerSimpleItemModel(VSBlocks.ARMORY_RACK.get(), blockModel("armory_rack"));
         this.blockItem(blockModels, VSBlocks.BACKPACK_DOCK.get(), blockModel("backpack_dock"));
         this.blockItem(blockModels, VSBlocks.ARTISAN_BENCH.get(), blockModel("artisan_bench"));
         this.blockItem(blockModels, VSBlocks.SALVAGE_BENCH.get(), blockModel("salvage_bench"));
@@ -229,14 +238,35 @@ public class VSModels extends ModelProvider {
      */
     private void orientable(
             BlockModelGenerators blockModels, Block block, EnumProperty<Direction> facing, String role) {
+        this.orientable(blockModels, block, facing, role, BASE_COAT);
+    }
+
+    /**
+     * The four-way rotation, <b>with uvlock</b> on every turned facing.
+     *
+     * <p>Without uvlock a Y rotation turns the top and bottom faces' UVs with the block, so a terminal facing south
+     * has its top face upside down relative to one facing north. The base coat is lit from the top-left and its
+     * brushed field has a direction, so two such blocks side by side drew a frame lit on the left beside one lit
+     * on the right, and a field that stopped dead at the seam instead of continuing — found by the user on a
+     * joined run of top faces. A rotation-symmetric frame was the suggested fix and it would only have fixed half:
+     * the field would still not continue across a quarter-turned neighbour. uvlock keeps the up and down faces
+     * aligned to the world whatever the facing, which fixes both, and leaves the side faces — and so the front
+     * overlay — as they were, because a Y rotation never turns a side face's v axis.
+     */
+    private void orientable(
+            BlockModelGenerators blockModels,
+            Block block,
+            EnumProperty<Direction> facing,
+            String role,
+            Material base) {
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                         block,
-                        BlockModelGenerators.plainVariant(create(VS_CUBE_FACED, block, role, blockModels)))
+                        BlockModelGenerators.plainVariant(create(VS_CUBE_FACED, block, role, base, blockModels)))
                 .with(PropertyDispatch.modify(facing)
                         .select(Direction.NORTH, BlockModelGenerators.NOP)
-                        .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)
-                        .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180)
-                        .select(Direction.WEST, BlockModelGenerators.Y_ROT_270)));
+                        .select(Direction.EAST, BlockModelGenerators.Y_ROT_90.then(BlockModelGenerators.UV_LOCK))
+                        .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180.then(BlockModelGenerators.UV_LOCK))
+                        .select(Direction.WEST, BlockModelGenerators.Y_ROT_270.then(BlockModelGenerators.UV_LOCK))));
     }
 
     /** §4.9 — a back plate, two arms and a shelf, with the role overlay on the plate you see through the gap. */
@@ -265,8 +295,23 @@ public class VSModels extends ModelProvider {
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                         block,
                         BlockModelGenerators.plainVariant(create(VS_CUBE_FACED, block, role, blockModels)))
-                .with(BlockModelGenerators.ROTATION_FACING));
+                .with(ROTATION_FACING_UV_LOCKED));
     }
+
+    /**
+     * Vanilla's {@code ROTATION_FACING} with uvlock on every turned facing — see the four-way {@link #orientable}
+     * for why. For the nodes it matters on the sides too: an X rotation turns the side faces' UVs as well, so a node
+     * facing up had its four side faces lit from four different corners. The front overlay is radially symmetric
+     * (generate_overlays.py), so the one face uvlock does turn under it looks the same.
+     */
+    private static final PropertyDispatch<VariantMutator> ROTATION_FACING_UV_LOCKED =
+            PropertyDispatch.modify(BlockStateProperties.FACING)
+                    .select(Direction.DOWN, BlockModelGenerators.X_ROT_90.then(BlockModelGenerators.UV_LOCK))
+                    .select(Direction.UP, BlockModelGenerators.X_ROT_270.then(BlockModelGenerators.UV_LOCK))
+                    .select(Direction.NORTH, BlockModelGenerators.NOP)
+                    .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180.then(BlockModelGenerators.UV_LOCK))
+                    .select(Direction.WEST, BlockModelGenerators.Y_ROT_270.then(BlockModelGenerators.UV_LOCK))
+                    .select(Direction.EAST, BlockModelGenerators.Y_ROT_90.then(BlockModelGenerators.UV_LOCK));
 
     /** The dock is a bracket, so it gets its own template and the same four-way rotation a terminal has. */
     private void dock(BlockModelGenerators blockModels) {
@@ -301,9 +346,14 @@ public class VSModels extends ModelProvider {
 
     private static Identifier create(
             ModelTemplate template, Block block, String role, BlockModelGenerators blockModels) {
+        return create(template, block, role, BASE_COAT, blockModels);
+    }
+
+    private static Identifier create(
+            ModelTemplate template, Block block, String role, Material base, BlockModelGenerators blockModels) {
         return template.create(
                 block,
-                new TextureMapping().put(BASE, BASE_COAT).put(OVERLAY, overlay(role)),
+                new TextureMapping().put(BASE, base).put(OVERLAY, overlay(role)),
                 blockModels.modelOutput);
     }
 
