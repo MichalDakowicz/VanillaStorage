@@ -1671,3 +1671,13 @@ Two things in a Blockbench export do not survive the trip, both silent:
 - **`"texture_size": [32, 32]`** rescales the UVs Blockbench writes. Vanilla ignores the field and reads the
   UVs as 16x16, so every UV is out by the ratio — and an export can also emit *negative* UVs, which lands back
   on the bake failure above.
+
+## 45. Decorative slab and stair registration and datagen in 26.2
+
+Checked against `mergeWithSources_*_output.jar` before adding Base Coat building forms. `StairBlock` takes
+`(BlockState baseState, BlockBehaviour.Properties properties)`; `SlabBlock` takes only
+`(BlockBehaviour.Properties properties)`. The model generators expose
+`BlockModelGenerators.createStairs(Block, MultiVariant inner, MultiVariant straight, MultiVariant outer)`
+and `createSlab(Block, MultiVariant bottom, MultiVariant top, MultiVariant full)`. Their model templates are
+`ModelTemplates.STAIRS_INNER`, `STAIRS_STRAIGHT`, `STAIRS_OUTER`, `SLAB_BOTTOM`, and `SLAB_TOP`.
+`BlockLootSubProvider.createSlabItemTable(Block)` handles double slabs dropping two items.

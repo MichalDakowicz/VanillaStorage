@@ -213,7 +213,8 @@
             16,
             16
           ],
-          "texture": "#overlay"
+          "texture": "#base",
+          "tintindex": 0
         },
         "east": {
           "texture": "#base",

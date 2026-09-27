@@ -1,7 +1,8 @@
 {
-  "parent": "vstorage:block/vs_cube_faced",
+  "parent": "vstorage:block/vs_rack",
   "textures": {
-    "base": "vstorage:block/base_wood",
+    "base": "minecraft:block/oak_planks",
+    "frame": "vstorage:block/rack_frame",
     "overlay": "vstorage:block/overlay/rack"
   }
 }

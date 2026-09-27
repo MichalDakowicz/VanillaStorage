@@ -31,8 +31,8 @@ import vstorage.registry.VSBlocks;
  * {@code color} property at all, because they are furniture for a gear room rather than wiring. The dock still gets
  * a tint source, a constant one: since undyed became copper ({@link TrimColor#UNDYED_TINT}), a block with no source
  * draws the near-grey base coat itself, and the dock would have been the one grey block in a copper room. <b>The
- * rack deliberately has no source</b>: its base is its own wooden texture drawn in colour ({@code block/base_wood},
- * §4.13 — it is made of planks), and no source is exactly "draw the texture unchanged".
+ * rack deliberately has no source</b>: its base uses vanilla oak planks (§4.13 — it is made of planks),
+ * and no source is exactly "draw the texture unchanged".
  *
  * <p>Client only, and deliberately so: the dye is a blockstate the server owns, and this is only how it is
  * drawn. A dedicated server never runs a line of it.
@@ -63,6 +63,7 @@ public final class VSColors {
                 List.of(dye),
                 VSBlocks.STORAGE_TRIM.get(),
                 VSBlocks.STORAGE_LINK.get(),
+                VSBlocks.TOOL_LINK.get(),
                 VSBlocks.NETWORK_HUB.get(),
                 VSBlocks.STORAGE_TERMINAL.get(),
                 VSBlocks.CRAFTING_TERMINAL.get(),

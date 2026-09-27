@@ -255,68 +255,33 @@ def tiles() -> dict[str, Sprite]:
     return {name: render_region(blocks, crop) for name, (blocks, crop) in _LAYOUTS.items()}
 
 
-# ---------------------------------------------------------------------------------------------------------------
-# The Armory Rack's wooden base.
-# ---------------------------------------------------------------------------------------------------------------
-
-# Frame shades for the wood: spruce, darker than the oak boards it holds, so the rack reads as a cabinet — a frame
-# round a panel — rather than as a block of planks. Indexed like _frame_tone's answers so the profile is the metal
-# base coat's exactly, only in wood.
-_WOOD_FRAME = {
-    11: OAK[4], 10: SPRUCE[4], 9: OAK[3], 8: SPRUCE[3], 7: SPRUCE[3], 5: SPRUCE[2],
-    3: SPRUCE[2], 2: SPRUCE[1], 1: SPRUCE[0], 0: SPRUCE[0],
-}
-
-
-def wood_base() -> Sprite:
-    """``block/base_wood``: the Armory Rack's base, oak boards in a spruce frame, drawn in colour and never tinted.
-
-    The user asked for the rack to be wooden "as for its recipe" — planks, iron nuggets and a chest — where every
-    other block's frame is the copper base coat. The rack is furniture, not wiring (§4.13): it takes no dye, never
-    joins (§8.6), and cannot wear a facade (§8.3), so it needs exactly one picture and no tint. Tinting the
-    brushed-metal base coat brown was the cheaper alternative and it loses at a glance: a brown brushed metal is
-    not wood. The frame is the metal base coat's frame rendered with wood shades (same ``_band`` rule, same
-    two-pixel profile), so a rack standing beside a trim wall still has the family's silhouette.
-    """
-    sprite = Sprite()
-    rng = random.Random(413)
-
-    def inside(px: int, py: int) -> bool:
-        return 0 <= px < N and 0 <= py < N
-
-    # Three boards across the twelve-pixel field, seams under the first two, and a butt joint in each board at a
-    # different place — vanilla's own planks stagger their joints, and aligned joints read as a grid.
-    seams = {5, 9}
-    joints = {2: 9, 6: 4, 10: 11}
-    for y in range(N):
-        for x in range(N):
-            band = _band(inside, x, y)
-            if band is not None:
-                depth, normal = band
-                sprite.px(x, y, _WOOD_FRAME[_frame_tone(depth, normal, x, y)])
-                continue
-            if y in seams:
-                sprite.px(x, y, OAK[1])
-                continue
-            board = max(top for top in joints if top <= y)
-            if x == joints[board]:
-                sprite.px(x, y, OAK[2])
-                continue
-            # Grain: a slow brightness curve along each board plus a little grain per pixel, quantised to three
-            # oak tones. The top row of each board is a step lighter, the lit edge of a plank.
-            grain = math.sin((x + board * 3.7) * 0.9) * 0.6 + rng.uniform(-0.5, 0.5)
-            tone = 4 if grain > -0.45 else 3
-            if y == board and grain > -0.2:
-                tone = 5
-            sprite.px(x, y, OAK[tone])
-    return sprite
+def rack_frame() -> Sprite:
+    """Thin spruce lip over vanilla oak planks, leaving every interior wood pixel untouched."""
+    s = Sprite()
+    s.frame(0, 0, 15, 15, SPRUCE[1])
+    s.frame(1, 1, 14, 14, SPRUCE[3])
+    s.hline(1, 14, 1, OAK[4])
+    s.vline(1, 1, 14, OAK[4])
+    s.hline(1, 14, 14, SPRUCE[2])
+    s.vline(14, 1, 14, SPRUCE[2])
+    return s
 
 
 def main() -> None:
-    for name, sprite in tiles().items():
+    base_tiles = tiles()
+    for name, sprite in base_tiles.items():
         sprite.save(f"block/{name}.png")
-    wood_base().save("block/base_wood.png")
-    print("wrote 5 base-coat tiles and the rack's wooden base")
+    # Building forms use the borderless tile on every face. Its 16-pixel period meets across full blocks,
+    # half-height slabs and stair corners; baking the undyed copper keeps these ordinary blocks free of a tint
+    # source or network state while matching the default coat on functional blocks.
+    building = Sprite()
+    for y in range(16):
+        for x in range(16):
+            red, green, blue, alpha = base_tiles["base/interior"].get(x, y)
+            building.px(x, y, (red, green * 154 // 255, blue * 114 // 255, alpha))
+    building.save("block/base_building.png")
+    rack_frame().save("block/rack_frame.png")
+    print("wrote 5 base-coat tiles, building material and rack frame")
 
 
 if __name__ == "__main__":

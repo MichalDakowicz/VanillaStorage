@@ -236,12 +236,11 @@ BLOCKS = [
          ["**The only block in the mod whose recipe contains no chip**, and so the only one not gated on the "
           "network at all. §12 says it should have one; see §5."]),
         ("backpack_dock", "Backpack Dock", "§4.9 — one container item, on the network, and visibly in it.",
-         [("Chips", "1"), ("Model", "`vs_dock` — bracket: back plate, two arms, shelf"), ("Overlay", "`overlay/dock.png`, **the plate's inner face**"),
-          ("Textures", BASE + " + `overlay/dock.png`"), ("Slim form", "none")],
+         [("Chips", "1"), ("Model", "`vs_dock` — bracket: back plate, two arms, shelf"), ("Overlay", "none; rendered pack identifies dock"),
+          ("Textures", BASE), ("Slim form", "none")],
          ["backpack_dock"],
          ["The pack itself is rendered by `BackpackDockRenderer` at two-thirds size, three pixels into the "
-          "bracket — no texture involved. `overlay/dock.png` is what you see *behind* it through the gap, so it "
-          "must read with a backpack sitting in front of it."]),
+          "bracket. The bracket uses only the base coat."]),
     ]),
     ("nodes", "2.5 Automation nodes — the only blocks that move items on their own", [
         ("import_node", "Import Node", "§4.7 — pulls from the container it faces into the network.",

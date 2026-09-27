@@ -39,22 +39,21 @@ def chip() -> Sprite:
 def manual() -> Sprite:
     """Storage Manual: a copper-bound book with the link's amethyst eye on the cover.
 
-    Copper rather than vanilla's leather brown so it is *this mod's* book at a glance, and the eye because the
-    Storage Link is the first block the manual teaches.
+    Copper rather than vanilla's leather brown so it is *this mod's* book at a glance, and a little network
+    diagram because the manual first teaches how the blocks connect.
     """
     s = Sprite()
-    # Page edges show along the right and bottom, as on vanilla's book.
+    # A network diagram on copper binding, rather than a miniature screen: the manual teaches wiring.
     s.rect(5, 3, 12, 13, PAPER[4])
-    for y in range(4, 13, 2):
-        s.hline(6, 12, y, PAPER[3])
-    shade(s, rect_mask(3, 2, 11, 12), COPPER, 3, outline=0)
-    s.vline(4, 3, 11, COPPER[2])
-    for y in (4, 10):
-        s.px(4, y, GOLD[4])
-    shade(s, rect_mask(6, 5, 9, 8, chamfer=1), IRON, 4, outline=0)
-    s.rect(7, 6, 8, 7, AMETHYST[4])
-    s.px(7, 6, AMETHYST[6])
-    s.px(10, 3, COPPER[5])
+    s.hline(6, 12, 13, PAPER[2])
+    shade(s, rect_mask(3, 2, 11, 12, chamfer=1), COPPER, 3, outline=0)
+    s.vline(4, 3, 11, COPPER[5])
+    s.line(6, 9, 9, 6, GOLD[4])
+    s.line(7, 10, 10, 10, GOLD[3])
+    for x, y in ((6, 9), (9, 6), (10, 10)):
+        s.px(x, y, AMETHYST[6])
+    s.px(4, 4, GOLD[5])
+    s.px(4, 10, GOLD[5])
     s.outline(darken=0.4)
     return s
 
@@ -125,30 +124,24 @@ def config_card() -> Sprite:
 def _handset(body, fill: int) -> Sprite:
     """The wireless terminal's handset, shared by both so they read as one family (see module docstring)."""
     s = Sprite()
-    # The antenna first, so the body's outline closes over its foot. The pearl sits *on* the antenna: the first
-    # draft floated it a pixel off the body, and at hotbar size a detached pixel reads as dirt, not as a part.
-    s.vline(10, 1, 2, IRON[2])
-    s.rect(10, 0, 11, 1, PEARL[3])
-    s.px(10, 0, PEARL[4])
-    s.px(11, 1, PEARL[1])
-    shade(s, rect_mask(4, 3, 11, 15, chamfer=1), body, fill, outline=0)
-    s.rect(5, 5, 10, 10, SCREEN[2])
-    s.hline(5, 10, 5, SCREEN[1])
-    s.vline(5, 5, 10, SCREEN[1])
-    for x in (6, 9):
-        s.rect(x, 12, x, 13, body[1])
-    s.px(8, 13, body[1])
+    s.vline(11, 2, 4, IRON[2])
+    s.rect(10, 1, 11, 2, PEARL[3])
+    s.px(10, 1, PEARL[4])
+    shade(s, rect_mask(3, 3, 12, 14, chamfer=1), body, fill, outline=0)
+    s.rect(5, 5, 10, 10, SCREEN[1])
+    s.hline(5, 10, 5, SCREEN[0])
+    s.hline(6, 9, 12, body[1])
+    s.px(7, 13, body[1])
+    s.px(9, 13, body[1])
     return s
 
 
 def wireless_terminal() -> Sprite:
     """Wireless Terminal (§4.12): an iron handset, the Storage Terminal's cyan list on its screen."""
     s = _handset(IRON, 4)
-    for y, icon in ((6, GOLD[4]), (8, EMERALD[4])):
+    for y, icon in ((6, GOLD[4]), (8, EMERALD[4]), (10, AMETHYST[5])):
         s.px(6, y, icon)
         s.hline(8, 9, y, SCREEN[5])
-    s.px(6, 10, AMETHYST[5])
-    s.px(8, 10, SCREEN[5])
     return s
 
 
@@ -160,10 +153,8 @@ def wireless_crafting_terminal() -> Sprite:
     """
     s = _handset(OAK, 3)
     for gy in (6, 8, 10):
-        for gx in (6, 8):
-            s.px(gx, gy, AMBER[3])
-    s.px(10, 8, AMBER[5])
-    s.px(8, 8, AMBER[5])
+        for gx in (6, 8, 10):
+            s.px(gx, gy, AMBER[5] if (gx, gy) == (8, 8) else AMBER[3])
     return s
 
 

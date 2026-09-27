@@ -1,7 +1,7 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vstorage:block/cable",
+    "model": "vstorage:block/cable_item",
     "tints": [
       {
         "type": "minecraft:constant",

@@ -945,8 +945,8 @@ It is now two layers, composited by the model:
 
 A decorated face gets two quads at the same coordinates rather than one: the base coat, then the overlay a hair
 proud of it. Vanilla does exactly this for a lit furnace's front. It costs one extra quad per decorated face,
-which is nothing against a chunk mesh, and it takes the mod from 405 block textures to **seventeen** — one base
-coat and sixteen role overlays — with a new block costing **one** file instead of thirty.
+which is nothing against a chunk mesh, and it replaces 405 block textures with one shared base coat and small
+role overlays. A new network block costs **one** overlay file instead of thirty.
 
 Three things fall out of the split that could not be done before it:
 
@@ -1082,8 +1082,8 @@ convincingly. **Undyed is copper**, and that is a tint too: an undyed block mult
 by `TrimColor.UNDYED_TINT` rather than drawing it unchanged. Copper drawn into the texture was the alternative, and
 it loses because a multiply only darkens — blue over copper is a near-black purple. It also makes White a real
 dye (pale steel) instead of one that looked like no dye at all. Block item icons and the Backpack Dock carry the same
-constant, so nothing undyed is ever the grey texture itself — except the **Armory Rack**, which is made of planks
-and so has a wooden base of its own, drawn in colour and never tinted (§4.13 furniture, not wiring). **The overlays carry no tint
+constant, so nothing undyed is ever the grey texture itself — except the **Armory Rack**, which uses vanilla oak
+planks under a thin spruce rim and is never tinted (§4.13 furniture, not wiring). **The overlays carry no tint
 index at all**, which is the point of the split: a dyed terminal tints
 its frame and keeps its screen the colour it was drawn. See `docs/TEXTURES.md` for the full inventory and the
 per-face detail.
@@ -1171,6 +1171,17 @@ neighbour. `docs/TEXTURES.md` §2.1 and §6 say how, and why the reference's dia
 PowerShell deriver that stripped edges off the old flat placeholder is deleted.
 
 ---
+
+### 8.7 Decorative base coat forms
+
+Players can craft the default copper base material as a Base Coat Block, then craft matching slabs and stairs.
+These three are ordinary building blocks: they have no wiring, dye or paint state and do not join the network.
+They use one borderless, repeating copper tile on all faces so their exposed surfaces meet without a frame line.
+The tile is derived from the same brushed field as §8.6. Functional blocks keep the framed connected coat.
+
+All cables keep branching world models (§4.16); their inventory models show straight segments because
+there are no neighbours in an inventory. Tool Links receive the same block tint source as other dyeable nodes,
+so their exposed base coat draws copper by default and the chosen dye when painted.
 
 ## 9. Sophisticated integration
 

@@ -16,11 +16,13 @@ to change with it; the table is short enough to compare by eye.
 from __future__ import annotations
 
 import sys
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 from PIL import Image, ImageDraw, ImageFont
 
-from vs_art import ROOT, TEXTURES, opacity
+from vs_art import OAK, ROOT, TEXTURES, opacity
 
 # -- BaseCoatTile, ported ---------------------------------------------------------------------------------------
 
@@ -82,6 +84,15 @@ def load(relative: str) -> Image.Image:
     return Image.open(TEXTURES / relative).convert("RGBA")
 
 
+def vanilla_oak() -> Image.Image:
+    """Preview the rack using Minecraft's actual oak planks when the dev jar exists."""
+    for jar in (ROOT / "build/moddev/artifacts").glob("minecraft-patched-*-merged.jar"):
+        with ZipFile(jar) as archive:
+            data = archive.read("assets/minecraft/textures/block/oak_planks.png")
+        return Image.open(BytesIO(data)).convert("RGBA")
+    return Image.new("RGBA", (16, 16), OAK[3])
+
+
 # -- composition ------------------------------------------------------------------------------------------------
 
 def wall(layout: list[str], dyes: dict[str, int], overlays: dict[str, str] | None = None) -> Image.Image:
@@ -116,8 +127,8 @@ def wall(layout: list[str], dyes: dict[str, int], overlays: dict[str, str] | Non
             face.paste(tile.crop(box), box[:2])
         face = tint(face, dyes.get(group, 0xFFFFFF))
         if marks.get((x, y)) == "rack":
-            # The Armory Rack is the one block on its own base: wood, untinted, never joined (VSModels.RACK_BASE).
-            face = load("block/base_wood.png")
+            face = vanilla_oak()
+            face.alpha_composite(load("block/rack_frame.png"))
         if (x, y) in marks:
             face.alpha_composite(load(f"block/overlay/{marks[(x, y)]}.png"))
         out.paste(face, (x * 16, y * 16))
@@ -147,7 +158,7 @@ WALL = [
     "aaaaa...",
 ]
 
-OVERLAY_ROLES = ["terminal", "crafting", "bench", "salvage", "rack", "dock", "import", "export", "stock",
+OVERLAY_ROLES = ["terminal", "crafting", "bench", "salvage", "rack", "import", "export", "stock",
                  "monitor", "link", "hub", "tool_link", "resonator", "uplink", "anchor"]
 
 ITEMS = ["storage_chip", "storage_manual", "tuner", "paint_brush", "config_card", "wireless_terminal",

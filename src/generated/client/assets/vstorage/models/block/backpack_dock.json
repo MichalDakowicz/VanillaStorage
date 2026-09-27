@@ -1,7 +1,6 @@
 {
   "parent": "vstorage:block/vs_dock",
   "textures": {
-    "base": "vstorage:block/base",
-    "overlay": "vstorage:block/overlay/dock"
+    "base": "vstorage:block/base"
   }
 }

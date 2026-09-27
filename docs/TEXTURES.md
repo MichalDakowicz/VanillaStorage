@@ -13,20 +13,18 @@ updated, the file is what is wrong.
 **The fifteen frame materials are gone** (§8.2), then the base coat landed (§8.1), then the base coat learned to
 join itself (§8.6):
 
-|                | Round 3 | After §8.2 | After §8.1 | **Now (§8.6)** |
+|                | Round 3 | After §8.2 | After §8.1 | **Now** |
 | -------------- | ------- | ---------- | ---------- | -------------- |
-| Block textures | 405     | 27         | 17         | **21**         |
-| Block models   | 255     | 17         | 23         | **23**         |
-| Templates      | 3       | 3          | 8          | **8**          |
-| Recipes        | ~90     | 30         | 43         | **43**         |
+| Block textures | 405     | 27         | 17         | **22**         |
+| Block models   | 255     | 17         | 23         | **34 generated + 1 cable item** |
+| Templates      | 3       | 3          | 8          | **10**         |
+| Recipes        | ~90     | 30         | 43         | **45**         |
 
-Twenty-one files, and they are **one base coat in five tiles plus sixteen role overlays**. A new block still costs
-one file: an overlay. The base coat is shared by every block in the mod, so redrawing it redraws the whole set at
-once — which is the point, and also the reason the user chose to pick it last, once the recipes are final. §8.6
-raised the base coat's own cost from one file to five, and left every other number alone: the four extra tiles are
-chosen at render time, so no model names them and no model had to change.
+The 22 block textures are five connected base-coat tiles, a borderless copper building
+tile, a narrow Rack frame, and fifteen role overlays. The decorative Base Coat Block, Slab and Stairs use the same building tile and
+vanilla slab/stair geometry. Their surfaces meet without a frame line. They carry no network state.
 
-**All thirty-five are drawn, by code, and none of them by hand in an editor or by an image model.** Each group has
+**All thirty-five are drawn by code.** Each group has
 a script in `tools/` that writes it, and the scripts are the source — to change a texture, change the script and
 re-run it (§6 below). The placeholders derived from the old oak set are gone, and with them the two files this
 section used to call knowingly wrong: the Wireless Crafting Terminal is now an oak handset with an amber grid
@@ -36,8 +34,8 @@ rather than a copy of the plain one's iron and cyan, and the Paint Brush is draw
 block multiplies it by `TrimColor.UNDYED_TINT` — the same multiply a dye does. Drawing copper into the texture
 was the obvious alternative and it is the one that loses: a multiply only darkens, so blue over copper comes out a
 near-black purple. Block item icons carry the same constant tint (`VSModels.blockItem`), and so does the Backpack
-Dock, which takes no dye. **The Armory Rack is the exception**: it is built from planks, so it has a wooden base of its
-own (`block/base_wood.png`, §2.1), drawn in colour, with no tint source and an untinted icon.
+Dock, which takes no dye. The Armory Rack uses vanilla oak planks under a narrow spruce rim; the Base Coat building tile
+(`block/base_building.png`) is baked in copper.
 
 **Rotated blocks are uvlocked.** Without it a Y rotation turned a terminal's top and bottom faces with the block,
 so two terminals facing opposite ways drew one frame lit from the left beside one lit from the right, and the
@@ -90,7 +88,8 @@ and, at an inside corner, per quarter of a face — from the neighbours a block 
 | `block/base/column.png`    | left and right         | a vertical run                                          |
 | `block/base/interior.png`  | nothing                | buried in a wall                                        |
 | `block/base/corner.png`    | the corner elbows only | an inside corner, the frame turning round a notch        |
-| `block/base_wood.png`      | all four edges, in wood | the Armory Rack only — untinted, never joined            |
+| `block/base_building.png`  | no frame               | decorative full block, slab and stairs; copper baked in |
+| `block/rack_frame.png`     | thin outer rim         | Armory Rack over vanilla oak planks, all six faces      |
 
 All five carry `tintindex: 0` by inheritance — they are drawn on the same quads, so the dye multiplies over
 whichever tile got chosen — and all five are on all six faces of every template.
@@ -137,27 +136,26 @@ above for why that number is the useful one.
 | ----------------------- | --------------------------------------- | ------------------------ | -------- | ------------------------------------------------ |
 | `overlay/terminal.png`  | Storage Terminal (§4.4)                 | front                    | 55%      | iron housing, cyan item list, keys               |
 | `overlay/crafting.png`  | Crafting Terminal (§4.5)                | front                    | 55%      | oak housing, amber 3×3 grid and result           |
-| `overlay/bench.png`     | Artisan Bench (§4.6)                    | front                    | 42%      | iron cog, gold hub, amethyst eye                 |
-| `overlay/salvage.png`   | Salvage Bench (§4.14)                   | front                    | 41%      | grindstone wheel in dark wood legs, sparks       |
-| `overlay/rack.png`      | Armory Rack (§4.13)                     | front                    | 27%      | two crossed swords, steel guards (on wood)       |
-| `overlay/dock.png`      | Backpack Dock (§4.9)                    | the bracket's back plate | 42%      | stitched leather backing, two brass hooks        |
-| `overlay/import.png`    | Import Node (§4.7), Import Cable        | front, **six-way**       | 52%      | iron port, green triangles pointing in           |
-| `overlay/export.png`    | Export Node (§4.7), Export Cable        | front, **six-way**       | 52%      | iron port, amber triangles pointing out          |
-| `overlay/stock.png`     | Stock Node (§4.7), Stock Cable          | front, **six-way**       | 52%      | as export in lapis, mouth filled to a level      |
+| `overlay/bench.png`     | Artisan Bench (§4.6)                    | front                    | 19%      | hammer over workpiece and table                  |
+| `overlay/salvage.png`   | Salvage Bench (§4.14)                   | front                    | 33%      | split gear above collection tray                |
+| `overlay/rack.png`      | Armory Rack (§4.13)                     | front                    | 26%      | breastplate and upright blade (on wood)         |
+| `overlay/import.png`    | Import Node (§4.7), Import Cable        | front, **six-way**       | 34%      | iron socket and green inward marks               |
+| `overlay/export.png`    | Export Node (§4.7), Export Cable        | front, **six-way**       | 34%      | iron socket and amber outward marks              |
+| `overlay/stock.png`     | Stock Node (§4.7), Stock Cable          | front, **six-way**       | 34%      | iron socket and blue fill level                  |
 | `overlay/monitor.png`   | Storage Monitor (§4.8)                  | the two large faces      | **100%** | dark glass in an iron bezel — opaque on purpose  |
-| `overlay/link.png`      | Storage Link (§4.2), Link Cable (§4.16) | all six                  | 20%      | small iron coupling, amethyst eye                |
-| `overlay/hub.png`       | Network Hub (§4.1)                      | all six                  | 47%      | gold rim, obsidian, amethyst star                |
-| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16)   | all six                  | 16%      | a socket with one brass pin, four rivets — no plate, so the dye shows |
-| `overlay/resonator.png` | Resonator (§4.11)                       | all six                  | 47%      | concentric amethyst rings                        |
-| `overlay/uplink.png`    | Beacon Uplink (§4.11)                   | all six                  | 55%      | obsidian, beacon crystal, beam as four rays      |
-| `overlay/anchor.png`    | Echo Anchor (§4.11)                     | all six                  | 55%      | reinforced deepslate, sculk eye                  |
+| `overlay/link.png`      | Storage Link (§4.2), Link Cable (§4.16) | all six                  | 17%      | paired chain eyes and amethyst junction          |
+| `overlay/hub.png`       | Network Hub (§4.1)                      | all six                  | 36%      | gold compass rose and amethyst center            |
+| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16)   | all six                  | 11%      | open brass socket; dye shows through             |
+| `overlay/resonator.png` | Resonator (§4.11)                       | all six                  | 22%      | open amethyst wave arcs                          |
+| `overlay/uplink.png`    | Beacon Uplink (§4.11)                   | all six                  | 21%      | beacon beam rising from obsidian                 |
+| `overlay/anchor.png`    | Echo Anchor (§4.11)                     | all six                  | 34%      | round deepslate setting and sculk eye            |
 
-_16 files._
+_15 files._
 
 **The Storage Trim and the plain Cable have no overlay at all.** They are the base coat and nothing else, which is
 both what wiring should look like and what makes a facade read best on them. **No cable form has art of its own** —
 §4.16's whole cheapness argument is that a Link Cable is a Storage Link, so it wears the link's marking on a
-slimmer model.
+slimmer model. All six cable item models are straight segments; placed cables still grow arms to neighbours.
 
 **Why six of these have no front face**, and it is a design decision rather than an omission: a Resonator's range
 is a sphere, an uplink's beacon can be in any direction, and which neighbour a Tool Link adopted is decided by
@@ -178,13 +176,15 @@ link and three nodes keep their identity there — the amethyst eye, the brass p
 | Template                  | Shape                           | Overlay faces          | Blocks                                                                      |
 | ------------------------- | ------------------------------- | ---------------------- | --------------------------------------------------------------------------- |
 | `vs_cube.json`            | full cube                       | none                   | Storage Trim                                                                |
-| `vs_cube_faced.json`      | full cube                       | model north            | Terminal, Crafting Terminal, both benches, Armory Rack, and the three nodes |
+| `vs_cube_faced.json`      | full cube                       | model north            | Terminal, Crafting Terminal, both benches and the three nodes |
+| `vs_rack.json`            | oak cube with spruce rim        | model north            | Armory Rack |
 | `vs_cube_faced_all.json`  | full cube                       | all six                | Link, Hub, Tool Link, Resonator, Uplink, Anchor                             |
 | `vs_monitor.json`         | plate, `z=14`→`16`              | the two large faces    | Storage Monitor                                                             |
-| `vs_dock.json`            | bracket: plate, two arms, shelf | the plate's inner face | Backpack Dock                                                               |
+| `vs_dock.json`            | bracket: plate, two arms, shelf | none                   | Backpack Dock                                                               |
 | `vs_cable.json`           | six-pixel core, arm per face    | none                   | Cable                                                                       |
 | `vs_cable_faced.json`     | the same                        | core's north face      | Import / Export / Stock Cable                                               |
 | `vs_cable_faced_all.json` | the same                        | all six of the core    | Link Cable, Tool Cable                                                      |
+| `vs_cable_item_faced.json` | straight inventory segment      | around the center      | Link, Tool, Import, Export, Stock Cable items                               |
 
 `particle` is `#base` on all four, so break and step particles take the base coat's colours — and follow the
 donor's instead while a facade is on.
@@ -206,8 +206,10 @@ they are not part of any texture, and `overlay/monitor.png` is the background th
 | --------------------------- | ------ |
 | Base coat — authored        | 1      |
 | Base coat — derived (§8.6)  | 4      |
-| Role overlays               | 16     |
-| **Block textures**          | **21** |
+| Building tile                | 1      |
+| Rack frame                   | 1      |
+| Role overlays               | 15     |
+| **Block textures**          | **22** |
 | Item textures (below)       | 13     |
 | **Everything**              | **35** |
 
@@ -260,7 +262,8 @@ and which needed no new art. It also needed the dock's block entity to start syn
 marks a chunk for saving and tells no client, which is the same mistake the facade sync made in the same round.
 
 The silhouette came second: `block/vs_dock.json` is a back plate three pixels deep against the wall, two
-two-pixel arms and a shelf across the bottom, with `overlay/dock.png` on the plate you see through the gap. It
+two-pixel arms and a shelf across the bottom. The model carries no role overlay; the pack itself supplies the
+dock's identity. It
 needed a matching collision shape on `BackpackDockBlock` — a dock you can walk through the middle of while it
 looks solid is the same class of bug §4.16 avoids by making a facaded cable a full cube — and `noOcclusion` on the
 block, since a bracket does not fill its block for the light engine. **No new textures**, exactly as proposed.
@@ -342,8 +345,8 @@ Pillow and nothing else. Each can also be run on its own:
 
 | Script                                | Writes                                   | Notes                                                                 |
 | ------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
-| `tools/generate_base_coat.py`         | `block/base.png`, `block/base/*.png`, `block/base_wood.png` | the five tiles, cut from one render (§2.1), and the rack's wood base |
-| `tools/generate_overlays.py`          | `block/overlay/*.png`                    | its `OVERLAYS` table says what each must be told apart from           |
+| `tools/generate_base_coat.py`         | `block/base.png`, `block/base/*.png`, `block/base_building.png`, `block/rack_frame.png` | the five tiles, copper building tile and rack rim |
+| `tools/generate_overlays.py`          | `block/overlay/*.png`                    | its `OVERLAYS` table lists all role marks           |
 | `tools/generate_items.py`             | `item/*.png`                             | the upgrades share one card; the handsets share one body              |
 | `tools/generate_texture_preview.py`   | `docs/texture-preview.png`               | nothing ships from it — see below                                     |
 | `tools/vs_art.py`                     | —                                        | shared palettes (vanilla materials) and pixel helpers                 |

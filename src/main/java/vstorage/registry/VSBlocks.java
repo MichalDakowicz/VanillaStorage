@@ -3,7 +3,9 @@ package vstorage.registry;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -52,6 +54,22 @@ public final class VSBlocks {
                     .strength(2.5F)
                     .sound(SoundType.COPPER)
                     .requiresCorrectToolForDrops());
+
+    /** Decorative forms of the shared base material. They carry no network state or dye property. */
+    public static final DeferredBlock<Block> BASE_COAT_BLOCK = registerWithItem(
+            "base_coat_block", Block::new,
+            properties -> properties.mapColor(MapColor.COLOR_ORANGE).strength(2.5F)
+                    .sound(SoundType.COPPER).requiresCorrectToolForDrops());
+
+    public static final DeferredBlock<SlabBlock> BASE_COAT_SLAB = registerWithItem(
+            "base_coat_slab", SlabBlock::new,
+            properties -> properties.mapColor(MapColor.COLOR_ORANGE).strength(2.5F)
+                    .sound(SoundType.COPPER).requiresCorrectToolForDrops());
+
+    public static final DeferredBlock<StairBlock> BASE_COAT_STAIRS = registerWithItem(
+            "base_coat_stairs", properties -> new StairBlock(BASE_COAT_BLOCK.get().defaultBlockState(), properties),
+            properties -> properties.mapColor(MapColor.COLOR_ORANGE).strength(2.5F)
+                    .sound(SoundType.COPPER).requiresCorrectToolForDrops());
 
     /** OVERVIEW §4.2 — one per cluster; adopts the whole touching mass it is placed against. */
     public static final DeferredBlock<StorageLinkBlock> STORAGE_LINK = registerWithItem(

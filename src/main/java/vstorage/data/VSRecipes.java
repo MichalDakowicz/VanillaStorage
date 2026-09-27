@@ -149,6 +149,28 @@ public class VSRecipes extends RecipeProvider {
                 .unlockedBy("has_copper", this.has(Items.COPPER_INGOT))
                 .save(this.output);
 
+        // Decorative base material shares the copper finish but carries no network connection.
+        this.shaped(RecipeCategory.BUILDING_BLOCKS, VSBlocks.BASE_COAT_BLOCK.get(), 8)
+                .define('C', Items.COPPER_INGOT)
+                .define('S', Items.SMOOTH_STONE)
+                .pattern("CSC")
+                .pattern("SSS")
+                .pattern("CSC")
+                .unlockedBy("has_copper", this.has(Items.COPPER_INGOT))
+                .save(this.output);
+        this.shaped(RecipeCategory.BUILDING_BLOCKS, VSBlocks.BASE_COAT_SLAB.get(), 6)
+                .define('B', VSBlocks.BASE_COAT_BLOCK.get())
+                .pattern("BBB")
+                .unlockedBy("has_base_coat", this.has(VSBlocks.BASE_COAT_BLOCK.get()))
+                .save(this.output);
+        this.shaped(RecipeCategory.BUILDING_BLOCKS, VSBlocks.BASE_COAT_STAIRS.get(), 4)
+                .define('B', VSBlocks.BASE_COAT_BLOCK.get())
+                .pattern("B  ")
+                .pattern("BB ")
+                .pattern("BBB")
+                .unlockedBy("has_base_coat", this.has(VSBlocks.BASE_COAT_BLOCK.get()))
+                .save(this.output);
+
         // §4.16 — the six cable forms, each convertible with the block it is the thin form of.
         this.cableForm(VSBlocks.STORAGE_TRIM.get(), VSBlocks.CABLE.get());
         this.cableForm(VSBlocks.STORAGE_LINK.get(), VSBlocks.LINK_CABLE.get());

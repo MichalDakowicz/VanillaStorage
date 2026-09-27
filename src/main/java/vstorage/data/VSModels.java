@@ -35,7 +35,7 @@ import vstorage.registry.VSItems;
 /**
  * Blockstates and models.
  *
- * <p><b>Every block in the mod is one shared base coat plus at most one role overlay (OVERVIEW §8.1).</b> There
+ * <p><b>Every network block is one shared base coat plus at most one role overlay (OVERVIEW §8.1).</b> There
  * is no per-block frame texture and no variant dispatch left: a block is {@code vs_cube} if it is undecorated
  * wiring and {@code vs_cube_faced} if it has a role, and the only thing that differs between two faced blocks is
  * which overlay sprite the mapping names. That is what took the mod from 405 block textures to seventeen, and it
@@ -72,18 +72,22 @@ public class VSModels extends ModelProvider {
 
     /** §8.1 — the one texture every block in the mod shares. */
     private static final Material BASE_COAT = new Material(VanillaStorage.id("block/base"));
+    private static final Material BUILDING_COAT = new Material(VanillaStorage.id("block/base_building"));
 
-    /** §4.13 — the Armory Rack's wooden base, from tools/generate_base_coat.py. Never tinted, never joined. */
-    private static final Material RACK_BASE = new Material(VanillaStorage.id("block/base_wood"));
+    /** §4.13 — the rack is built from planks, so its base uses the vanilla wood texture directly. */
+    private static final Material RACK_BASE = new Material(Identifier.fromNamespaceAndPath("minecraft", "block/oak_planks"));
+    private static final Material RACK_FRAME = new Material(VanillaStorage.id("block/rack_frame"));
 
     private static final TextureSlot BASE = TextureSlot.create("base");
+    private static final TextureSlot FRAME = TextureSlot.create("frame");
     private static final TextureSlot OVERLAY = TextureSlot.create("overlay");
 
     @Override
     protected void registerModels(BlockModelGenerators blockModels, ItemModelGenerators itemModels) {
-        // §3.2 — the only undecorated block in the mod. A trim is the base coat and nothing else, which is also
+        // §3.2 — the undecorated network block. A trim is the base coat and nothing else, which is also
         // what makes it the block a facade reads best on.
         this.plain(blockModels, VSBlocks.STORAGE_TRIM.get());
+        this.buildingForms(blockModels);
 
         // Cube blocks with a role. Their overlay shows on all six faces by default because there is no front to
         // point at: a Resonator's radius is a sphere, an uplink's beacon can be in any direction, and which
@@ -101,9 +105,8 @@ public class VSModels extends ModelProvider {
         // what tells the two apart in a wall.
         this.orientable(blockModels, VSBlocks.STORAGE_TERMINAL.get(), StorageTerminalBlock.FACING, "terminal");
         this.orientable(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), StorageTerminalBlock.FACING, "crafting");
-        // §4.13 — the rack is built from planks, so its base is wood rather than the copper base coat, drawn in
-        // colour and untinted (see its item model below, and VSColors for why it has no tint source).
-        this.orientable(blockModels, VSBlocks.ARMORY_RACK.get(), ArmoryRackBlock.FACING, "rack", RACK_BASE);
+        // §4.13 — vanilla oak planks under a narrow spruce rim, untinted (see VSColors).
+        this.rack(blockModels);
         // §4.9, docs/TEXTURES.md §4.1 — a bracket rather than a cube, so the pack in it is visible from across
         // a room. Its own template, and the only block in the mod whose shape is not a cube or a plate.
         this.dock(blockModels);
@@ -131,10 +134,10 @@ public class VSModels extends ModelProvider {
         this.sixWayCable(blockModels, VSBlocks.EXPORT_CABLE.get(), "export");
         this.sixWayCable(blockModels, VSBlocks.STOCK_CABLE.get(), "stock");
 
-        // Every icon is the placed model. That works because a block is baked with the overlay it was designed
+        // Full-block icons use the placed model. That works because a block is baked with the overlay it was designed
         // with rather than with all six: an oriented block's overlay is on its model's north face, which is the
         // face vanilla's own block/block gui transform turns towards you — the same reason a furnace icon shows
-        // its front. See blockItem for why each one also carries a tint.
+        // its front. Cable icons below use straight segments instead. See blockItem for the constant tint.
         this.blockItem(blockModels, VSBlocks.STORAGE_TRIM.get(), blockModel("storage_trim"));
         this.blockItem(blockModels, VSBlocks.STORAGE_LINK.get(), blockModel("storage_link"));
         this.blockItem(blockModels, VSBlocks.NETWORK_HUB.get(), blockModel("network_hub"));
@@ -145,8 +148,7 @@ public class VSModels extends ModelProvider {
         this.blockItem(blockModels, VSBlocks.STORAGE_MONITOR.get(), blockModel("storage_monitor"));
         this.blockItem(blockModels, VSBlocks.STORAGE_TERMINAL.get(), blockModel("storage_terminal"));
         this.blockItem(blockModels, VSBlocks.CRAFTING_TERMINAL.get(), blockModel("crafting_terminal"));
-        // The one untinted icon: the rack's wooden base is drawn in its own colours, so copper over it would be
-        // copper-stained wood.
+        // The one untinted icon: vanilla oak planks already carry their color.
         blockModels.registerSimpleItemModel(VSBlocks.ARMORY_RACK.get(), blockModel("armory_rack"));
         this.blockItem(blockModels, VSBlocks.BACKPACK_DOCK.get(), blockModel("backpack_dock"));
         this.blockItem(blockModels, VSBlocks.ARTISAN_BENCH.get(), blockModel("artisan_bench"));
@@ -154,12 +156,13 @@ public class VSModels extends ModelProvider {
         this.blockItem(blockModels, VSBlocks.IMPORT_NODE.get(), blockModel("import_node"));
         this.blockItem(blockModels, VSBlocks.EXPORT_NODE.get(), blockModel("export_node"));
         this.blockItem(blockModels, VSBlocks.STOCK_NODE.get(), blockModel("stock_node"));
-        this.blockItem(blockModels, VSBlocks.CABLE.get(), blockModel("cable"));
-        this.blockItem(blockModels, VSBlocks.LINK_CABLE.get(), blockModel("link_cable"));
-        this.blockItem(blockModels, VSBlocks.TOOL_CABLE.get(), blockModel("tool_cable"));
-        this.blockItem(blockModels, VSBlocks.IMPORT_CABLE.get(), blockModel("import_cable"));
-        this.blockItem(blockModels, VSBlocks.EXPORT_CABLE.get(), blockModel("export_cable"));
-        this.blockItem(blockModels, VSBlocks.STOCK_CABLE.get(), blockModel("stock_cable"));
+        // A placed cable grows arms toward neighbours. Its inventory icon has no neighbours, so show one line.
+        this.blockItem(blockModels, VSBlocks.CABLE.get(), blockModel("cable_item"));
+        this.cableItem(blockModels, VSBlocks.LINK_CABLE.get(), "link");
+        this.cableItem(blockModels, VSBlocks.TOOL_CABLE.get(), "tool_link");
+        this.cableItem(blockModels, VSBlocks.IMPORT_CABLE.get(), "import");
+        this.cableItem(blockModels, VSBlocks.EXPORT_CABLE.get(), "export");
+        this.cableItem(blockModels, VSBlocks.STOCK_CABLE.get(), "stock");
 
         for (vstorage.crafting.CraftingUpgrade upgrade : vstorage.crafting.CraftingUpgrade.all()) {
             itemModels.generateFlatItem(VSItems.upgrade(upgrade).get(), ModelTemplates.FLAT_ITEM);
@@ -184,9 +187,41 @@ public class VSModels extends ModelProvider {
     private static final ModelTemplate VS_CUBE = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cube")), Optional.empty(), BASE);
 
+    /** Borderless, block-aligned material lets slabs and stairs meet the full decorative block without a rim. */
+    private void buildingForms(BlockModelGenerators blockModels) {
+        Block full = VSBlocks.BASE_COAT_BLOCK.get();
+        Block slab = VSBlocks.BASE_COAT_SLAB.get();
+        Block stairs = VSBlocks.BASE_COAT_STAIRS.get();
+        TextureMapping cube = TextureMapping.cube(BUILDING_COAT);
+        TextureMapping shaped = new TextureMapping()
+                .put(TextureSlot.BOTTOM, BUILDING_COAT)
+                .put(TextureSlot.TOP, BUILDING_COAT)
+                .put(TextureSlot.SIDE, BUILDING_COAT);
+        Identifier fullModel = ModelTemplates.CUBE_ALL.create(full, cube, blockModels.modelOutput);
+        Identifier slabBottom = ModelTemplates.SLAB_BOTTOM.create(slab, shaped, blockModels.modelOutput);
+        Identifier slabTop = ModelTemplates.SLAB_TOP.create(slab, shaped, blockModels.modelOutput);
+        Identifier inner = ModelTemplates.STAIRS_INNER.create(stairs, shaped, blockModels.modelOutput);
+        Identifier straight = ModelTemplates.STAIRS_STRAIGHT.create(stairs, shaped, blockModels.modelOutput);
+        Identifier outer = ModelTemplates.STAIRS_OUTER.create(stairs, shaped, blockModels.modelOutput);
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                full, BlockModelGenerators.plainVariant(fullModel)));
+        blockModels.blockStateOutput.accept(BlockModelGenerators.createSlab(
+                slab, BlockModelGenerators.plainVariant(slabBottom), BlockModelGenerators.plainVariant(slabTop),
+                BlockModelGenerators.plainVariant(fullModel)));
+        blockModels.blockStateOutput.accept(BlockModelGenerators.createStairs(
+                stairs, BlockModelGenerators.plainVariant(inner), BlockModelGenerators.plainVariant(straight),
+                BlockModelGenerators.plainVariant(outer)));
+        blockModels.registerSimpleItemModel(full, fullModel);
+        blockModels.registerSimpleItemModel(slab, slabBottom);
+        blockModels.registerSimpleItemModel(stairs, straight);
+    }
+
     /** Base coat with the overlay on the model's north face — the one the blockstate's rotation aims. */
     private static final ModelTemplate VS_CUBE_FACED = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cube_faced")), Optional.empty(), BASE, OVERLAY);
+
+    private static final ModelTemplate VS_RACK = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_rack")), Optional.empty(), BASE, FRAME, OVERLAY);
 
     /** Base coat with the overlay on all six, for a block with no front to point at. */
     private static final ModelTemplate VS_CUBE_FACED_ALL = new ModelTemplate(
@@ -202,6 +237,15 @@ public class VSModels extends ModelProvider {
      */
     private static final ModelTemplate VS_CABLE = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cable")), Optional.empty(), BASE);
+
+    private static final ModelTemplate VS_CABLE_ITEM_FACED = new ModelTemplate(
+            Optional.of(VanillaStorage.id("block/vs_cable_item_faced")), Optional.empty(), BASE, OVERLAY);
+
+    private void cableItem(BlockModelGenerators blockModels, Block block, String role) {
+        Identifier model = VS_CABLE_ITEM_FACED.createWithSuffix(block, "_item",
+                new TextureMapping().put(BASE, BASE_COAT).put(OVERLAY, overlay(role)), blockModels.modelOutput);
+        this.blockItem(blockModels, block, model);
+    }
 
     /** A cable with its role overlay on the core's north face, aimed by the blockstate's rotation. */
     private static final ModelTemplate VS_CABLE_FACED = new ModelTemplate(
@@ -269,9 +313,23 @@ public class VSModels extends ModelProvider {
                         .select(Direction.WEST, BlockModelGenerators.Y_ROT_270.then(BlockModelGenerators.UV_LOCK))));
     }
 
-    /** §4.9 — a back plate, two arms and a shelf, with the role overlay on the plate you see through the gap. */
+    /** Oak planks stay visible through the narrow rim on every face; only the armory mark rotates to the front. */
+    private void rack(BlockModelGenerators blockModels) {
+        Block block = VSBlocks.ARMORY_RACK.get();
+        Identifier model = VS_RACK.create(block, new TextureMapping()
+                .put(BASE, RACK_BASE).put(FRAME, RACK_FRAME).put(OVERLAY, overlay("rack")), blockModels.modelOutput);
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
+                        block, BlockModelGenerators.plainVariant(model))
+                .with(PropertyDispatch.modify(ArmoryRackBlock.FACING)
+                        .select(Direction.NORTH, BlockModelGenerators.NOP)
+                        .select(Direction.EAST, BlockModelGenerators.Y_ROT_90.then(BlockModelGenerators.UV_LOCK))
+                        .select(Direction.SOUTH, BlockModelGenerators.Y_ROT_180.then(BlockModelGenerators.UV_LOCK))
+                        .select(Direction.WEST, BlockModelGenerators.Y_ROT_270.then(BlockModelGenerators.UV_LOCK))));
+    }
+
+    /** §4.9 — a back plate, two arms and a shelf. The rendered pack carries its identity. */
     private static final ModelTemplate VS_DOCK = new ModelTemplate(
-            Optional.of(VanillaStorage.id("block/vs_dock")), Optional.empty(), BASE, OVERLAY);
+            Optional.of(VanillaStorage.id("block/vs_dock")), Optional.empty(), BASE);
 
     /** A cable with no facing: the plain Cable, and the Link and Tool forms whose marking is on all six. */
     private void cable(BlockModelGenerators blockModels, Block block, @Nullable String role) {
@@ -318,7 +376,8 @@ public class VSModels extends ModelProvider {
         Block block = VSBlocks.BACKPACK_DOCK.get();
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                         block,
-                        BlockModelGenerators.plainVariant(create(VS_DOCK, block, "dock", blockModels)))
+                        BlockModelGenerators.plainVariant(VS_DOCK.create(
+                                block, new TextureMapping().put(BASE, BASE_COAT), blockModels.modelOutput)))
                 .with(PropertyDispatch.modify(vstorage.block.BackpackDockBlock.FACING)
                         .select(Direction.NORTH, BlockModelGenerators.NOP)
                         .select(Direction.EAST, BlockModelGenerators.Y_ROT_90)

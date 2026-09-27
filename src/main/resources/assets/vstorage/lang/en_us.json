@@ -55,6 +55,9 @@ All three take the same filters the Hub screen uses, all three have Always / Whi
 
 
   "block.vstorage.storage_trim": "Storage Trim",
+  "block.vstorage.base_coat_block": "Base Coat Block",
+  "block.vstorage.base_coat_slab": "Base Coat Slab",
+  "block.vstorage.base_coat_stairs": "Base Coat Stairs",
   "block.vstorage.storage_link": "Storage Link",
   "block.vstorage.network_hub": "Network Hub",
   "block.vstorage.artisan_bench": "Artisan Bench",

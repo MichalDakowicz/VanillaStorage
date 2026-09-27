@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "S": "minecraft:smooth_stone"
+  },
+  "pattern": [
+    "CSC",
+    "SSS",
+    "CSC"
+  ],
+  "result": {
+    "count": 8,
+    "id": "vstorage:base_coat_block"
+  }
+}

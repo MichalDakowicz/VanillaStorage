@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "vstorage:block/base_coat_slab"
+    },
+    "type=double": {
+      "model": "vstorage:block/base_coat_block"
+    },
+    "type=top": {
+      "model": "vstorage:block/base_coat_slab_top"
+    }
+  }
+}
