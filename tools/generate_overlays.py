@@ -163,14 +163,16 @@ def rack() -> Sprite:
         s.px(m(1), 2, IRON[1])
         s.px(m(2), 1, IRON[4])
         # The crossguard: perpendicular to the blade and two pixels thick, so it reads as metal and not as a line.
+        # Steel guard and a dark leather grip: the rack's base is oak planks (generate_base_coat.wood_base), and
+        # the first draft's gold guard and oak grip sat on oak at almost the same brightness and vanished.
         for x, y in ((12, 7), (11, 8), (8, 11), (7, 12)):
-            s.px(m(x), y, GOLD[3])
+            s.px(m(x), y, IRON[2])
         for x, y in ((11, 7), (10, 8), (8, 10), (7, 11)):
-            s.px(m(x), y, GOLD[4])
-        s.px(m(9), 9, GOLD[5])
-        s.px(m(10), 10, OAK[3])
-        s.px(m(11), 11, OAK[2])
-        s.px(m(11), 10, OAK[4])
+            s.px(m(x), y, IRON[4])
+        s.px(m(9), 9, IRON[5])
+        s.px(m(10), 10, LEATHER[2])
+        s.px(m(11), 11, LEATHER[1])
+        s.px(m(11), 10, LEATHER[3])
         s.px(m(12), 12, GOLD[4])
         s.px(m(13), 13, GOLD[2])
     return s
@@ -296,11 +298,19 @@ def hub() -> Sprite:
 
 
 def tool_link() -> Sprite:
-    """Tool Link (§4.10), and the Tool Cable's core: an iron plate with a socket a workstation plugs into."""
+    """Tool Link (§4.10), and the Tool Cable's core: a socket a workstation plugs into, set straight into the panel.
+
+    No plate behind it. The first draft mounted the socket on a ten-pixel iron plate, and since an overlay is never
+    tinted that plate stayed grey on every dye — the user's words were that the background did not catch the
+    colour. Now the only untinted parts are the socket itself and four rivets, so a dyed Tool Link is that dye
+    across its whole face, like a trim with a socket in it.
+    """
     s = Sprite()
-    shade(s, rect_mask(3, 3, 12, 12, chamfer=1), IRON, 4, outline=0)
+    # Rivets where the plate's corners were, each a lit head over a one-pixel shadow: they are what make the socket
+    # read as fitted to the block rather than painted on it.
     for x, y in ((4, 4), (11, 4), (4, 11), (11, 11)):
-        s.px(x, y, IRON[2])
+        s.px(x, y, IRON[5])
+        s.px(x + 1, y + 1, IRON[1])
     shade(s, rect_mask(5, 5, 10, 10, chamfer=1), IRON, 1, outline=0, raised=False)
     # One brass pin in a collar, like a coaxial plug. Two pins side by side were the first draft, and a dark
     # square with two bright dots in it is a face before it is a socket.

@@ -115,6 +115,9 @@ def wall(layout: list[str], dyes: dict[str, int], overlays: dict[str, str] | Non
             box = (8 if pos_u else 0, 8 if pos_v else 0, 16 if pos_u else 8, 16 if pos_v else 8)
             face.paste(tile.crop(box), box[:2])
         face = tint(face, dyes.get(group, 0xFFFFFF))
+        if marks.get((x, y)) == "rack":
+            # The Armory Rack is the one block on its own base: wood, untinted, never joined (VSModels.RACK_BASE).
+            face = load("block/base_wood.png")
         if (x, y) in marks:
             face.alpha_composite(load(f"block/overlay/{marks[(x, y)]}.png"))
         out.paste(face, (x * 16, y * 16))
