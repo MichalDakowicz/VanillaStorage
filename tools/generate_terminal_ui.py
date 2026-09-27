@@ -151,7 +151,7 @@ def place_item(image: Image.Image, art: VanillaArt, name: str, x: int, y: int) -
 
 
 def main() -> None:
-    image = Image.new("RGBA", (228, 309), (27, 34, 31, 255))
+    image = Image.new("RGBA", (249, 309), (27, 34, 31, 255))
     draw = ImageDraw.Draw(image)
     art = VanillaArt()
     try:
@@ -222,9 +222,15 @@ def main() -> None:
         # Player card uses nine columns even when the storage grid is resized wider.
         panel(draw, PANEL_LEFT, 208, 176, 101)
         art.write(image, 36, 215, "Inventory")
-        for index, letter in enumerate("HOA"):
-            panel(draw, 162 + index * 14, 213, 12, 13)
-            art.write(image, 165 + index * 14, 216, letter)
+        # Three keep-list controls on their own rail, clear of the Tool Link tabs.
+        for index, item in enumerate(("golden_helmet", "diamond_pickaxe", "torch")):
+            x, y = 231, 213 + index * 21
+            panel(draw, x, y, TILE, TILE)
+            if index != 1:
+                draw.line((x + 1, y + 2, x + 1, y + TILE - 3), fill=SELECT, width=2)
+            place_item(image, art, item, x + 1, y + 1)
+            if index == 1:
+                image.alpha_composite(Image.new("RGBA", (TILE - 2, TILE - 2), (0, 0, 0, 85)), (x + 1, y + 1))
         inset(draw, 36, 225, 166, 58)
         inset(draw, 36, 281, 166, 22)
         for row in range(3):

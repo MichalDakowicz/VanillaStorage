@@ -49,15 +49,18 @@ class TerminalGeometryTest {
         assertTrue(TerminalGeometry.panelWidth(TerminalLayout.MAX_COLUMNS) > TerminalGeometry.MIN_PANEL_WIDTH);
     }
 
-    /** The side columns are outside the card, and the whole composition is wider than the card alone. */
+    /** The scrollbar, station tabs, and keep controls stay in separate columns outside the card. */
     @Test
     void theRailAndTheScrollColumnAreOutsideTheCard() {
         for (int columns = TerminalLayout.MIN_COLUMNS; columns <= TerminalLayout.MAX_COLUMNS; columns++) {
             assertTrue(TerminalGeometry.rightLeft(columns) >= TerminalGeometry.PANEL_LEFT
                     + TerminalGeometry.panelWidth(columns));
-            assertEquals(
-                    TerminalGeometry.rightLeft(columns) + TerminalGeometry.TILE,
-                    TerminalGeometry.width(columns));
+            int keep = TerminalGeometry.keepRailLeft(columns);
+            int station = TerminalGeometry.rightLeft(columns);
+            assertTrue(keep + TerminalGeometry.TILE <= station
+                    || station + TerminalGeometry.TILE + TerminalGeometry.GAP <= keep);
+            assertTrue(TerminalGeometry.width(columns) >= keep + TerminalGeometry.TILE);
+            assertTrue(TerminalGeometry.width(columns) >= station + TerminalGeometry.TILE);
         }
     }
 

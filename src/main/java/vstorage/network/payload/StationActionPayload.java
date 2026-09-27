@@ -15,7 +15,8 @@ import vstorage.VanillaStorage;
  * carries an intent and a position and nothing else.
  *
  * <p>Asked, never pushed. A station list is a look at the world (six block reads per Tool Link), so it happens
- * when a player wants it rather than on a tick or on every index change (§10).
+ * once when terminal side tabs become visible and when the player opens the Workstations view, rather than on
+ * a tick or on every index change (§10).
  *
  * @param containerId the terminal this belongs to, so an answer for a closed screen is dropped
  * @param action      which of the two requests this is

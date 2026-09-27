@@ -284,7 +284,7 @@ final class StationOverlay {
      * the one way this could be worse than saying nothing: a row that reads as openable and refuses on click.
      * See {@code StationSession} for why the ceiling exists at all.
      */
-    private static boolean withinReach(StationEntry row) {
+    static boolean withinReach(StationEntry row) {
         net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
         if (player == null) {
             return true;

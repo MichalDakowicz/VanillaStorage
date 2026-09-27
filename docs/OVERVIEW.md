@@ -844,11 +844,15 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
   settings tile and a jobs tile are deliberately not built: the settings are client config with no screen of
   ours to open, and craft mode already opens the planner.)*
 - **The scrollbar is its own card**, outside the grid's well, so the well contains exactly the list.
-- **A tile per workstation** (§4.10), up to four, under the scrollbar. The rail's Workstations tile still opens
-  the full list, which is also where an empty or unloaded link is explained — a tile is a shortcut, and a
-  shortcut to nothing is worse than no shortcut.
-- **The keep-list letters moved into the Inventory card's header.** Three letters beside your own items say
-  "these stay with me"; the same three letters in the corner of a panel about the network said nothing.
+- **Side tabs for Crafting and Tool Link workstations** (§4.10), under the scrollbar. A Crafting Terminal keeps
+  its 3×3 as the selected first tab and shows up to three linked-station shortcuts below it; a plain terminal
+  can show four stations. The terminal asks for the list once when it opens, so the shortcuts appear without
+  first opening the Workstations view. That rail tile still opens the full list and refreshes it, including
+  empty and unloaded links. Clicking a linked station opens its real vanilla or modded menu (§4.10), while
+  clicking Crafting closes a planner or list overlay and returns to the terminal's 3×3.
+- **Keep-list icons sit beside the Inventory card.** A gold helmet keeps worn armour, a diamond pickaxe keeps
+  the hotbar, and a torch keeps the offhand during quick deposit. Selected tiles have a blue edge; disabled
+  tiles are dimmed. A separate narrow column keeps them clear of Tool Link shortcuts on shorter terminals.
 - **A status strip** under the grid: how many of the network's item types you are looking at, and chips for the
   conditions that change what the grid means — a filter is on, part of the network is unreachable, a bench is
   present.

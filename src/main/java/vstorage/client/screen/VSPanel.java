@@ -242,6 +242,24 @@ public final class VSPanel {
     }
 
     /**
+     * An item-icon tab beside a card, using the same raised outline and selected accent as the horizontal tabs.
+     *
+     * <p>The terminal's workstation tabs are shortcuts to real menus, while its Crafting tab points at the
+     * 3×3 already in the card. Giving both the same frame makes the shared right rail read as navigation;
+     * selected state is also a two-pixel edge, so it remains visible when the item's own icon fills the tile.
+     */
+    public static void sideTab(
+            GuiGraphicsExtractor graphics, int x, int y, int size, boolean selected, boolean hovered) {
+        panel(graphics, x, y, size, size);
+        if (selected) {
+            graphics.fill(x + 1, y + 2, x + 3, y + size - 2, SELECT);
+        }
+        if (hovered) {
+            graphics.fill(x + 2, y + 2, x + size - 2, y + size - 2, HOVER);
+        }
+    }
+
+    /**
      * A small on/off cell with a label in it — the face screen's net of a cube (§8.3).
      *
      * <p>Drawn rather than made a vanilla {@code Button} because vanilla's button has no pressed state, and the

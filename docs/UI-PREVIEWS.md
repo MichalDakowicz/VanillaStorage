@@ -39,6 +39,7 @@ Minecraft jar supplies icons and font; without it, the scripts draw placeholder 
 | Crafting planner overlay | [Planner](ui-previews/crafting-planner.png) |
 | Network item picker | [Item picker](ui-previews/network-item-picker.png) |
 
-The earlier terminal preview shows the crafting-grid state and Tool Link station shortcuts. In the current
-runtime, clicking a station shortcut opens its real workstation menu, as specified in `OVERVIEW.md` §4.10;
-it does not embed that workstation inside the terminal's crafting well.
+The terminal preview shows the Crafting side tab and Tool Link station shortcuts. Runtime fetches linked
+stations when the terminal opens. A station tab opens that block's real menu, as specified in `OVERVIEW.md`
+§4.10; arbitrary workstation menus are not embedded inside the terminal's 3×3 well. Beside player inventory,
+gold helmet, diamond pickaxe, and torch toggle whether armour, hotbar, and offhand stay during quick deposit.

@@ -15,6 +15,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
@@ -31,6 +32,7 @@ import vstorage.network.payload.TerminalLayoutPayload;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import vstorage.network.sync.NetworkItemEntry;
+import vstorage.network.sync.StationEntry;
 import vstorage.settings.KeepList;
 import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
@@ -64,19 +66,15 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     private static final int SEARCH_WIDTH = 100;
 
     /**
-     * How many workstations get a tile of their own before the list is the answer (§4.10).
+     * Four side tabs fit beside the card. A Crafting Terminal uses the first for its own 3×3 (§7).
      *
-     * <p>Four is what fits beside a default grid without the column outgrowing the card next to it. The rail's
-     * Workstations tile still opens all of them, so a network with ten Tool Links has four shortcuts and a
-     * list rather than a column nobody can reach the bottom of.
+     * <p>The Workstations rail tile still opens the full list. Three direct links beside a Crafting Terminal
+     * are preferable to a fifth tab growing below the card and looking like it belongs to player inventory.
      */
-    private static final int MAX_STATION_TILES = 4;
+    private static final int MAX_SIDE_TABS = 4;
 
     private EditBox search;
     private Button sortButton;
-    private @Nullable Button hotbarToggle;
-    private @Nullable Button offhandToggle;
-    private @Nullable Button armourToggle;
 
     private TerminalView.Sort sort = TerminalView.Sort.NAME;
     private boolean descending;
@@ -159,6 +157,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     /** §4.10 — the button that opens it, present only while the network carries a Tool Link. */
     private @Nullable Button stationButton;
 
+    /** A Tool Link list is now asked for once when side tabs become relevant, rather than only after opening W. */
+    private boolean stationListRequested;
+
     /** Whether clicking a grid item asks the planner about it instead of withdrawing it. */
     private boolean craftMode;
 
@@ -232,23 +233,6 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             this.setInitialFocus(this.search);
         }
         this.addRenderableWidget(this.search);
-
-        // §7's keep-list toggles: hotbar, offhand, armour. Three letters rather than three words, and now in
-        // the Inventory card's own header row. Three letters beside your own items say "these stay with me";
-        // the same three letters in the corner of a panel about the network said nothing, which is what the
-        // reference layout is right about.
-        int toggleY = this.topPos + this.menu.inventoryCardTop() + TerminalGeometry.CARD_PAD - 2;
-        int toggleX = this.leftPos
-                + TerminalGeometry.PANEL_LEFT
-                + TerminalGeometry.inventoryCardWidth()
-                - TerminalGeometry.CARD_PAD
-                - 3 * 14;
-        this.hotbarToggle = this.keepToggle(
-                "gui.vstorage.keep.hotbar", toggleX, toggleY, keep -> keep.withHotbar(!keep.keepHotbar()));
-        this.offhandToggle = this.keepToggle(
-                "gui.vstorage.keep.offhand", toggleX + 14, toggleY, keep -> keep.withOffhand(!keep.keepOffhand()));
-        this.armourToggle = this.keepToggle(
-                "gui.vstorage.keep.armour", toggleX + 28, toggleY, keep -> keep.withArmour(!keep.keepArmour()));
 
         // Rail tile 2 — sort. A tile is eighteen pixels, so the label is the sort's initial and its direction
         // arrow rather than its name; the tooltip carries the name and the shift gesture, which is where the
@@ -401,18 +385,6 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
     }
 
-    /** One keep-list toggle: a letter that is bright when the thing it names is being kept. */
-    private Button keepToggle(String key, int x, int y, java.util.function.UnaryOperator<KeepList> edit) {
-        Button button = Button.builder(
-                        Component.translatable(key + ".short"),
-                        pressed -> this.sendKeepList(edit.apply(this.menu.keepList())))
-                .bounds(x, y, 16, 16)
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(key)))
-                .build();
-        this.addRenderableWidget(button);
-        return button;
-    }
-
     private void sendKeepList(KeepList keepList) {
         ClientPacketDistributor.sendToServer(new KeepListPayload(this.menu.containerId, keepList));
     }
@@ -462,7 +434,18 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         this.requestSyncIfStranded();
         this.syncSearchFromBridge();
         this.refreshView();
-        this.refreshKeepToggles();
+        // §7's visible station shortcuts need the list before the Workstations overlay has ever been opened.
+        // Asking once on the transition avoids reading every Tool Link on each inventory-index update (§10).
+        // The overlay still asks afresh whenever opened, because a workstation may have changed in the world.
+        if (!this.menu.hasStations()) {
+            this.stationListRequested = false;
+        } else if (!this.stationListRequested) {
+            this.stationListRequested = true;
+            ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                    this.menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.LIST,
+                    0L));
+        }
         if (this.planner != null) {
             this.planner.tick();
         }
@@ -515,16 +498,6 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
         this.resyncRequests++;
         this.send(TerminalActionPayload.Action.RESYNC, ItemResource.EMPTY, 0, false);
-    }
-
-    /** Keeps the three toggles reading what the server stored, not what was clicked. */
-    private void refreshKeepToggles() {
-        KeepList keep = this.menu.keepList();
-        if (this.hotbarToggle != null) {
-            this.hotbarToggle.setMessage(toggleLabel("gui.vstorage.keep.hotbar.short", keep.keepHotbar()));
-            this.offhandToggle.setMessage(toggleLabel("gui.vstorage.keep.offhand.short", keep.keepOffhand()));
-            this.armourToggle.setMessage(toggleLabel("gui.vstorage.keep.armour.short", keep.keepArmour()));
-        }
     }
 
     private static Component toggleLabel(String key, boolean on) {
@@ -704,6 +677,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
 
         this.drawInventoryCard(graphics);
+        this.drawKeepTiles(graphics, mouseX, mouseY);
         this.drawEquipmentCard(graphics);
         this.drawScrollCard(graphics);
         this.drawStationTiles(graphics, mouseX, mouseY);
@@ -750,7 +724,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     }
 
     /**
-     * The player's own card: a header row with the keep-list letters, and two wells of slots.
+     * The player's own card: a header row and two wells of slots, with keep-list icons beside it.
      *
      * <p>Nine slots wide whatever the grid is doing, which is the whole point of it being a second card.
      */
@@ -778,6 +752,61 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 firstRow + 56,
                 wellWidth,
                 TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+    }
+
+    /** Helmet, pickaxe, torch: armour, hotbar, offhand kept during quick deposit. */
+    private void drawKeepTiles(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        KeepList keep = this.menu.keepList();
+        boolean[] selected = {keep.keepArmour(), keep.keepHotbar(), keep.keepOffhand()};
+        ItemStack[] icons = {
+            new ItemStack(Items.GOLDEN_HELMET),
+            new ItemStack(Items.DIAMOND_PICKAXE),
+            new ItemStack(Items.TORCH)
+        };
+        int x = this.leftPos + TerminalGeometry.keepRailLeft(this.menu.gridColumns());
+        for (int index = 0; index < icons.length; index++) {
+            int y = this.keepTileTop(index);
+            VSPanel.sideTab(graphics, x, y, TerminalGeometry.TILE, selected[index],
+                    this.keepTileAt(mouseX, mouseY) == index);
+            graphics.item(icons[index], x + 1, y + 1);
+            if (!selected[index]) {
+                graphics.fill(x + 1, y + 1, x + TerminalGeometry.TILE - 1,
+                        y + TerminalGeometry.TILE - 1, 0x55000000);
+            }
+        }
+    }
+
+    private int keepTileTop(int index) {
+        return this.topPos + this.menu.inventoryCardTop() + TerminalGeometry.CARD_PAD
+                + index * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+    }
+
+    private int keepTileAt(double mouseX, double mouseY) {
+        int x = this.leftPos + TerminalGeometry.keepRailLeft(this.menu.gridColumns());
+        if (mouseX < x || mouseX >= x + TerminalGeometry.TILE) {
+            return -1;
+        }
+        for (int index = 0; index < 3; index++) {
+            int y = this.keepTileTop(index);
+            if (mouseY >= y && mouseY < y + TerminalGeometry.TILE) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private boolean clickKeepTile(double mouseX, double mouseY) {
+        int index = this.keepTileAt(mouseX, mouseY);
+        if (index < 0) {
+            return false;
+        }
+        KeepList keep = this.menu.keepList();
+        this.sendKeepList(switch (index) {
+            case 0 -> keep.withArmour(!keep.keepArmour());
+            case 1 -> keep.withHotbar(!keep.keepHotbar());
+            default -> keep.withOffhand(!keep.keepOffhand());
+        });
+        return true;
     }
 
     /**
@@ -835,43 +864,59 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     }
 
     /**
-     * A tile per adopted Tool Link, under the scrollbar's card (§4.10).
+     * Crafting first, then adopted Tool Link stations, under the scrollbar's card (§4.10).
      *
      * <p>Workstations were behind a button that opened a list, which is one click too many for the thing they
-     * exist to be: a furnace you can reach from where you are standing. The first four get a tile; the button
-     * is still there for the rest, and for the ones a tile cannot explain — an empty link, an unloaded one.
+     * exist to be: a furnace you can reach from where you are standing. Three get a tile when Crafting occupies
+     * the first spot; otherwise four do. The list button still exposes the rest and empty or unloaded links.
      *
      * <p>Drawn rather than built as buttons because a tile's face is the station's own item icon, and because
      * the list they come from arrives after {@code init} has run.
      */
     private void drawStationTiles(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        List<vstorage.network.sync.StationEntry> rows = this.menu.stations();
-        if (rows == null || rows.isEmpty()) {
-            return;
-        }
         int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
         int top = this.stationTilesTop();
+        if (this.menu.hasCraftingGrid()) {
+            boolean hovered = this.overSideTab(mouseX, mouseY, top);
+            VSPanel.sideTab(graphics, left, top, TerminalGeometry.TILE, true, hovered);
+            graphics.item(new ItemStack(net.minecraft.world.item.Items.CRAFTING_TABLE), left + 1, top + 1);
+        }
+        List<StationEntry> rows = this.menu.stations();
+        if (!this.menu.hasStations() || rows == null || rows.isEmpty()) {
+            return;
+        }
         int drawn = 0;
-        for (vstorage.network.sync.StationEntry row : rows) {
-            if (drawn >= MAX_STATION_TILES) {
+        for (StationEntry row : rows) {
+            if (drawn >= this.maxStationShortcuts()) {
                 return;
             }
             if (!row.linked() || !row.loaded()) {
                 // A tile is a shortcut, and a shortcut to nothing is worse than no shortcut. The list says why.
                 continue;
             }
-            int y = top + drawn * (TerminalGeometry.TILE + TerminalGeometry.GAP);
-            VSPanel.panel(graphics, left, y, TerminalGeometry.TILE, TerminalGeometry.TILE);
-            if (mouseX >= left
-                    && mouseX < left + TerminalGeometry.TILE
-                    && mouseY >= y
-                    && mouseY < y + TerminalGeometry.TILE) {
-                graphics.fill(left + 1, y + 1, left + TerminalGeometry.TILE - 1, y + TerminalGeometry.TILE - 1,
-                        VSPanel.HOVER);
-            }
+            int y = top + (drawn + this.craftingTabOffset()) * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+            VSPanel.sideTab(graphics, left, y, TerminalGeometry.TILE, false, this.overSideTab(mouseX, mouseY, y));
             graphics.item(row.icon().toStack(1), left + 1, y + 1);
+            if (!StationOverlay.withinReach(row)) {
+                graphics.fill(left + 1, y + 1, left + TerminalGeometry.TILE - 1, y + TerminalGeometry.TILE - 1,
+                        0x66000000);
+            }
             drawn++;
         }
+    }
+
+    private int craftingTabOffset() {
+        return this.menu.hasCraftingGrid() ? 1 : 0;
+    }
+
+    private int maxStationShortcuts() {
+        return MAX_SIDE_TABS - this.craftingTabOffset();
+    }
+
+    private boolean overSideTab(double mouseX, double mouseY, int y) {
+        int x = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
+        return mouseX >= x && mouseX < x + TerminalGeometry.TILE
+                && mouseY >= y && mouseY < y + TerminalGeometry.TILE;
     }
 
     /** Where the workstation tiles start: under the scrollbar's card, in the same column. */
@@ -1212,6 +1257,52 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             return;
         }
 
+        int keepTile = this.keepTileAt(mouseX, mouseY);
+        if (keepTile >= 0) {
+            KeepList keep = this.menu.keepList();
+            boolean selected = switch (keepTile) {
+                case 0 -> keep.keepArmour();
+                case 1 -> keep.keepHotbar();
+                default -> keep.keepOffhand();
+            };
+            String key = switch (keepTile) {
+                case 0 -> "gui.vstorage.keep.armour";
+                case 1 -> "gui.vstorage.keep.hotbar";
+                default -> "gui.vstorage.keep.offhand";
+            };
+            graphics.setTooltipForNextFrame(
+                    this.font,
+                    List.of(Component.translatable(key),
+                            Component.translatable(selected ? "gui.vstorage.keep.on" : "gui.vstorage.keep.off")
+                                    .withStyle(net.minecraft.ChatFormatting.GRAY)),
+                    Optional.empty(), mouseX, mouseY);
+            return;
+        }
+
+        if (this.menu.hasCraftingGrid() && this.overSideTab(mouseX, mouseY, this.stationTilesTop())) {
+            graphics.setTooltipForNextFrame(
+                    this.font,
+                    List.of(Component.translatable("gui.vstorage.craft.tab.tooltip")),
+                    Optional.empty(),
+                    mouseX,
+                    mouseY);
+            return;
+        }
+        StationEntry station = this.stationTileAt(mouseX, mouseY);
+        if (station != null) {
+            net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.of(station.stationPos());
+            List<Component> lines = new ArrayList<>();
+            lines.add(station.icon().toStack(1).getHoverName());
+            lines.add(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ())
+                    .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            if (!StationOverlay.withinReach(station)) {
+                lines.add(Component.translatable("gui.vstorage.stations.tab.too_far")
+                        .withStyle(net.minecraft.ChatFormatting.RED));
+            }
+            graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+            return;
+        }
+
         int index = this.cellAt(mouseX, mouseY);
         if (index < 0) {
             return;
@@ -1316,35 +1407,60 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      * <p>The server re-checks that the station really is on this network before it opens anything, so this is a
      * request rather than a decision — the same arrangement the Workstations list has used since §4.10 shipped.
      */
-    private boolean clickStationTile(double mouseX, double mouseY) {
-        List<vstorage.network.sync.StationEntry> rows = this.menu.stations();
-        if (rows == null || rows.isEmpty()) {
-            return false;
+    private @Nullable StationEntry stationTileAt(double mouseX, double mouseY) {
+        List<StationEntry> rows = this.menu.stations();
+        if (!this.menu.hasStations() || rows == null || rows.isEmpty()) {
+            return null;
         }
         int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
         if (mouseX < left || mouseX >= left + TerminalGeometry.TILE) {
-            return false;
+            return null;
         }
         int top = this.stationTilesTop();
         int drawn = 0;
-        for (vstorage.network.sync.StationEntry row : rows) {
-            if (drawn >= MAX_STATION_TILES) {
-                return false;
+        for (StationEntry row : rows) {
+            if (drawn >= this.maxStationShortcuts()) {
+                return null;
             }
             if (!row.linked() || !row.loaded()) {
                 continue;
             }
-            int y = top + drawn * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+            int y = top + (drawn + this.craftingTabOffset()) * (TerminalGeometry.TILE + TerminalGeometry.GAP);
             if (mouseY >= y && mouseY < y + TerminalGeometry.TILE) {
-                ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
-                        this.menu.containerId,
-                        vstorage.network.payload.StationActionPayload.Action.OPEN,
-                        row.stationPos()));
-                return true;
+                return row;
             }
             drawn++;
         }
-        return false;
+        return null;
+    }
+
+    private boolean clickStationTile(double mouseX, double mouseY) {
+        StationEntry row = this.stationTileAt(mouseX, mouseY);
+        if (row == null) {
+            return false;
+        }
+        if (StationOverlay.withinReach(row)) {
+            ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                    this.menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.OPEN,
+                    row.stationPos()));
+        }
+        return true;
+    }
+
+    /** The selected Crafting tab returns from a planner or station list to the 3×3 section. */
+    private boolean clickCraftingTab(double mouseX, double mouseY) {
+        if (!this.menu.hasCraftingGrid() || !this.overSideTab(mouseX, mouseY, this.stationTilesTop())) {
+            return false;
+        }
+        this.craftMode = false;
+        if (this.planner != null) {
+            this.planner.close();
+        }
+        if (this.stations != null) {
+            this.stations.close();
+        }
+        return true;
     }
 
     /** Whether the position is anywhere over the grid's well, including its empty cells. */
@@ -1405,17 +1521,20 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             this.menu.setPendingReserveWarning(null);
             return true;
         }
+        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && this.clickKeepTile(event.x(), event.y())) {
+            return true;
+        }
+        if (this.clickCraftingTab(event.x(), event.y())) {
+            return true;
+        }
+        if (this.clickStationTile(event.x(), event.y())) {
+            return true;
+        }
         if (this.stations != null && this.stations.isOpen()) {
             return this.stations.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
         }
         if (this.planner != null && this.planner.isOpen()) {
             return this.planner.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
-        }
-
-        // §4.10 — a workstation tile opens that station straight away. Checked before the grid, though the two
-        // cannot overlap, because a tile is a smaller target and a near miss should not withdraw an item.
-        if (this.clickStationTile(event.x(), event.y())) {
-            return true;
         }
 
         int index = this.cellAt(event.x(), event.y());

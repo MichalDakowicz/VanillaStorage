@@ -5,7 +5,7 @@ package vstorage.settings;
  *
  * <p><b>A terminal is several detached tiles, not one slab.</b> The mod's own card, the player's inventory
  * card, an icon rail down the left with the equipment card under it, the scrollbar in a card of its own and the
- * workstation tiles beside it each carry their own frame, and each ends where its own content ends. Drawing them as one panel meant one width
+ * side tabs beside it each carry their own frame, and each ends where its own content ends. Drawing them as one panel meant one width
  * governed both halves — a nine-wide grid gave the inventory a 176-pixel strip with 14 pixels of nothing in it,
  * and a sixteen-wide grid gave it 302 with 140 — which is what made the old screen read as a chest with a grid
  * stuck to the bottom of it. Two cards cannot disagree about a width they no longer share.
@@ -188,14 +188,24 @@ public final class TerminalGeometry {
         return pad + WELL_PAD;
     }
 
-    /** The right-hand column: the scrollbar's card, and the workstation tiles under it. */
+    /** The right-hand column: the scrollbar's card, then Crafting and workstation side tabs. */
     public static int rightLeft(int columns) {
         return PANEL_LEFT + panelWidth(columns) + GAP;
     }
 
-    /** The whole composition, rail to workstation tiles. */
+    /** Keep-list icons hug the inventory unless the station rail needs that space at narrow widths. */
+    public static int keepRailLeft(int columns) {
+        int besideInventory = PANEL_LEFT + inventoryCardWidth() + GAP;
+        return besideInventory + TILE <= rightLeft(columns)
+                ? besideInventory
+                : rightLeft(columns) + TILE + GAP;
+    }
+
+    /** The whole composition, left rail to keep-list icon column. */
     public static int width(int columns) {
-        return rightLeft(columns) + TILE;
+        return Math.max(
+                rightLeft(DEFAULT_COLUMNS) + 2 * TILE + GAP,
+                Math.max(rightLeft(columns), keepRailLeft(columns)) + TILE);
     }
 
     /** Where the search box starts: past the title, hard against the card's right margin. */
