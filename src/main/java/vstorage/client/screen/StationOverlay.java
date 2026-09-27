@@ -13,9 +13,7 @@ import vstorage.network.sync.StationEntry;
 /**
  * The Workstations view: every Tool Link on the network, and a click opens one (OVERVIEW §4.10).
  *
- * <p>An overlay on the terminal rather than a tab of its own, for the reason §4.5 and §4.6 already established:
- * the terminal is one screen with one menu, and a second screen would close that menu. It is also the honest
- * shape for what this is — a short list you look at, click once, and leave.
+ * <p>The list replaces only the item grid. Player slots remain visible and clickable while it is open.
  *
  * <p><b>The list is asked for, never pushed.</b> Building it reads the world around each Tool Link, so it happens
  * when the view opens and not on a tick (§10). While the answer is in flight the panel says so rather than
@@ -27,17 +25,12 @@ import vstorage.network.sync.StationEntry;
  * block invites — one block too far from the furnace looks exactly like a working link.
  */
 final class StationOverlay {
-    private static final int WIDTH = 196;
-    private static final int HEIGHT = 140;
-
     private static final int ROW_HEIGHT = 20;
 
     /** The list's own well: below the header, above the bottom margin. */
     private static final int LIST_TOP = 22;
 
     private static final int LIST_BOTTOM_MARGIN = 8;
-
-    private static final int CLOSE_X = WIDTH - 20;
 
     /** How long to wait for an answer before saying none came. Three seconds, as the planner does. */
     private static final int ANSWER_TIMEOUT_TICKS = 60;
@@ -46,6 +39,28 @@ final class StationOverlay {
 
     private final TerminalMenu menu;
     private final Font font;
+
+    private int width() {
+        return this.menu.gridColumns() * TerminalMenu.CELL;
+    }
+
+    private int height() {
+        return this.menu.gridRows() * TerminalMenu.CELL;
+    }
+
+    private int left(int screenLeft) {
+        return screenLeft + TerminalMenu.GRID_LEFT;
+    }
+
+    private int top(int screenTop) {
+        return screenTop + TerminalMenu.GRID_TOP;
+    }
+
+    boolean contains(double mouseX, double mouseY, int screenLeft, int screenTop) {
+        int x = this.left(screenLeft);
+        int y = this.top(screenTop);
+        return mouseX >= x && mouseX < x + this.width() && mouseY >= y && mouseY < y + this.height();
+    }
 
     private boolean open;
     private int scrollRow;
@@ -95,12 +110,14 @@ final class StationOverlay {
 
     // ---------------------------------------------------------------- drawing
 
-    void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int left, int top, int panelWidth) {
+    void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int left, int top) {
         graphics.nextStratum();
-        int x = left + (panelWidth - WIDTH) / 2;
-        int y = top + 20;
+        int x = this.left(left);
+        int y = this.top(top);
+        int width = this.width();
+        int height = this.height();
 
-        VSPanel.panel(graphics, x, y, WIDTH, HEIGHT);
+        VSPanel.panel(graphics, x, y, width, height);
         graphics.text(
                 this.font,
                 Component.translatable("gui.vstorage.stations.title"),
@@ -108,11 +125,11 @@ final class StationOverlay {
                 y + 8,
                 VSPanel.LABEL,
                 false);
-        graphics.text(this.font, Component.literal("x"), x + CLOSE_X + 4, y + 8, VSPanel.LABEL, false);
+        graphics.text(this.font, Component.literal("x"), x + width - 16, y + 8, VSPanel.LABEL, false);
 
         int listTop = y + LIST_TOP;
-        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
-        VSPanel.inset(graphics, x + 6, listTop, WIDTH - 12, listHeight);
+        int listHeight = height - LIST_TOP - LIST_BOTTOM_MARGIN;
+        VSPanel.inset(graphics, x + 6, listTop, width - 12, listHeight);
 
         List<StationEntry> rows = this.menu.stations();
         if (rows == null || rows.isEmpty()) {
@@ -123,14 +140,14 @@ final class StationOverlay {
                             timedOut
                                     ? "gui.vstorage.stations.no_answer"
                                     : this.waiting >= 0 ? "gui.vstorage.stations.asking" : "gui.vstorage.stations.none"),
-                    x + WIDTH / 2,
+                    x + width / 2,
                     listTop + listHeight / 2 - 4,
                     timedOut ? RED : VSPanel.LABEL);
             return;
         }
 
-        graphics.enableScissor(x + 7, listTop + 1, x + WIDTH - 7, listTop + listHeight - 1);
-        int visible = listHeight / ROW_HEIGHT;
+        graphics.enableScissor(x + 7, listTop + 1, x + width - 7, listTop + listHeight - 1);
+        int visible = Math.max(1, listHeight / ROW_HEIGHT);
         for (int slot = 0; slot < visible; slot++) {
             int index = this.scrollRow + slot;
             if (index >= rows.size()) {
@@ -144,18 +161,18 @@ final class StationOverlay {
                     graphics,
                     x + 7,
                     rowY - 1,
-                    WIDTH - 14,
+                    width - 14,
                     ROW_HEIGHT,
                     (index & 1) == 1,
-                    this.rowAt(mouseX, mouseY, left, top, panelWidth) == index,
+                    this.rowAt(mouseX, mouseY, left, top) == index,
                     false);
-            this.drawRow(graphics, rows.get(index), x, rowY);
+            this.drawRow(graphics, rows.get(index), x, rowY, width);
         }
         graphics.disableScissor();
 
         VSPanel.scrollbar(
                 graphics,
-                x + WIDTH - 7 - VSPanel.SCROLLBAR_WIDTH,
+                x + width - 7 - VSPanel.SCROLLBAR_WIDTH,
                 listTop + 1,
                 listHeight - 2,
                 rows.size(),
@@ -170,7 +187,7 @@ final class StationOverlay {
      * workstation is named by the mod that added it with nothing asked of us. A row with no station has no icon
      * to name, so it says what to do about it instead.
      */
-    private void drawRow(GuiGraphicsExtractor graphics, StationEntry row, int x, int rowY) {
+    private void drawRow(GuiGraphicsExtractor graphics, StationEntry row, int x, int rowY, int width) {
         if (row.linked() && !row.icon().isEmpty()) {
             graphics.item(row.icon().toStack(1), x + 10, rowY);
         }
@@ -197,7 +214,7 @@ final class StationOverlay {
 
         // Clipped, because a modded workstation's name can be long and the row's right-hand end is now a
         // scrollbar gutter rather than empty panel.
-        int textWidth = WIDTH - 40 - VSPanel.SCROLLBAR_WIDTH;
+        int textWidth = width - 40 - VSPanel.SCROLLBAR_WIDTH;
         graphics.text(this.font, VSPanel.clip(this.font, label, textWidth), x + 30, rowY + 1, colour, false);
         graphics.text(
                 this.font,
@@ -216,13 +233,13 @@ final class StationOverlay {
      * rows, which on a list whose rows open a screen somewhere else in the world would be the worst kind of
      * disagreement.
      */
-    private int rowAt(double mouseX, double mouseY, int left, int top, int panelWidth) {
-        int x = left + (panelWidth - WIDTH) / 2;
-        int y = top + 20;
+    private int rowAt(double mouseX, double mouseY, int left, int top) {
+        int x = this.left(left);
+        int y = this.top(top);
         int localX = (int) mouseX - x;
         int localY = (int) mouseY - y;
-        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
-        if (localX < 7 || localX >= WIDTH - 7 || localY < LIST_TOP || localY >= LIST_TOP + listHeight) {
+        int listHeight = this.height() - LIST_TOP - LIST_BOTTOM_MARGIN;
+        if (localX < 7 || localX >= this.width() - 7 || localY < LIST_TOP || localY >= LIST_TOP + listHeight) {
             return -1;
         }
         return this.scrollRow + (localY - LIST_TOP - 2) / ROW_HEIGHT;
@@ -230,26 +247,24 @@ final class StationOverlay {
 
     // ------------------------------------------------------------------ input
 
-    /** Every click while the overlay is up belongs to it. */
-    boolean click(double mouseX, double mouseY, int left, int top, int panelWidth) {
-        int x = left + (panelWidth - WIDTH) / 2;
-        int y = top + 20;
+    /** Grid clicks belong to this view; player inventory clicks remain vanilla's. */
+    boolean click(double mouseX, double mouseY, int left, int top) {
+        int x = this.left(left);
+        int y = this.top(top);
         int localX = (int) mouseX - x;
         int localY = (int) mouseY - y;
 
-        if (localX < 0 || localY < 0 || localX >= WIDTH || localY >= HEIGHT) {
-            // Clicking away closes it, as the planner and the reserve dialog both do.
-            this.close();
-            return true;
+        if (localX < 0 || localY < 0 || localX >= this.width() || localY >= this.height()) {
+            return false;
         }
         if (localY < LIST_TOP) {
-            if (localX >= CLOSE_X) {
+            if (localX >= this.width() - 20) {
                 this.close();
             }
             return true;
         }
 
-        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
+        int listHeight = this.height() - LIST_TOP - LIST_BOTTOM_MARGIN;
         if (localY >= LIST_TOP + listHeight) {
             return true;
         }
@@ -258,7 +273,7 @@ final class StationOverlay {
         if (rows == null) {
             return true;
         }
-        int index = this.rowAt(mouseX, mouseY, left, top, panelWidth);
+        int index = this.rowAt(mouseX, mouseY, left, top);
         if (index < 0 || index >= rows.size()) {
             return true;
         }
@@ -300,8 +315,8 @@ final class StationOverlay {
         if (rows == null) {
             return true;
         }
-        int listHeight = HEIGHT - LIST_TOP - LIST_BOTTOM_MARGIN;
-        int visible = listHeight / ROW_HEIGHT;
+        int listHeight = this.height() - LIST_TOP - LIST_BOTTOM_MARGIN;
+        int visible = Math.max(1, listHeight / ROW_HEIGHT);
         int maximum = Math.max(0, rows.size() - visible);
         this.scrollRow = Math.clamp(this.scrollRow - (int) Math.signum(scrollY), 0, maximum);
         return true;

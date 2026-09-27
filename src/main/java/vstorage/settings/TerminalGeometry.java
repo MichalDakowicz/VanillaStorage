@@ -193,19 +193,23 @@ public final class TerminalGeometry {
         return PANEL_LEFT + panelWidth(columns) + GAP;
     }
 
-    /** Keep-list icons hug the inventory unless the station rail needs that space at narrow widths. */
+    /** Keep-list icons sit one card gap from the player's inventory at every grid size. */
     public static int keepRailLeft(int columns) {
-        int besideInventory = PANEL_LEFT + inventoryCardWidth() + GAP;
-        return besideInventory + TILE <= rightLeft(columns)
-                ? besideInventory
-                : rightLeft(columns) + TILE + GAP;
+        return PANEL_LEFT + inventoryCardWidth() + GAP;
+    }
+
+    /** Plain terminals offset station tabs so they cannot cover the keep icons beside inventory. */
+    public static int stationTabsLeft(int columns, boolean crafting) {
+        return rightLeft(columns) + (crafting ? 0 : TILE + GAP);
     }
 
     /** The whole composition, left rail to keep-list icon column. */
     public static int width(int columns) {
-        return Math.max(
-                rightLeft(DEFAULT_COLUMNS) + 2 * TILE + GAP,
-                Math.max(rightLeft(columns), keepRailLeft(columns)) + TILE);
+        return width(columns, false);
+    }
+
+    public static int width(int columns, boolean crafting) {
+        return Math.max(stationTabsLeft(columns, crafting), keepRailLeft(columns)) + TILE;
     }
 
     /** Where the search box starts: past the title, hard against the card's right margin. */

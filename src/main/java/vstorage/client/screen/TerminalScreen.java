@@ -874,7 +874,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      * the list they come from arrives after {@code init} has run.
      */
     private void drawStationTiles(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
+        int left = this.stationTabsLeft();
         int top = this.stationTilesTop();
         if (this.menu.hasCraftingGrid()) {
             boolean hovered = this.overSideTab(mouseX, mouseY, top);
@@ -914,9 +914,14 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     }
 
     private boolean overSideTab(double mouseX, double mouseY, int y) {
-        int x = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
+        int x = this.stationTabsLeft();
         return mouseX >= x && mouseX < x + TerminalGeometry.TILE
                 && mouseY >= y && mouseY < y + TerminalGeometry.TILE;
+    }
+
+    private int stationTabsLeft() {
+        return this.leftPos + TerminalGeometry.stationTabsLeft(
+                this.menu.gridColumns(), this.menu.hasCraftingGrid());
     }
 
     /** Where the workstation tiles start: under the scrollbar's card, in the same column. */
@@ -1236,7 +1241,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         // §4.10 — the Workstations view, drawn here for the same reason and above the planner in the same way
         // the planner is above the grid: whatever is open owns the frame.
         if (this.stations != null && this.stations.isOpen()) {
-            this.stations.draw(graphics, mouseX, mouseY, this.leftPos, this.topPos, this.menu.imageWidth());
+            this.stations.draw(graphics, mouseX, mouseY, this.leftPos, this.topPos);
             return;
         }
 
@@ -1388,7 +1393,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (this.stations != null && this.stations.isOpen()) {
+        if (this.stations != null && this.stations.isOpen()
+                && this.stations.contains(mouseX, mouseY, this.leftPos, this.topPos)) {
             return this.stations.scroll(scrollY);
         }
         if (this.planner != null && this.planner.isOpen()) {
@@ -1412,7 +1418,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         if (!this.menu.hasStations() || rows == null || rows.isEmpty()) {
             return null;
         }
-        int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
+        int left = this.stationTabsLeft();
         if (mouseX < left || mouseX >= left + TerminalGeometry.TILE) {
             return null;
         }
@@ -1531,7 +1537,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             return true;
         }
         if (this.stations != null && this.stations.isOpen()) {
-            return this.stations.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
+            if (this.stations.click(event.x(), event.y(), this.leftPos, this.topPos)) {
+                return true;
+            }
         }
         if (this.planner != null && this.planner.isOpen()) {
             return this.planner.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());

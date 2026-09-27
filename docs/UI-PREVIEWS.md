@@ -35,11 +35,12 @@ Minecraft jar supplies icons and font; without it, the scripts draw placeholder 
 | Config Card | [Config Card](ui-previews/config-card.png) |
 | Paint Brush face editor | [Faces](ui-previews/paint-faces.png) |
 | Storage Manual | [Manual](ui-previews/storage-manual.png) |
-| Workstations overlay | [Workstations](ui-previews/workstations.png) |
+| Workstations grid tab | [Workstations](ui-previews/workstations.png) |
+| Linked workstation composite | [Station composite](ui-previews/station-composite.png) |
 | Crafting planner overlay | [Planner](ui-previews/crafting-planner.png) |
 | Network item picker | [Item picker](ui-previews/network-item-picker.png) |
 
-The terminal preview shows the Crafting side tab and Tool Link station shortcuts. Runtime fetches linked
-stations when the terminal opens. A station tab opens that block's real menu, as specified in `OVERVIEW.md`
-§4.10; arbitrary workstation menus are not embedded inside the terminal's 3×3 well. Beside player inventory,
-gold helmet, diamond pickaxe, and torch toggle whether armour, hotbar, and offhand stay during quick deposit.
+Terminal preview shows Crafting and Tool Link shortcuts. Workstations list replaces item grid while player
+inventory remains usable. Linked stations keep their native vanilla or modded menu and inventory, framed by
+terminal item pane and station tabs. Gold helmet, diamond pickaxe, and torch sit flush beside terminal inventory
+and toggle whether armour, hotbar, and offhand stay during quick deposit.

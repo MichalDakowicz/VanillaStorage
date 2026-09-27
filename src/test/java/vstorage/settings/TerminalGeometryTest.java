@@ -57,10 +57,13 @@ class TerminalGeometryTest {
                     + TerminalGeometry.panelWidth(columns));
             int keep = TerminalGeometry.keepRailLeft(columns);
             int station = TerminalGeometry.rightLeft(columns);
-            assertTrue(keep + TerminalGeometry.TILE <= station
-                    || station + TerminalGeometry.TILE + TerminalGeometry.GAP <= keep);
+            assertEquals(TerminalGeometry.PANEL_LEFT + TerminalGeometry.inventoryCardWidth()
+                    + TerminalGeometry.GAP, keep);
+            assertTrue(TerminalGeometry.stationTabsLeft(columns, false) >= keep + TerminalGeometry.TILE);
+            assertEquals(station, TerminalGeometry.stationTabsLeft(columns, true));
             assertTrue(TerminalGeometry.width(columns) >= keep + TerminalGeometry.TILE);
             assertTrue(TerminalGeometry.width(columns) >= station + TerminalGeometry.TILE);
+            assertTrue(TerminalGeometry.width(columns, true) >= keep + TerminalGeometry.TILE);
         }
     }
 

@@ -54,6 +54,10 @@ public final class StationBankView {
 
     /** The server's answer. Arming happens here, so a screen opened for anything else never grows a button. */
     public static void apply(StationBankPayload payload) {
+        if (!payload.active()) {
+            clear();
+            return;
+        }
         active = true;
         points = payload.points();
         full = payload.full();
@@ -84,13 +88,21 @@ public final class StationBankView {
      */
     private static void onScreenClosing(ScreenEvent.Closing event) {
         if (button != null && event.getScreen() instanceof AbstractContainerScreen<?>) {
-            clear();
+            if (StationPanelView.isSwitchPending()) {
+                button = null;
+            } else {
+                clear();
+            }
         }
     }
 
     private static void onScreenInit(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
         if (!active || !(screen instanceof AbstractContainerScreen<?> container)) {
+            return;
+        }
+        if (container.getMenu() instanceof vstorage.menu.AbstractNetworkMenu) {
+            clear();
             return;
         }
 

@@ -298,9 +298,14 @@ modded workstation that opens a screen**, with no compatibility patch from us. A
 so it cannot be linked and cannot be opened; if a mod gives campfires a screen, it starts working
 automatically. The `vstorage:unlinkable_stations` tag exists for pack authors who want exceptions.
 
-- Any terminal (including wireless) lists linked stations in a **Workstations** tab. Click one and
-  its real vanilla menu opens, backed by the real block at its real position — so the enchanting
-  table still counts its bookshelves and the anvil still costs levels.
+- Any terminal (including wireless) lists linked stations **inside its item grid**. Inventory slots remain
+  usable while the list is open. Choosing a station keeps its native vanilla or modded screen and real menu,
+  backed by the block at its real position — so the enchanting table still counts its bookshelves and the
+  anvil still costs levels. A terminal item pane and Tool Link tabs frame that screen; players can withdraw
+  network items into their inventory, quick deposit, switch stations, or return to the terminal from there.
+  Minecraft still changes the active server menu for each workstation, so no arbitrary modded menu is copied
+  or reimplemented inside the terminal menu. If a modded screen fills both side margins, the pane collapses
+  to a chest icon at the screen edge until clicked, leaving the station's controls usable.
 - Furnace-likes gain network feeding: pull input and fuel from the network, push output back, with
   a filter. This is the one place the mod touches a machine, and only because you asked for it — **a
   Tool Link with no feed filter does nothing at all**, the same asymmetry an Export Node has (§4.7).
@@ -847,12 +852,12 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 - **Side tabs for Crafting and Tool Link workstations** (§4.10), under the scrollbar. A Crafting Terminal keeps
   its 3×3 as the selected first tab and shows up to three linked-station shortcuts below it; a plain terminal
   can show four stations. The terminal asks for the list once when it opens, so the shortcuts appear without
-  first opening the Workstations view. That rail tile still opens the full list and refreshes it, including
-  empty and unloaded links. Clicking a linked station opens its real vanilla or modded menu (§4.10), while
-  clicking Crafting closes a planner or list overlay and returns to the terminal's 3×3.
-- **Keep-list icons sit beside the Inventory card.** A gold helmet keeps worn armour, a diamond pickaxe keeps
-  the hotbar, and a torch keeps the offhand during quick deposit. Selected tiles have a blue edge; disabled
-  tiles are dimmed. A separate narrow column keeps them clear of Tool Link shortcuts on shorter terminals.
+  first opening the Workstations view. That rail tile shows the full list inside the item grid, including
+  empty and unloaded links. Player inventory remains clickable. Clicking a linked station shows its native
+  vanilla or modded menu inside the composite view (§4.10); clicking Crafting returns to the terminal's 3×3.
+- **Keep-list icons sit flush beside the Inventory card.** A gold helmet keeps worn armour, a diamond pickaxe
+  keeps the hotbar, and a torch keeps the offhand during quick deposit. Selected tiles have a blue edge;
+  disabled tiles are dimmed. Plain terminals offset Tool Link shortcuts one column to clear these controls.
 - **A status strip** under the grid: how many of the network's item types you are looking at, and chips for the
   conditions that change what the grid means — a filter is on, part of the network is unreachable, a bench is
   present.

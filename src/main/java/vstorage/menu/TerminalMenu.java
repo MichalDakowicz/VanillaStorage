@@ -381,7 +381,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * hanging off the panel. One source, used twice.
      */
     public int imageWidth() {
-        return imageWidthFor(this.layout);
+        return imageWidthFor(this.layout, this.crafting != null);
     }
 
     public int inventoryTop() {
@@ -417,8 +417,8 @@ public class TerminalMenu extends AbstractNetworkMenu {
     }
 
     /** The same arithmetic for a size that is not this menu's — what a resize drag is about to ask for. */
-    public static int imageWidthFor(TerminalLayout layout) {
-        return TerminalGeometry.width(layout.columns());
+    public static int imageWidthFor(TerminalLayout layout, boolean crafting) {
+        return TerminalGeometry.width(layout.columns(), crafting);
     }
 
     public static int imageHeightFor(TerminalLayout layout, boolean crafting) {
@@ -1045,7 +1045,14 @@ public class TerminalMenu extends AbstractNetworkMenu {
         // the distance on its very first tick and would shut itself. It also has to be able to refuse: the
         // attribute it raises is capped at 64 blocks, and a station further off than that cannot be operated
         // this way at all. Saying so beats opening a screen that closes itself. See StationSession.
-        if (!vstorage.station.StationSession.grant(player, adopted.link(), station)) {
+        vstorage.wireless.WirelessLink wirelessLink = this.wireless
+                ? vstorage.item.WirelessTerminalItem.linkHeldBy(player) : null;
+        if (this.wireless && wirelessLink == null) {
+            wirelessLink = vstorage.wireless.WirelessSession.of(player);
+        }
+        if (!vstorage.station.StationSession.grant(
+                player, adopted.link(), station, this.pos, this.level.dimension(),
+                this.wireless, this.crafting != null, wirelessLink)) {
             vstorage.network.PlacementNotices.hint(player, "hint.vstorage.station_too_far");
             return;
         }
@@ -1063,7 +1070,12 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (banks) {
             vstorage.station.StationXp.send(player, data, adopted.link().asLong());
         }
-        player.openMenu(adopted.provider());
+        java.util.OptionalInt opened = player.openMenu(adopted.provider());
+        if (opened.isPresent()) {
+            vstorage.station.StationPanel.send(player);
+        } else {
+            vstorage.station.StationSession.revoke(player);
+        }
     }
 
     // ------------------------------------------------------- the planner (§4.6)

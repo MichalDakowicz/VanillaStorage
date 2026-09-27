@@ -151,7 +151,7 @@ def place_item(image: Image.Image, art: VanillaArt, name: str, x: int, y: int) -
 
 
 def main() -> None:
-    image = Image.new("RGBA", (249, 309), (27, 34, 31, 255))
+    image = Image.new("RGBA", (228, 309), (27, 34, 31, 255))
     draw = ImageDraw.Draw(image)
     art = VanillaArt()
     try:
@@ -224,7 +224,7 @@ def main() -> None:
         art.write(image, 36, 215, "Inventory")
         # Three keep-list controls on their own rail, clear of the Tool Link tabs.
         for index, item in enumerate(("golden_helmet", "diamond_pickaxe", "torch")):
-            x, y = 231, 213 + index * 21
+            x, y = 210, 213 + index * 21
             panel(draw, x, y, TILE, TILE)
             if index != 1:
                 draw.line((x + 1, y + 2, x + 1, y + TILE - 3), fill=SELECT, width=2)

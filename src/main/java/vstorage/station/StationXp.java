@@ -78,7 +78,7 @@ public final class StationXp {
     public static void send(ServerPlayer player, NetworkGraphData data, long linkPos) {
         int held = data.bankedXp(linkPos);
         PacketDistributor.sendToPlayer(
-                player, new StationBankPayload(held, held >= VSConfig.SERVER.xpBankCap.get()));
+                player, new StationBankPayload(held, held >= VSConfig.SERVER.xpBankCap.get(), true));
     }
 
     /**

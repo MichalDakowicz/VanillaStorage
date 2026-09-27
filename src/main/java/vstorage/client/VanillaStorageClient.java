@@ -63,6 +63,7 @@ public class VanillaStorageClient {
         // rather than from the payload handler so that the one place that lists what this mod reacts to stays
         // the one place to read.
         vstorage.client.StationBankView.register(NeoForge.EVENT_BUS);
+        vstorage.client.StationPanelView.register(NeoForge.EVENT_BUS);
 
         // §9.1 — the terminal strip beside a Sophisticated backpack. A no-op without Sophisticated installed,
         // and the class that would draw it is never loaded in that case.
@@ -76,6 +77,7 @@ public class VanillaStorageClient {
                     vstorage.network.CableCutView.clear();
                     // A banked-XP session cannot outlive the connection it was granted on.
                     vstorage.client.StationBankView.clear();
+                    vstorage.client.StationPanelView.clear();
                     // §9.1 — and neither can a strip's view of a network it can no longer reach.
                     vstorage.client.BackpackStripView.clear();
                 });

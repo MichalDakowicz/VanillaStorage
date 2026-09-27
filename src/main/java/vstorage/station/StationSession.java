@@ -1,7 +1,9 @@
 package vstorage.station;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
@@ -10,8 +12,11 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 import vstorage.VanillaStorage;
+import vstorage.wireless.WirelessLink;
 
 /**
  * One player's open remote workstation: the reach that keeps it open, and which Tool Link owns it (§4.10).
@@ -58,7 +63,10 @@ public final class StationSession {
     public static final double ORB_RADIUS = 3.0;
 
     /** Which Tool Link a player's open station belongs to, and where the station is. */
-    public record Open(long linkPos, long stationPos) {}
+    public record Open(
+            long linkPos, long stationPos, long terminalPos,
+            ResourceKey<Level> networkDimension, boolean wireless, boolean crafting,
+            @Nullable WirelessLink wirelessLink) {}
 
     /**
      * Server-side and keyed by player, because a session is a property of one player's open screen.
@@ -67,6 +75,7 @@ public final class StationSession {
      * would be reach granted to a player who is looking at nothing.
      */
     private static final Map<UUID, Open> OPEN = new HashMap<>();
+    private static final Set<UUID> SKIP_NEXT_CLOSE = new HashSet<>();
 
     /**
      * Grants enough reach to keep {@code station}'s menu open, or returns false when it is out of reach.
@@ -74,7 +83,10 @@ public final class StationSession {
      * <p>Measured from the eye to the block's own box, exactly as the checks this is defeating measure it, so
      * "granted" and "the menu stays open" cannot disagree.
      */
-    public static boolean grant(ServerPlayer player, BlockPos link, BlockPos station) {
+    public static boolean grant(
+            ServerPlayer player, BlockPos link, BlockPos station, BlockPos terminal,
+            ResourceKey<Level> networkDimension, boolean wireless, boolean crafting,
+            @Nullable WirelessLink wirelessLink) {
         double needed = Math.sqrt(new AABB(station).distanceToSqr(player.getEyePosition())) + SLACK;
         if (needed > MAX_REACH) {
             return false;
@@ -89,8 +101,26 @@ public final class StationSession {
         reach.removeModifier(MODIFIER_ID);
         reach.addTransientModifier(
                 new AttributeModifier(MODIFIER_ID, needed, AttributeModifier.Operation.ADD_VALUE));
-        OPEN.put(player.getUUID(), new Open(link.asLong(), station.asLong()));
+        if (OPEN.containsKey(player.getUUID())) {
+            // Opening a second linked station closes the first menu after the new grant is recorded.
+            SKIP_NEXT_CLOSE.add(player.getUUID());
+        }
+        OPEN.put(player.getUUID(), new Open(
+                link.asLong(), station.asLong(), terminal.asLong(), networkDimension, wireless, crafting, wirelessLink));
         return true;
+    }
+
+    public static boolean grantNext(ServerPlayer player, BlockPos link, BlockPos station, Open previous) {
+        return grant(player, link, station, BlockPos.of(previous.terminalPos()),
+                previous.networkDimension(), previous.wireless(), previous.crafting(), previous.wirelessLink());
+    }
+
+    /** Ignore only the close caused by switching between two station menus. */
+    public static void onMenuClosed(ServerPlayer player) {
+        if (SKIP_NEXT_CLOSE.remove(player.getUUID())) {
+            return;
+        }
+        revoke(player);
     }
 
     /**
@@ -101,6 +131,8 @@ public final class StationSession {
      * calls are for menus that never had a grant in the first place.
      */
     public static void revoke(ServerPlayer player) {
+        SKIP_NEXT_CLOSE.remove(player.getUUID());
+        StationPanel.clear(player);
         AttributeInstance reach = player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE);
         if (reach != null) {
             reach.removeModifier(MODIFIER_ID);

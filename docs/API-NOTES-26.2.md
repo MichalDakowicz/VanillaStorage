@@ -1681,3 +1681,17 @@ Checked against `mergeWithSources_*_output.jar` before adding Base Coat building
 and `createSlab(Block, MultiVariant bottom, MultiVariant top, MultiVariant full)`. Their model templates are
 `ModelTemplates.STAIRS_INNER`, `STAIRS_STRAIGHT`, `STAIRS_OUTER`, `SLAB_BOTTOM`, and `SLAB_TOP`.
 `BlockLootSubProvider.createSlabItemTable(Block)` handles double slabs dropping two items.
+
+## 46. Native workstation screens inside the Tool Link composite
+
+Checked against local Minecraft 26.2 and NeoForge 26.2.0.63 source jars. `ServerPlayer.openMenu(MenuProvider)`
+returns `OptionalInt` containing the new container id; each native or modded workstation retains its own menu.
+`AbstractContainerScreen#getMenu`, `getLeftPos`, `getTopPos`, `getImageWidth`, and `getImageHeight` are public,
+so a side pane can measure unused screen margin without moving station slots. Current screen is
+`Minecraft.getInstance().gui.screen()` in 26.2, not `Minecraft.screen`.
+
+NeoForge `ScreenEvent.Render.Post`, `ScreenEvent.MouseButtonPressed.Pre`, and
+`ScreenEvent.MouseScrolled.Pre` expose the native screen and GUI coordinates. Input `Pre` events are cancellable,
+so pane clicks can be consumed before a modded screen receives them. `ScreenEvent.Opening` exposes old and new
+screens; its transition clears a previous pane session. `GuiGraphicsExtractor#itemDecorations` accepts an
+explicit count string for compact network totals.

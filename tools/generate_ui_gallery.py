@@ -394,19 +394,19 @@ def manual(art: VanillaArt) -> Image.Image:
 
 
 def overlay(art: VanillaArt, kind: str) -> Image.Image:
-    width, height = (196, 140) if kind == "workstations" else (224, 152)
+    width, height = (162, 144) if kind == "workstations" else (224, 152)
     image = canvas(width, height)
     draw = ImageDraw.Draw(image)
     panel(draw, 0, 0, width, height)
     write(art, image, 8, 8, "Workstations" if kind == "workstations" else "Crafting plan: Compass")
     write(art, image, width - 16, 8, "x")
     if kind == "workstations":
-        rows(art, image, 6, 22, width - 12, 110, [
-            ("Furnace        12, 64, -8", "furnace"),
-            ("Smithing Table 14, 64, -8", "smithing_table"),
-            ("Anvil          16, 64, -8", "anvil"),
-            ("Enchanting     18, 64, -8", "enchanting_table"),
-        ], row_height=25)
+        rows(art, image, 6, 22, width - 12, 114, [
+            ("Furnace 12,64,-8", "furnace"),
+            ("Smithing 14,64,-8", "smithing_table"),
+            ("Anvil 16,64,-8", "anvil"),
+            ("Enchant 18,64,-8", "enchanting_table"),
+        ], row_height=20)
     else:
         rows(art, image, 7, 24, 210, 105, [
             ("Compass x1 | available", "compass"),
@@ -414,6 +414,37 @@ def overlay(art: VanillaArt, kind: str) -> Image.Image:
             ("Redstone x1 | held 1k", "redstone"),
         ], row_height=26)
         button(art, image, 145, 132, 70, 15, "Craft 1")
+    return image
+
+
+def station_composite(art: VanillaArt) -> Image.Image:
+    """Terminal item pane and tabs around a workstation's native screen."""
+    image = canvas(272, 178)
+    draw = ImageDraw.Draw(image)
+    panel(draw, 0, 0, 64, 160)
+    write(art, image, 5, 6, "Items")
+    inset(draw, 3, 18, 58, 130)
+    for index, name in enumerate(("iron_ingot", "coal", "copper_ingot", "diamond", "redstone", "oak_log",
+                                  "gold_ingot", "lapis_lazuli", "emerald", "stone", "torch", "anvil",
+                                  "furnace", "iron_pickaxe", "compass", "paper", "obsidian", "glass")):
+        x, y = 5 + index % 3 * 18, 20 + index // 3 * 18
+        slot(draw, x, y)
+        place_item(image, art, name, x, y)
+    panel(draw, 67, 0, 176, 166)
+    write(art, image, 74, 7, "Furnace")
+    for x, y, name in ((122, 18, "iron_ore"), (122, 54, "coal"), (183, 36, "iron_ingot")):
+        slot(draw, x, y)
+        place_item(image, art, name, x, y)
+    write(art, image, 74, 70, "Inventory")
+    for row in range(3):
+        for col in range(9):
+            slot(draw, 74 + col * 18, 82 + row * 18)
+    for col in range(9):
+        slot(draw, 74 + col * 18, 140)
+    for index, name in enumerate(("chest", "furnace", "anvil", "smithing_table", "enchanting_table", "hopper")):
+        x, y = 247, 2 + index * 21
+        panel(draw, x, y, 18, 18)
+        place_item(image, art, name, x + 1, y + 1)
     return image
 
 
@@ -477,6 +508,7 @@ def main() -> None:
             ("config-card", card(art)), ("paint-faces", faces(art)),
             ("storage-manual", manual(art)),
             ("workstations", overlay(art, "workstations")),
+            ("station-composite", station_composite(art)),
             ("crafting-planner", overlay(art, "planner")), ("network-item-picker", item_picker(art)),
         ))
         for name, image in images:

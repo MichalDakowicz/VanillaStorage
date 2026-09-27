@@ -198,6 +198,18 @@ public final class VSPayloads {
                 vstorage.network.payload.StationListPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applyStations(payload.stations())));
+        registrar.playToServer(
+                vstorage.network.payload.StationPanelActionPayload.TYPE,
+                vstorage.network.payload.StationPanelActionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        vstorage.station.StationPanel.handle(player, payload);
+                    }
+                });
+        registrar.playToClient(
+                vstorage.network.payload.StationPanelSyncPayload.TYPE,
+                vstorage.network.payload.StationPanelSyncPayload.STREAM_CODEC,
+                (payload, context) -> vstorage.client.StationPanelView.apply(payload));
 
         // §4.10 — the XP bank. Neither of these can go through the menu lookup above: the screen they belong to
         // is a *vanilla* station's, so there is no menu of ours to name and no container id worth checking. The
