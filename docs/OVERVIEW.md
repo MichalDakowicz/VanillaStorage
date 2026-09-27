@@ -1164,11 +1164,10 @@ components on every merge, so the id is not stable enough to key a mesh on.
 
 #### Where the art stands
 
-`block/base` is still the placeholder inherited from `storage_trim.png` — a one-pixel border on a flat fill — and
-the other four are **derived from it mechanically** by `docs/dev/gen-base-coat-tiles.ps1`, the same way the role
-overlays in `docs/TEXTURES.md` were. That is deliberate: four hand-drawn variants of a placeholder is four things
-to redraw twice. The generator works only while the base coat is a flat fill inside a uniform inset band; the
-moment somebody draws a real base coat per §8.5, all five have to be drawn as a set and the script goes.
+All five tiles are drawn, as a set, by `tools/generate_base_coat.py`: a 3-pixel bevelled frame round a seamless
+brushed field, with every tile cropped out of one render of a small wall so that no quadrant can disagree with its
+neighbour. `docs/TEXTURES.md` §2.1 and §6 say how, and why the reference's diagonal "strike" was taken out. The
+PowerShell deriver that stripped edges off the old flat placeholder is deleted.
 
 ---
 

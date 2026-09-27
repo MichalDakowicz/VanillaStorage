@@ -660,9 +660,18 @@ user answered in that document.
       - The neighbourhood is in `PaintedBlockModel.createGeometryKey`, which is the round-4 mistake about the face
         and arm masks waiting to be made a third time. Without it a wall's join lines would be right in one chunk
         and wrong in the next.
-      - **Not drawn.** All five tiles are still the placeholder inherited from `storage_trim.png`, a 1px border on
-        a flat fill, and the corner tile is therefore four single pixels. It is geometrically correct and it is not
-        art. `docs/TEXTURES.md` §5 says what drawing them properly involves.
+      - **Not drawn** at the time — the five tiles were the placeholder 1px border. Drawn since, in R6.3.
+- [x] R6.3 **Every texture drawn, by code** (docs/TEXTURES.md §6). The user asked for code-generated art rather
+      than image-model art, from a reference they liked (Rechiseled's polished copper) with two changes: the
+      diagonal strike quieter, and a nice join between blocks. `tools/generate_*.py` write all 34 files — the five
+      base-coat tiles cut from one render of a small wall, sixteen overlays, thirteen items — and
+      `docs/texture-preview.png` assembles walls with a port of `BaseCoatTile` so seams show before a client does.
+      - **Undyed is copper, as a tint** (`TrimColor.UNDYED_TINT`, §8.5), not copper in the texture: the user's
+        pick between the two after seeing both dyed. Block item icons and the rack and dock needed the same
+        constant, or they would have been the one grey thing in a copper room.
+      - Deleted `docs/dev/gen-base-coat-tiles.ps1` and `tools/placeholder_textures.py`; the second would have
+        overwritten six drawn item sprites if anybody had run it.
+      - **Not seen in a game yet.** Lane 1E of the test plan.
 - [ ] R6.2 **Vanilla containers do not join.** A cluster of chests and barrels is the mod's core metaphor (§3.1)
       but their textures are not ours to redraw, so a trim beside a chest still frames itself. Nothing to do here
       unless the answer is a facade-shaped one; recorded so the asymmetry is a decision rather than an oversight.

@@ -26,19 +26,17 @@ once — which is the point, and also the reason the user chose to pick it last,
 raised the base coat's own cost from one file to five, and left every other number alone: the four extra tiles are
 chosen at render time, so no model names them and no model had to change.
 
-**Every one of the twenty-one is a placeholder derived from the old oak set, not drawn.** The derivation was
-mechanical: `overlay/<role>.png` is the pixels of the old decorated face that differed from that block's own
-undecorated side texture, and `base.png` is the old `storage_trim.png` unchanged. That gives something with the
-right silhouette in the right place, and it means the opacity column below is a genuinely useful signal — an
-overlay that came out nearly opaque is not a decoration, it is the old texture with a hole punched in it, and it
-is the one that most needs drawing.
+**All thirty-four are drawn, by code, and none of them by hand in an editor or by an image model.** Each group has
+a script in `tools/` that writes it, and the scripts are the source — to change a texture, change the script and
+re-run it (§6 below). The placeholders derived from the old oak set are gone, and with them the two files this
+section used to call knowingly wrong: the Wireless Crafting Terminal is now an oak handset with an amber grid
+rather than a copy of the plain one's iron and cyan, and the Paint Brush is drawn.
 
-**Two files are knowingly wrong beyond that:**
-
-- `item/wireless_crafting_terminal.png` is a byte-for-byte copy of the plain terminal's sprite. The two sit in the
-  same hotbar and have to be distinguishable.
-- `item/paint_brush.png` is a crude generated brush shape. It reads as a brush and as nothing else in the mod,
-  which is enough to test with and not enough to ship.
+**Undyed is copper, and the texture is not.** The base coat is drawn near-grey, as §8.5 requires, and an undyed
+block multiplies it by `TrimColor.UNDYED_TINT` — the same multiply a dye does. Drawing copper into the texture
+was the obvious alternative and it is the one that loses: a multiply only darkens, so blue over copper comes out a
+near-black purple. Block item icons carry the same constant tint (`VSModels.blockItem`), and so do the Armory Rack
+and Backpack Dock, which take no dye.
 
 ---
 
@@ -100,11 +98,23 @@ read is `minecraft:atlases/blocks.json`. It sat under `assets/vstorage/` for a r
 no warning, no log line, just four sprites missing from the atlas and a base coat drawn in missing-texture
 magenta. `API-NOTES-26.2.md` §43 has the decompiled call chain and the mod jars that confirm the convention.
 
-**The four derived ones come from `docs/dev/gen-base-coat-tiles.ps1`**, not from a drawing. It reads `base.png`,
-finds the fill in the middle and the inset band around it, and writes out the same picture with the relevant edges
-of the band replaced by fill. That works because the placeholder is a flat fill inside a uniform 1px border. It
-will **not** work on a real base coat with a bevel or a brushed field: when somebody draws one per §8.5, all five
-are drawn as a set and the script is deleted. See §5 below.
+**All five come from `tools/generate_base_coat.py`, cut from one picture.** The script lays out small
+arrangements of blocks — one alone, a run of three, a column of three, a 3×3, a plus — frames each *whole region*
+with one rule, and crops the middle block out. So a quadrant of any tile is the same pixels its neighbouring
+quadrant expects to meet, and an inside corner is the frame genuinely turning round a notch rather than a pixel
+somebody placed. The old `docs/dev/gen-base-coat-tiles.ps1`, which stripped edges off a flat placeholder, is
+deleted, as this section said it would be the day the base coat got a bevel.
+
+What it draws: a **3-pixel frame** — a 2-pixel raised lip lit from the top-left, then a 1-pixel groove facing the
+other way so the middle reads as sunken — around a **seamless 45° brushed field**. The frame rule is a Chebyshev
+distance to the outside of the region, which for block-shaped regions is the straight skeleton: square outside
+corners, mitred inside corners. The field is a function on the 16×16 torus, so it has no seam across any block or
+quadrant edge.
+
+**The field deliberately has no "strike".** The reference the user chose (Rechiseled's polished copper, see §5)
+has one dark diagonal band per block, and at a 16-pixel period that band is the one component a wall repeats at
+exactly the block pitch — a wall of them reads as a grid of stripes. Here that first harmonic is held to a fifth
+of the second, and the brushing is carried by per-stroke streaks instead.
 
 _5 files._
 
@@ -113,24 +123,24 @@ _5 files._
 `Opacity` is what fraction of the 16×16 is not transparent in today's placeholder — see "Where this stands"
 above for why that number is the useful one.
 
-| Overlay                 | Block                                   | Faces by default         | Opacity  |
-| ----------------------- | --------------------------------------- | ------------------------ | -------- |
-| `overlay/terminal.png`  | Storage Terminal (§4.4)                 | front                    | 55%      |
-| `overlay/crafting.png`  | Crafting Terminal (§4.5)                | front                    | 55%      |
-| `overlay/bench.png`     | Artisan Bench (§4.6)                    | front                    | **79%**  |
-| `overlay/salvage.png`   | Salvage Bench (§4.14)                   | front                    | 45%      |
-| `overlay/rack.png`      | Armory Rack (§4.13)                     | front                    | 33%      |
-| `overlay/dock.png`      | Backpack Dock (§4.9)                    | the bracket's back plate | 41%      |
-| `overlay/import.png`    | Import Node (§4.7), Import Cable        | front, **six-way**       | 44%      |
-| `overlay/export.png`    | Export Node (§4.7), Export Cable        | front, **six-way**       | 44%      |
-| `overlay/stock.png`     | Stock Node (§4.7), Stock Cable          | front, **six-way**       | 44%      |
-| `overlay/monitor.png`   | Storage Monitor (§4.8)                  | the two large faces      | **100%** |
-| `overlay/link.png`      | Storage Link (§4.2), Link Cable (§4.16) | all six                  | 14%      |
-| `overlay/hub.png`       | Network Hub (§4.1)                      | all six                  | 62%      |
-| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16)   | all six                  | 56%      |
-| `overlay/resonator.png` | Resonator (§4.11)                       | all six                  | 56%      |
-| `overlay/uplink.png`    | Beacon Uplink (§4.11)                   | all six                  | 59%      |
-| `overlay/anchor.png`    | Echo Anchor (§4.11)                     | all six                  | **100%** |
+| Overlay                 | Block                                   | Faces by default         | Opacity  | Drawn as                                         |
+| ----------------------- | --------------------------------------- | ------------------------ | -------- | ------------------------------------------------ |
+| `overlay/terminal.png`  | Storage Terminal (§4.4)                 | front                    | 55%      | iron housing, cyan item list, keys               |
+| `overlay/crafting.png`  | Crafting Terminal (§4.5)                | front                    | 55%      | oak housing, amber 3×3 grid and result           |
+| `overlay/bench.png`     | Artisan Bench (§4.6)                    | front                    | 42%      | iron cog, gold hub, amethyst eye                 |
+| `overlay/salvage.png`   | Salvage Bench (§4.14)                   | front                    | 41%      | grindstone wheel in dark wood legs, sparks       |
+| `overlay/rack.png`      | Armory Rack (§4.13)                     | front                    | 27%      | two crossed swords                               |
+| `overlay/dock.png`      | Backpack Dock (§4.9)                    | the bracket's back plate | 42%      | stitched leather backing, two brass hooks        |
+| `overlay/import.png`    | Import Node (§4.7), Import Cable        | front, **six-way**       | 52%      | iron port, green triangles pointing in           |
+| `overlay/export.png`    | Export Node (§4.7), Export Cable        | front, **six-way**       | 52%      | iron port, amber triangles pointing out          |
+| `overlay/stock.png`     | Stock Node (§4.7), Stock Cable          | front, **six-way**       | 52%      | as export in lapis, mouth filled to a level      |
+| `overlay/monitor.png`   | Storage Monitor (§4.8)                  | the two large faces      | **100%** | dark glass in an iron bezel — opaque on purpose  |
+| `overlay/link.png`      | Storage Link (§4.2), Link Cable (§4.16) | all six                  | 20%      | small iron coupling, amethyst eye                |
+| `overlay/hub.png`       | Network Hub (§4.1)                      | all six                  | 47%      | gold rim, obsidian, amethyst star                |
+| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16)   | all six                  | 38%      | iron plate, socket with one brass pin            |
+| `overlay/resonator.png` | Resonator (§4.11)                       | all six                  | 47%      | concentric amethyst rings                        |
+| `overlay/uplink.png`    | Beacon Uplink (§4.11)                   | all six                  | 55%      | obsidian, beacon crystal, beam as four rays      |
+| `overlay/anchor.png`    | Echo Anchor (§4.11)                     | all six                  | 55%      | reinforced deepslate, sculk eye                  |
 
 _16 files._
 
@@ -146,9 +156,12 @@ which neighbour has a screen. A front face on any of them would be pointing at o
 **The three nodes' overlays are seen from six angles**, including from directly above and below, because they use
 vanilla's `ROTATION_FACING`. The four-way blocks' fronts are only ever seen from the side.
 
-**`monitor` and `anchor` are the two to draw first.** Both came out fully opaque, which means the placeholder has
-no base coat showing through it at all — they are the two files where the split has not actually happened yet.
-`bench` at 79% is the next one.
+**`monitor` is opaque and has to be.** `vs_monitor.json` puts the overlay on the monitor's front *instead of* the
+base coat, not over it, so a transparent pixel there is a hole in the block. Every other overlay now leaves the
+frame showing; the placeholder `anchor` (100%) and `bench` (79%) were the two that did not.
+
+**The cable forms see only pixels 5 to 10.** A cable core's faces sample that 6×6 of the overlay, so the link, tool
+link and three nodes keep their identity there — the amethyst eye, the brass pin, the node's colour in its mouth.
 
 ### 2.3 The templates
 
@@ -199,10 +212,10 @@ Flat 16×16 sprites, no variants, no tint.
 | Storage Chip               | `item/storage_chip.png`                                                                                                                                                                 |
 | Storage Manual             | `item/storage_manual.png`                                                                                                                                                               |
 | Tuner                      | `item/tuner.png`                                                                                                                                                                        |
-| Paint Brush                | `item/paint_brush.png` — **placeholder**: a generated brush shape, not drawn                                                                                                            |
+| Paint Brush                | `item/paint_brush.png`                                                                                                                                                                  |
 | Config Card                | `item/config_card.png`                                                                                                                                                                  |
 | Wireless Terminal          | `item/wireless_terminal.png`                                                                                                                                                            |
-| Wireless Crafting Terminal | `item/wireless_crafting_terminal.png` — **placeholder**: a byte-for-byte copy of the plain terminal's sprite. The two sit in the same hotbar and have to be distinguishable at a glance |
+| Wireless Crafting Terminal | `item/wireless_crafting_terminal.png` — the same handset as the plain one, in oak, with the amber grid        |
 | Backpack Terminal Upgrade  | `item/backpack_terminal_upgrade.png`                                                                                                                                                    |
 | Sub-recipe Upgrade         | `item/sub_recipe_upgrade.png`                                                                                                                                                           |
 | Substitution Upgrade       | `item/substitution_upgrade.png`                                                                                                                                                         |
@@ -275,20 +288,22 @@ and they are a separate block rather than a thinner trim for exactly this reason
 
 - **Draw the base coat undyed.** It carries the tint index; a saturated base coat cannot be dyed. Greys with a
   hint of the material's hue is the right register — look at how vanilla's own `white_wool` behaves under a banner
-  tint.
-- **Draw all five base-coat tiles as one set, and delete the generator.** §8.6 needs the same frame with its
-  edges opened in four different combinations, and they only read as one surface if the frame's inner profile is
-  identical in all five. Draw `base.png` first — it is the lone block, the item icon and the particle — then take
-  its edges off rather than redrawing the middle. `docs/dev/gen-base-coat-tiles.ps1` can only do that while the
-  interior is a flat fill, so it goes the moment the interior has anything in it.
+  tint. **The undyed look is a tint, not the texture**: to change it, change `TrimColor.UNDYED_TINT` (and the
+  preview's copy of it), not the PNG.
+- **Draw all five base-coat tiles as one set.** §8.6 needs the same frame with its edges opened in four different
+  combinations, and they only read as one surface if the frame's inner profile is identical in all five.
+  `tools/generate_base_coat.py` does this by construction (§2.1); a resource pack drawing its own should crop
+  its five from one drawing of a small wall for the same reason.
   - The pixel to be careful with is **`corner.png`**. It is not "the frame with all edges off"; it is the frame's
     *turn* — the pixels where a horizontal run's edge and a vertical run's edge would have met. Get it wrong and
     every inside corner in a base has a notch or a spur, which is the one artefact of this whole system that a
     player will notice from across a room.
-  - A worked example of the target, at a thicker frame than ours: Rechiseled's `copper_block_polished` (Fusion's
-    `pieced` layout, five tiles in one 80×16 strip). Its frame is 3px — an outer raised lip lit from the top-left,
-    then a 1px inverted line inside it so the middle reads as sunken — over a seamless 45° brushed field. **Look,
-    do not copy**: that repository ships no licence, so its pixels are not ours to take.
+  - A worked example of the target: Rechiseled's `copper_block_polished` (Fusion's `pieced` layout, five tiles in
+    one 80×16 strip), which is the reference the user picked. Its frame is 3px — an outer raised lip lit from the
+    top-left, then a 1px inverted line inside it so the middle reads as sunken — over a 45° brushed field. **Look,
+    do not copy**: that repository ships no licence, so its pixels are not ours to take. Ours shares the profile
+    idea and none of the pixels — they come out of `generate_base_coat.py`, and its field was changed on purpose
+    (the "strike", §2.1).
 - **Draw the overlays in their own colours.** They carry no tint index, so they are _not_ dyed, and they are the
   half of the block that is allowed to be saturated. That is the whole reason for the split.
 - **The overlay is what identifies the block.** A Storage Terminal, a Crafting Terminal, an Artisan Bench and a
@@ -301,3 +316,39 @@ and they are a separate block rather than a thinner trim for exactly this reason
 - **The base coat's border doubles as the monitor's frame.** Only its outer two pixel rows and columns are visible
   on that block.
 - **Leave `overlay/monitor.png`'s centre quiet.** A count and an item are drawn over it every frame.
+
+---
+
+## 6. How the art is made
+
+Every texture is written by a script, from the repo root:
+
+```bash
+python tools/generate_textures.py
+```
+
+That runs the three generators in order and then rewrites `docs/texture-preview.png`. It needs Python 3 and
+Pillow and nothing else. Each can also be run on its own:
+
+| Script                                | Writes                                   | Notes                                                                 |
+| ------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
+| `tools/generate_base_coat.py`         | `block/base.png`, `block/base/*.png`     | the five tiles, cut from one render (§2.1)                            |
+| `tools/generate_overlays.py`          | `block/overlay/*.png`                    | its `OVERLAYS` table says what each must be told apart from           |
+| `tools/generate_items.py`             | `item/*.png`                             | the upgrades share one card; the handsets share one body              |
+| `tools/generate_texture_preview.py`   | `docs/texture-preview.png`               | nothing ships from it — see below                                     |
+| `tools/vs_art.py`                     | —                                        | shared palettes (vanilla materials) and pixel helpers                 |
+
+**The preview is the closest thing to a test.** Nobody who generates these has a client, so the preview sheet
+assembles walls the way the game does: `quadrant_tile` there is a port of `BaseCoatTile`, each face is four 8×8
+quadrants picked by it from the PNGs on disk, and the dye is the same multiply `VSColors` applies. A seam that
+shows on the sheet is one the game will draw. It is not proof — lighting, ambient occlusion and mipmapping are the
+game's — which is why lane 1E of the test plan exists.
+
+**Why scripts and not an editor.** A palette change, a frame profile, or a new block's overlay is an edit and a
+re-run instead of thirty-four files touched by hand; and a set that has to stay mutually consistent (five tiles,
+five upgrade cards, two handsets) stays consistent because it is one function. Shapes where procedure loses — a
+twelve-pixel cog, a sword on the diagonal — are written as explicit pixels or small ASCII stamps in the script,
+which is still the source.
+
+`tools/placeholder_textures.py` is deleted. It wrote the pre-§8.2 per-wood-variant files that no model has named
+since round 4, and re-running it would have overwritten six of the drawn item sprites with placeholders.

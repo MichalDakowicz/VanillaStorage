@@ -129,8 +129,9 @@ Build the base and check the ten things that changed in the last round. If this 
 ## 1D. The joining base coat (§8.6) ★ all new — ~6 min, no play time
 
 Round 6's only feature. **Every row is looking at a texture**, so do them with the sun up and the blocks unpainted
-unless a row says otherwise. The art is still the placeholder 1px border, so a "join" looks like *the border going
-away along that edge* — not like a seam or a bevel. If you cannot see the border at all, that is row 214 failing.
+unless a row says otherwise. These rows were written for the placeholder 1px border; the base coat is drawn now
+(lane 1E), so a "join" looks like *the bevelled frame going away along that edge*, and row 218's "single corner
+pixel" is now a small mitred turn of the frame, three pixels square. The rows themselves still hold.
 
 | #     | Do                                                                                                    | Expect                                                                                                                        | Result |
 | ----- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------ |
@@ -157,6 +158,27 @@ away along that edge* — not like a seam or a bevel. If you cannot see the bord
 | 234 ★ | Save and quit to title, reload the world, look at the same wall                                        | Identical. Joins are derived from blockstates, so a reload must change nothing                                                |        |
 | 235 ★ | Build a 10×10 wall of trims and watch F3's frame time while placing the last few                       | No stutter beyond what placing any block costs. **This is the §10 row** — a wall must not get slower as it grows              |        |
 | 236 ★ | Turn `colorSegregation` **on** in the config, restart, look at a mixed-dye run                         | The frame still breaks at the colour change, and now the network does too (`/vstorage graph` shows two networks)              |        |
+
+## 1E. The drawn textures (docs/TEXTURES.md §6) ★ all new — ~8 min, no play time
+
+Every texture in the mod was redrawn by the scripts in `tools/`, and **undyed is now copper**. None of it has been
+in a game. `docs/texture-preview.png` is what it should look like; say where the game disagrees with it.
+
+| #     | Do                                                                                                    | Expect                                                                                                                        | Result |
+| ----- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 237 ★ | Place one undyed Storage Trim in daylight                                                              | A **copper** panel: a raised lip lit from the top-left, a thin groove, a brushed field. Not grey, not magenta                 |        |
+| 238 ★ | Build a 5×5 wall of undyed trims and stand ten blocks back                                             | One brushed copper surface. **No dark diagonal stripe repeating every block**, and no line anywhere inside the wall           |        |
+| 239 ★ | Take the middle out of that wall                                                                       | The hole is framed, and each of its four inside corners is a clean mitred turn — **no notch, no spur, no stray pixel**        |        |
+| 240 ★ | Dye four trims apart from each other: white, blue, lime, black                                         | White is pale steel and clearly **not** the undyed copper. Blue and lime are clean colours, not muddy. Black is dark but still shows its frame |        |
+| 241 ★ | Look at a trim, a terminal and a hub in your hotbar and in JEI                                         | **Copper**, like the placed blocks. A grey icon means the item tint did not load                                              |        |
+| 242 ★ | Place an Armory Rack and a Backpack Dock                                                               | Copper frames like everything else. **A grey rack or dock is the bug this row exists for**                                    |        |
+| 243 ★ | Put a Terminal, Crafting Terminal, Artisan Bench and Salvage Bench in a wall; look from 8 blocks        | Iron screen with a cyan list / oak screen with an amber grid / iron cog / grindstone with sparks. Say which pair you confuse, if any |        |
+| 244 ★ | Import, Export and Stock Node side by side; look from the front and from directly above                | Green arrows pointing in / amber pointing out / blue pointing out with a half-filled mouth. Readable from every side          |        |
+| 245 ★ | Place a Link Cable, a Tool Cable and an Import Cable                                                   | The core shows the middle of the marking — an amethyst eye, a brass pin, a green mouth — not a cut-off fragment               |        |
+| 246 ★ | Look at a Storage Monitor that has an item assigned                                                    | The screen is solid (no see-through pixels) and the count and item read cleanly over it                                       |        |
+| 247 ★ | Put a Wireless Terminal and a Wireless Crafting Terminal side by side in the hotbar                    | Told apart at a glance: iron and cyan against oak and amber                                                                   |        |
+| 248 ★ | Scroll the mod's items in JEI                                                                          | Nothing missing-texture. The five crafting upgrades read as one family with different pictures                                 |        |
+| 249 ★ | Break a trim and watch the particles                                                                   | Copper-coloured, like the block. Grey particles are worth writing down but are not a blocker                                  |        |
 
 ---
 
