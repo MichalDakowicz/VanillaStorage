@@ -93,7 +93,9 @@ class VanillaArt:
             "blackstone": "blackstone_top", "honey_block": "honey_block_top", "cyan_wool": "cyan_wool",
             "gray_wool": "gray_wool", "white_wool": "white_wool", "lime_wool": "lime_wool",
             "green_wool": "green_wool", "magenta_wool": "magenta_wool", "crafting_table": "crafting_table_top",
-            "smithing_table": "smithing_table_top",
+            "smithing_table": "smithing_table_top", "enchanting_table": "enchanting_table_top",
+            "barrel": "barrel_top", "chest": "oak_planks", "torch": "torch", "gravel": "gravel",
+            "dirt": "dirt", "rail": "rail",
         }
         folder = "block" if name in block_faces else "item"
         texture = block_faces.get(name, "compass_00" if name == "compass" else name)
