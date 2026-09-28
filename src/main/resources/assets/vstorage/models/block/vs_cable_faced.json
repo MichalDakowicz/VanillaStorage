@@ -159,13 +159,6 @@
         "west": { "texture": "#band" },
         "east": { "texture": "#band" }
       }
-    },
-    {
-      "from": [4.97, 4.97, 4.97],
-      "to": [11.03, 11.03, 11.03],
-      "faces": {
-        "north": { "texture": "#overlay" }
-      }
     }
   ]
 }

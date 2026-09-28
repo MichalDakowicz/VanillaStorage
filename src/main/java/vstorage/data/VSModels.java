@@ -127,10 +127,10 @@ public class VSModels extends ModelProvider {
         this.sixWay(blockModels, VSBlocks.EXPORT_NODE.get(), "export");
         this.sixWay(blockModels, VSBlocks.STOCK_NODE.get(), "stock");
 
-        // §4.16 — the slim forms. Same overlays as the blocks they are the thin form of: a Link Cable is a
-        // Storage Link, so it wears the link's marking, and nothing about a cable needs art of its own. Which
-        // arms are drawn is decided per position at mesh time (CableModel), so there is nothing here for a
-        // blockstate to dispatch on beyond the facing the three automation cables already had.
+        // §4.16 — the slim forms. One pipe for all six, told apart by a band of the role's colour beside each
+        // collar rather than by the block form's overlay (createCable says why). Which arms are drawn is decided
+        // per position at mesh time (CableModel), so there is nothing here for a blockstate to dispatch on beyond
+        // the facing the three automation cables already had.
         this.cable(blockModels, VSBlocks.CABLE.get(), null);
         this.cable(blockModels, VSBlocks.LINK_CABLE.get(), "link");
         this.cable(blockModels, VSBlocks.TOOL_CABLE.get(), "tool_link");
@@ -246,21 +246,22 @@ public class VSModels extends ModelProvider {
             Optional.of(VanillaStorage.id("block/vs_cable")), Optional.empty(), BASE);
 
     private static final ModelTemplate VS_CABLE_ITEM_FACED = new ModelTemplate(
-            Optional.of(VanillaStorage.id("block/vs_cable_item_faced")), Optional.empty(), BASE, OVERLAY);
+            Optional.of(VanillaStorage.id("block/vs_cable_item_faced")), Optional.empty(), BASE, BAND);
 
+    /** A role cable's icon: a length of pipe between two collars, wearing its band inside both (§4.16). */
     private void cableItem(BlockModelGenerators blockModels, Block block, String role) {
         Identifier model = VS_CABLE_ITEM_FACED.createWithSuffix(block, "_item",
-                new TextureMapping().put(BASE, BASE_COAT).put(OVERLAY, overlay(role)), blockModels.modelOutput);
+                new TextureMapping().put(BASE, BASE_COAT).put(BAND, band(role)), blockModels.modelOutput);
         this.blockItem(blockModels, block, model);
     }
 
     /** A cable with its role overlay on the core's north face, aimed by the blockstate's rotation. */
     private static final ModelTemplate VS_CABLE_FACED = new ModelTemplate(
-            Optional.of(VanillaStorage.id("block/vs_cable_faced")), Optional.empty(), BASE, OVERLAY, BAND);
+            Optional.of(VanillaStorage.id("block/vs_cable_faced")), Optional.empty(), BASE, BAND);
 
     /** A cable with its role overlay on all six of the core, for a form with no front to point at. */
     private static final ModelTemplate VS_CABLE_FACED_ALL = new ModelTemplate(
-            Optional.of(VanillaStorage.id("block/vs_cable_faced_all")), Optional.empty(), BASE, OVERLAY, BAND);
+            Optional.of(VanillaStorage.id("block/vs_cable_faced_all")), Optional.empty(), BASE, BAND);
 
     private static final ModelTemplate VS_MONITOR = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_monitor")), Optional.empty(), BASE, OVERLAY);
@@ -355,8 +356,8 @@ public class VSModels extends ModelProvider {
      * invisible when the arms became one continuous line: every cable face samples its texture at its own position
      * so that two arms meeting at a block boundary continue each other, and a turned Import Cable's arms would
      * sample the field turned — a seam in the middle of a straight run, at every automation cable in it. uvlock
-     * puts every face back on world coordinates. The role mark is radially symmetric, so the one face it turns
-     * under looks the same, which is the argument {@link #ROTATION_FACING_UV_LOCKED} already makes for the nodes.
+     * puts every face back on world coordinates, which also keeps the collar's mouth lit from the same corner as
+     * on a plain cable. The band is one colour round the arm, so nothing on it can come out turned.
      */
     private void sixWayCable(BlockModelGenerators blockModels, Block block, String role) {
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
@@ -434,18 +435,19 @@ public class VSModels extends ModelProvider {
     }
 
     /**
-     * A cable with a role: its block form's overlay on the core, and the role's band beside each collar (§4.16).
+     * A cable with a role: the plain cable, and the role's band beside each collar (§4.16).
      *
-     * <p>The band is the user's answer to the mark being hidden. An automation cable's mark is on its core's front,
-     * which is exactly the face its own arm to the container covers, so no working Import, Export or Stock Cable
-     * ever showed it; the band sits on the arm, just inside the collar, where the pipe meets the block.
+     * <p><b>No role overlay any more</b>, where every other block with a role wears its block form's. It was on the
+     * core, and it went for two reasons. An automation cable's mark was on its core's front, which is exactly the
+     * face its own arm to the container covers, so no working Import, Export or Stock Cable ever showed it; and a
+     * Link or Tool Cable showing a mark on every open side of its core looked like a different object from the
+     * plain pipe beside it. The user asked for them all to "match visually", so the band — on the arm, just inside
+     * the collar, where the pipe meets the block — is now the whole of a cable's identity.
      */
     private static Identifier createCable(
             ModelTemplate template, Block block, String role, BlockModelGenerators blockModels) {
         return template.create(
-                block,
-                new TextureMapping().put(BASE, BASE_COAT).put(OVERLAY, overlay(role)).put(BAND, band(role)),
-                blockModels.modelOutput);
+                block, new TextureMapping().put(BASE, BASE_COAT).put(BAND, band(role)), blockModels.modelOutput);
     }
 
     /** §4.16 — one band per role, in a folder of its own so "is this quad a band" is a path test too. */

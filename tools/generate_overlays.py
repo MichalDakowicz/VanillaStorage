@@ -3,8 +3,8 @@
     python tools/generate_overlays.py
 
 The marks use open silhouettes and a small material palette. Most pixels remain transparent, so
-the base coat and any dye remain visible. The six cable roles keep a readable mark in pixels 5..10, and the
-five cable forms with a role also get a band of their colour beside each collar (``block/cable/band/*.png``).
+the base coat and any dye remain visible. Cables wear none of these: the five cable forms with a role get a
+band of their colour beside each collar instead (``block/cable/band/*.png``).
 """
 
 from __future__ import annotations

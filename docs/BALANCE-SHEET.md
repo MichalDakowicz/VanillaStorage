@@ -769,12 +769,12 @@ stand at or look at; a cable is something a run passes through.
 > coat, and since neither carries a chip there is nothing to convert between them. It is also the primitive the
 > other five cables are crafted out of.
 
-|              |                                                        |
-| ------------ | ------------------------------------------------------ |
-| **Chips**    | 0 — and no Storage Trim needed either                  |
-| **Model**    | `vs_cable` — six-pixel core, an arm per connected face |
-| **Overlay**  | _none_                                                 |
-| **Textures** | `block/base.png` (tinted)                              |
+|              |                                                                                   |
+| ------------ | --------------------------------------------------------------------------------- |
+| **Chips**    | 0 — and no Storage Trim needed either                                             |
+| **Model**    | `vs_cable` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_                                                                            |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted)                     |
 
 **Shaped** · yields **16** · `recipe/cable.json`
 
@@ -811,12 +811,12 @@ that it is also the corner material for the other five now, so halving it raises
 
 > The slim form of the **Storage Link**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                                  |
-| ------------ | ---------------------------------------------------------------- |
-| **Chips**    | **⅛** — one chip makes eight of these, against two Storage Links |
-| **Model**    | `vs_cable_faced_all` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/link.png`, all six of the core                          |
-| **Textures** | `block/base.png` (tinted) + `overlay/link.png`                   |
+|              |                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| **Chips**    | **⅛** — one chip makes eight of these, against two Storage Links                            |
+| **Model**    | `vs_cable_faced_all` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/link.png` beside every collar                                    |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)         |
 
 **Shaped** · yields **8** · the Storage Link recipe, with Cables in the corners · `recipe/link_cable.json`
 
@@ -845,12 +845,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Tool Link**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                                  |
-| ------------ | ---------------------------------------------------------------- |
-| **Chips**    | **¼** — one chip, four cables                                    |
-| **Model**    | `vs_cable_faced_all` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/tool_link.png`, all six of the core                     |
-| **Textures** | `block/base.png` (tinted) + `overlay/tool_link.png`              |
+|              |                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| **Chips**    | **¼** — one chip, four cables                                                               |
+| **Model**    | `vs_cable_faced_all` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/tool_link.png` beside every collar                               |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)         |
 
 **Shaped** · yields **4** · the Tool Link recipe, with Cables in the corners · `recipe/tool_cable.json`
 
@@ -878,12 +878,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Import Node**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                              |
-| ------------ | ------------------------------------------------------------ |
-| **Chips**    | **¼** — one chip, four cables                                |
-| **Model**    | `vs_cable_faced` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/import.png`, the core's front                       |
-| **Textures** | `block/base.png` (tinted) + `overlay/import.png`             |
+|              |                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------- |
+| **Chips**    | **¼** — one chip, four cables                                                           |
+| **Model**    | `vs_cable_faced` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/import.png` beside the front collar                          |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)     |
 
 **Shaped** · yields **4** · the Import Node recipe, with Cables in the corners · `recipe/import_cable.json`
 
@@ -913,12 +913,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Export Node**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                              |
-| ------------ | ------------------------------------------------------------ |
-| **Chips**    | **¼** — one chip, four cables                                |
-| **Model**    | `vs_cable_faced` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/export.png`, the core's front                       |
-| **Textures** | `block/base.png` (tinted) + `overlay/export.png`             |
+|              |                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------- |
+| **Chips**    | **¼** — one chip, four cables                                                           |
+| **Model**    | `vs_cable_faced` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/export.png` beside the front collar                          |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)     |
 
 **Shaped** · yields **4** · the Export Node recipe, with Cables in the corners · `recipe/export_cable.json`
 
@@ -946,12 +946,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Stock Node**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                                          |
-| ------------ | ------------------------------------------------------------------------ |
-| **Chips**    | **⅓** — its own chip plus the quarter inside the Export Cable, over four |
-| **Model**    | `vs_cable_faced` — six-pixel core, an arm per connected face             |
-| **Overlay**  | `overlay/stock.png`, the core's front                                    |
-| **Textures** | `block/base.png` (tinted) + `overlay/stock.png`                          |
+|              |                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------- |
+| **Chips**    | **⅓** — its own chip plus the quarter inside the Export Cable, over four                |
+| **Model**    | `vs_cable_faced` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/stock.png` beside the front collar                           |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)     |
 
 **Shaped** · yields **4** · the Stock Node recipe, with Cables in the corners · `recipe/stock_cable.json`
 
@@ -1644,12 +1644,11 @@ opaque is not a decoration, it is the old texture with a hole punched in it.**
 | `overlay/terminal.png`  | Storage Terminal           | front                          | 55%      | one of the four that share a base coat exactly                                                                        |
 | `overlay/crafting.png`  | Crafting Terminal          | front                          | 55%      | same four                                                                                                             |
 | `overlay/salvage.png`   | Salvage Bench              | front                          | 45%      | same four                                                                                                             |
-| `overlay/import.png`    | Import Node, Import Cable  | front — **any of six**         | 44%      | seen from directly above and below                                                                                    |
-| `overlay/export.png`    | Export Node, Export Cable  | front — **any of six**         | 44%      | same                                                                                                                  |
-| `overlay/stock.png`     | Stock Node, Stock Cable    | front — **any of six**         | 44%      | same                                                                                                                  |
-| `overlay/dock.png`      | Backpack Dock              | the plate's inner face         | 41%      | a backpack renders in front of it                                                                                     |
+| `overlay/import.png`    | Import Node                | front — **any of six**         | 44%      | seen from directly above and below                                                                                    |
+| `overlay/export.png`    | Export Node                | front — **any of six**         | 44%      | same                                                                                                                  |
+| `overlay/stock.png`     | Stock Node                 | front — **any of six**         | 44%      | same                                                                                                                  |
 | `overlay/rack.png`      | Armory Rack                | front                          | 33%      |                                                                                                                       |
-| `overlay/link.png`      | Storage Link, Link Cable   | all six                        | 14%      | the thinnest, and correctly so                                                                                        |
+| `overlay/link.png`      | Storage Link               | all six                        | 14%      | the thinnest, and correctly so                                                                                        |
 | `block/base.png`        | **every block in the mod** | all six, tinted `tintindex: 0` | —        | **last, once the recipes settle** — it is the whole set at once, and redrawing it redraws everything                  |
 
 ### 7.2 Rules that constrain the art

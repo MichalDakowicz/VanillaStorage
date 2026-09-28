@@ -154,13 +154,13 @@ above for why that number is the useful one.
 | `overlay/bench.png`     | Artisan Bench (§4.6)                    | front                    | 19%      | hammer over workpiece and table                  |
 | `overlay/salvage.png`   | Salvage Bench (§4.14)                   | front                    | 33%      | split gear above collection tray                |
 | `overlay/rack.png`      | Armory Rack (§4.13)                     | front                    | 26%      | breastplate and upright blade (on wood)         |
-| `overlay/import.png`    | Import Node (§4.7), Import Cable        | front, **six-way**       | 34%      | iron socket and green inward marks               |
-| `overlay/export.png`    | Export Node (§4.7), Export Cable        | front, **six-way**       | 34%      | iron socket and amber outward marks              |
-| `overlay/stock.png`     | Stock Node (§4.7), Stock Cable          | front, **six-way**       | 34%      | iron socket and blue fill level                  |
+| `overlay/import.png`    | Import Node (§4.7)                      | front, **six-way**       | 34%      | iron socket and green inward marks               |
+| `overlay/export.png`    | Export Node (§4.7)                      | front, **six-way**       | 34%      | iron socket and amber outward marks              |
+| `overlay/stock.png`     | Stock Node (§4.7)                       | front, **six-way**       | 34%      | iron socket and blue fill level                  |
 | `overlay/monitor.png`   | Storage Monitor (§4.8)                  | the two large faces      | **100%** | dark glass in an iron bezel — opaque on purpose  |
-| `overlay/link.png`      | Storage Link (§4.2), Link Cable (§4.16) | all six                  | 17%      | paired chain eyes and amethyst junction          |
+| `overlay/link.png`      | Storage Link (§4.2)                     | all six                  | 17%      | paired chain eyes and amethyst junction          |
 | `overlay/hub.png`       | Network Hub (§4.1)                      | all six                  | 36%      | gold compass rose and amethyst center            |
-| `overlay/tool_link.png` | Tool Link (§4.10), Tool Cable (§4.16)   | all six                  | 11%      | open brass socket; dye shows through             |
+| `overlay/tool_link.png` | Tool Link (§4.10)                       | all six                  | 11%      | open brass socket; dye shows through             |
 | `overlay/resonator.png` | Resonator (§4.11)                       | all six                  | 22%      | open amethyst wave arcs                          |
 | `overlay/uplink.png`    | Beacon Uplink (§4.11)                   | all six                  | 21%      | beacon beam rising from obsidian                 |
 | `overlay/anchor.png`    | Echo Anchor (§4.11)                     | all six                  | 34%      | round deepslate setting and sculk eye            |
@@ -168,11 +168,11 @@ above for why that number is the useful one.
 _15 files._
 
 **The Storage Trim and the plain Cable have no overlay at all.** They are the base coat and nothing else, which is
-both what wiring should look like and what makes a facade read best on them. **No cable form has a role mark of its
-own** — §4.16's whole cheapness argument is that a Link Cable is a Storage Link, so it wears the link's marking on a
-slimmer model. What cables do have of their own is the collar with its mouth, the same for all six forms, and a role
-band per role beside each collar (§2.1). All six cable item models are straight segments with the collar's mouth at
-each end; placed cables still grow arms to neighbours.
+both what wiring should look like and what makes a facade read best on them. **No cable wears an overlay at all
+now** — the core carried its block form's role mark until the user asked for every cable to "match visually". A
+cable's identity is the role band beside each collar (§2.1), and all six share the collar with its mouth. All six
+cable item models are a straight length of pipe between two collars, with the band inside both on the five role
+forms; placed cables still grow arms to neighbours.
 
 **Why six of these have no front face**, and it is a design decision rather than an omission: a Resonator's range
 is a sphere, an uplink's beacon can be in any direction, and which neighbour a Tool Link adopted is decided by
@@ -185,8 +185,8 @@ vanilla's `ROTATION_FACING`. The four-way blocks' fronts are only ever seen from
 base coat, not over it, so a transparent pixel there is a hole in the block. Every other overlay now leaves the
 frame showing; the placeholder `anchor` (100%) and `bench` (79%) were the two that did not.
 
-**The cable forms see only pixels 5 to 10.** A cable core's faces sample that 6×6 of the overlay, so the link, tool
-link and three nodes keep their identity there — the amethyst eye, the brass pin, the node's colour in its mouth.
+**The cable forms used to see pixels 5 to 10** of their block form's overlay on the core's faces. They no longer
+wear it (the note above), so nothing about these fifteen marks is constrained by a cable any more.
 
 ### 2.3 The templates
 
@@ -199,9 +199,9 @@ link and three nodes keep their identity there — the amethyst eye, the brass p
 | `vs_monitor.json`         | plate, `z=14`→`16`              | the two large faces    | Storage Monitor                                                             |
 | `vs_dock.json`            | bracket: plate, two arms, shelf | none                   | Backpack Dock                                                               |
 | `vs_cable.json`           | core, arm and collar per face   | none                   | Cable                                                                       |
-| `vs_cable_faced.json`     | the same, band on the front arm | core's north face      | Import / Export / Stock Cable                                               |
-| `vs_cable_faced_all.json` | the same, band on every arm     | all six of the core    | Link Cable, Tool Cable                                                      |
-| `vs_cable_item_faced.json` | straight inventory segment      | around the center      | Link, Tool, Import, Export, Stock Cable items                               |
+| `vs_cable_faced.json`     | the same, band on the front arm | none                   | Import / Export / Stock Cable                                               |
+| `vs_cable_faced_all.json` | the same, band on every arm     | none                   | Link Cable, Tool Cable                                                      |
+| `vs_cable_item_faced.json` | pipe between two collars, bands | none                   | Link, Tool, Import, Export, Stock Cable items                               |
 
 `particle` is `#base` on all four, so break and step particles take the base coat's colours — and follow the
 donor's instead while a facade is on.

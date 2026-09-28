@@ -634,8 +634,10 @@ non-goals in §1 stand untouched.
   - **a cable with a role shows it on the arm's last two pixels before the collar**: a band of the role's colour
     (amethyst Link, brass Tool, green Import, amber Export, blue Stock). A Link or Tool Cable has one at every
     collar; an Import, Export or Stock Cable only at its front, where it reaches its container, so the band also
-    says which way it points. The core's own role mark stays, but on an automation cable the core's front is the
-    face its own arm covers, which is why no working one ever showed it;
+    says which way it points. **The band is the whole of a cable's identity**: the core used to wear each block
+    form's role mark as well, and the user had it removed so every cable "matches visually" — on an automation
+    cable it sat on the face its own arm covers anyway. The inventory icons are a length of pipe between two
+    collars, wearing the band inside both;
   - **a side with no arm is the core's plain face.** *(The first build put the dark mouth there instead — on every
     face the pipe ran into and stopped — which was the wrong reading of "on the empty side make a dark entrance
     point": the empty side was the collar's open face.)*

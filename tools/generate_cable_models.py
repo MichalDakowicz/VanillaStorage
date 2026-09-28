@@ -31,7 +31,8 @@ collar's open face covers it — that face is where the dark mouth is — and a 
 z-fight with it.
 
 **The role band** is the pipe's type on the arm's last two pixels before the collar (12.75..14.75), where the user
-asked for it. It is a skin 0.03 of a texel proud of the arm, the same inflation the role overlays use to clear the
+asked for it, and the only thing that tells the five role cables from the plain one: the core carried each block
+form's role mark until the user asked for it gone, "so they all match visually". It is a skin 0.03 of a texel proud of the arm, the same inflation the role overlays use to clear the
 base coat, and it is drawn only with the collar. A Link or Tool Cable has one per arm; an Import, Export or Stock Cable
 has one on its front arm only, the one that reaches its container, so the band also says which way it points.
 """
@@ -131,26 +132,24 @@ def bands(directions: list[str]) -> list[dict]:
     return out
 
 
-def overlay(faces: list[str], uv: list[float] | None = None) -> dict:
-    """The role mark on the core, inflated 0.03 of a texel so it never z-fights the base coat (VSModels)."""
-    return box([4.97, 4.97, 4.97], [11.03, 11.03, 11.03],
-               {name: face("#overlay", tint=False, uv=uv) for name in faces})
-
-
-def straight() -> dict:
-    """The inventory segment: north to south through the core, the collar's dark mouth at both ends."""
-    return box([5, 5, 0], [11, 11, 16], {
-        name: face("#collar" if name in ("north", "south") else "#pipe") for name in DIRECTIONS
-    })
+def straight() -> list[dict]:
+    """The inventory piece: a pipe north to south with a collar at each end, as a length of it would sit between two
+    blocks. No end faces of its own — the collars' open faces, with their mouths, are the ends."""
+    pipe = box([CORE_MIN, CORE_MIN, 0], [CORE_MAX, CORE_MAX, 16],
+               {name: face("#pipe") for name in ("down", "up", "west", "east")})
+    ends = []
+    for direction in ("north", "south"):
+        lo, hi = along(direction, 16 - COLLAR_DEPTH, 16, COLLAR_MIN, COLLAR_MAX)
+        ends.append(box(lo, hi, {name: face("#collar") for name in DIRECTIONS}))
+    return [pipe] + ends
 
 
 TEXTURES = {"particle": "#base", "pipe": PIPE, "collar": COLLAR}
 
 
-def block_template(overlay_faces: list[str] | None, band_arms: list[str]) -> dict:
+def block_template(band_arms: list[str]) -> dict:
+    """No role mark on the core any more: the band says what the cable is, so every form reads as the same pipe."""
     elements = core() + arms() + collars() + bands(band_arms)
-    if overlay_faces:
-        elements.append(overlay(overlay_faces))
     return {"parent": "block/block", "textures": dict(TEXTURES), "elements": elements}
 
 
@@ -159,9 +158,11 @@ def item_template(faced: bool) -> dict:
     if not faced:
         # The plain Cable's icon is a model of its own rather than a template, so it names its base coat itself.
         textures = {"particle": "vstorage:block/base", "base": "vstorage:block/base", "pipe": PIPE, "collar": COLLAR}
-    elements = [straight()]
+    elements = straight()
     if faced:
-        elements.append(overlay(list(DIRECTIONS), uv=[5, 5, 11, 11]))
+        # The same bands a placed cable wears inside its collars, at both ends: with the core's role mark gone,
+        # these are what tells five otherwise identical icons apart in a hotbar.
+        elements += bands(["north", "south"])
     return {"parent": "block/block", "textures": textures, "elements": elements}
 
 
@@ -199,10 +200,10 @@ def render(model: dict) -> str:
 
 def main() -> None:
     outputs = {
-        "vs_cable": block_template(None, []),
+        "vs_cable": block_template([]),
         # The model's north is the front: the blockstate turns it to face the container.
-        "vs_cable_faced": block_template(["north"], ["north"]),
-        "vs_cable_faced_all": block_template(list(DIRECTIONS), list(DIRECTIONS)),
+        "vs_cable_faced": block_template(["north"]),
+        "vs_cable_faced_all": block_template(list(DIRECTIONS)),
         "vs_cable_item_faced": item_template(faced=True),
         "cable_item": item_template(faced=False),
     }
