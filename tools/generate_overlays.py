@@ -3,7 +3,8 @@
     python tools/generate_overlays.py
 
 The marks use open silhouettes and a small material palette. Most pixels remain transparent, so
-the base coat and any dye remain visible. The six cable roles keep a readable mark in pixels 5..10.
+the base coat and any dye remain visible. The six cable roles keep a readable mark in pixels 5..10, and the
+five cable forms with a role also get a band of their colour beside each collar (``block/cable/band/*.png``).
 """
 
 from __future__ import annotations
@@ -234,10 +235,39 @@ OVERLAYS = {
 }
 
 
+# §4.16 — the colour band a cable with a role wears on its arm, just inside the collar, where the arm meets a block.
+# The role marks above sit on the cable's core, and on an automation cable the core's front is exactly the face its
+# own arm to the container covers, so the mark was hidden on every working Import, Export and Stock Cable. The band
+# is the user's fix: the pipe's type "on the 2 last pixels on the arm, not the raised edge". One colour per role,
+# taken from the mark it stands in for, so a band and its block form's overlay read as the same thing.
+CABLE_BANDS = {
+    "link": AMETHYST,
+    "tool_link": GOLD,
+    "import": EMERALD,
+    "export": AMBER,
+    "stock": LAPIS,
+}
+
+
+def cable_band(material) -> Sprite:
+    """A role's band, laid out for position-derived sampling like the collar (generate_base_coat.py).
+
+    A band runs from 12.75 to 14.75 along its arm, so its faces see texels 1.25..3.25 in from the sprite's edge:
+    three-quarters of texel 1 against the collar, then texel 2, then a quarter of texel 3. Texel 1 is a step darker —
+    the band tucked under the rim — and everything else is the role's colour. Nothing finer is drawn, because the
+    band is not on the texel grid and a pattern inside it would come out as slivers.
+    """
+    s = Sprite(fill=material[3])
+    s.frame(1, 1, 14, 14, material[2])
+    return s
+
+
 def main() -> None:
     for role, draw in OVERLAYS.items():
         draw().save(f"block/overlay/{role}.png")
-    print(f"wrote {len(OVERLAYS)} overlays")
+    for role, material in CABLE_BANDS.items():
+        cable_band(material).save(f"block/cable/band/{role}.png")
+    print(f"wrote {len(OVERLAYS)} overlays and {len(CABLE_BANDS)} cable bands")
 
 
 if __name__ == "__main__":

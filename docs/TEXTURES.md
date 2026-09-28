@@ -15,13 +15,13 @@ join itself (§8.6):
 
 |                | Round 3 | After §8.2 | After §8.1 | **Now** |
 | -------------- | ------- | ---------- | ---------- | -------------- |
-| Block textures | 405     | 27         | 17         | **29**         |
+| Block textures | 405     | 27         | 17         | **33**         |
 | Block models   | 255     | 17         | 23         | **34 generated + 1 cable item** |
 | Templates      | 3       | 3          | 8          | **10**         |
 | Recipes        | ~90     | 30         | 43         | **45**         |
 
-The 29 block textures are five connected base-coat tiles, six copper building tiles,
-a narrow Rack frame, two cable parts (the open end's mouth and the collar), and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
+The 33 block textures are five connected base-coat tiles, six copper building tiles,
+a narrow Rack frame, the cable collar, five cable role bands, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
 and joins adjacent full blocks and double slabs into one outline. Half slabs and Stairs use the matching borderless center field
 on vanilla geometry. They carry no network state.
 
@@ -93,15 +93,17 @@ and, at an inside corner, per quarter of a face — from the neighbours a block 
 | `block/base_building_framed.png` | all four edges         | decorative full block; copper baked in              |
 | `block/base_building/*.png`      | connected variants     | adjacent decorative full blocks; copper baked in    |
 | `block/rack_frame.png`           | thin outer rim         | Armory Rack over vanilla oak planks, all six faces  |
-| `block/cable/port.png`           | a dark 4×4 mouth       | a cable's open end (§4.16); only texels 5..10 are seen |
-| `block/cable/collar.png`         | lip and groove rings   | the rim where a cable's arm meets a non-cable block |
+| `block/cable/collar.png`         | lip, groove, dark mouth | the rim where a cable's arm meets a non-cable block, and its open face |
 
 **The cable's arms and core use `block/base/interior.png` directly**, sampled at each face's own position with no
 UVs in the model. That is what makes a run seamless: an arm ending at x=16 and the next block's arm starting at x=0
-sample u=0 and u=16 of a field that tiles, so no frame line appears at the block boundary. The two cable sprites
-are laid out for the same position-derived sampling — the collar's sides see only its outer 1.25 texels (the lip,
-then a quarter-pixel of groove), and the port is seen through the core's 5..11 window — and both are picked out at
-mesh time by their sprite path (`FaceOverlayPart`), so a pack that moves them breaks the filter.
+sample u=0 and u=16 of a field that tiles, so no frame line appears at the block boundary. The collar is laid
+out for the same position-derived sampling — its sides see only its outer 1.25 texels (the lip, then a quarter-pixel
+of groove), and its open face sees 4.5..11.5, which is where the dark mouth is drawn. The five role bands,
+`block/cable/band/<role>.png`, are untinted like the overlays and drawn by `generate_overlays.py`; a band's faces see
+texels 1.25..3.25 in from the edge, so each is one colour with a darker ring 1 where it tucks under the collar. Both
+kinds are picked out at mesh time by their sprite path (`FaceOverlayPart`), so a pack that moves them breaks the
+filter.
 
 All five carry `tintindex: 0` by inheritance — they are drawn on the same quads, so the dye multiplies over
 whichever tile got chosen — and all five are on all six faces of every template.
@@ -168,9 +170,9 @@ _15 files._
 **The Storage Trim and the plain Cable have no overlay at all.** They are the base coat and nothing else, which is
 both what wiring should look like and what makes a facade read best on them. **No cable form has a role mark of its
 own** — §4.16's whole cheapness argument is that a Link Cable is a Storage Link, so it wears the link's marking on a
-slimmer model. What cables do share is two parts of their own, the collar and the open end's mouth (§2.1), which
-are the same for all six forms. All six cable item models are straight segments with a mouth at each end; placed
-cables still grow arms to neighbours.
+slimmer model. What cables do have of their own is the collar with its mouth, the same for all six forms, and a role
+band per role beside each collar (§2.1). All six cable item models are straight segments with the collar's mouth at
+each end; placed cables still grow arms to neighbours.
 
 **Why six of these have no front face**, and it is a design decision rather than an omission: a Resonator's range
 is a sphere, an uplink's beacon can be in any direction, and which neighbour a Tool Link adopted is decided by
@@ -196,9 +198,9 @@ link and three nodes keep their identity there — the amethyst eye, the brass p
 | `vs_cube_faced_all.json`  | full cube                       | all six                | Link, Hub, Tool Link, Resonator, Uplink, Anchor                             |
 | `vs_monitor.json`         | plate, `z=14`→`16`              | the two large faces    | Storage Monitor                                                             |
 | `vs_dock.json`            | bracket: plate, two arms, shelf | none                   | Backpack Dock                                                               |
-| `vs_cable.json`           | core, port, arm and collar per face | none               | Cable                                                                       |
-| `vs_cable_faced.json`     | the same                        | core's north face      | Import / Export / Stock Cable                                               |
-| `vs_cable_faced_all.json` | the same                        | all six of the core    | Link Cable, Tool Cable                                                      |
+| `vs_cable.json`           | core, arm and collar per face   | none                   | Cable                                                                       |
+| `vs_cable_faced.json`     | the same, band on the front arm | core's north face      | Import / Export / Stock Cable                                               |
+| `vs_cable_faced_all.json` | the same, band on every arm     | all six of the core    | Link Cable, Tool Cable                                                      |
 | `vs_cable_item_faced.json` | straight inventory segment      | around the center      | Link, Tool, Import, Export, Stock Cable items                               |
 
 `particle` is `#base` on all four, so break and step particles take the base coat's colours — and follow the
@@ -360,9 +362,9 @@ Pillow and nothing else. Each can also be run on its own:
 
 | Script                                | Writes                                   | Notes                                                                 |
 | ------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
-| `tools/generate_base_coat.py`         | `block/base.png`, `block/base/*.png`, `block/base_building*.png`, `block/base_building/*.png`, `block/rack_frame.png`, `block/cable/*.png` | five tiles, six copper building tiles, rack rim, two cable parts |
+| `tools/generate_base_coat.py`         | `block/base.png`, `block/base/*.png`, `block/base_building*.png`, `block/base_building/*.png`, `block/rack_frame.png`, `block/cable/collar.png` | five tiles, six copper building tiles, rack rim, cable collar |
 | `tools/generate_cable_models.py`      | `models/block/vs_cable*.json`, `models/block/cable_item.json` | the only generated templates: one rule turned six ways |
-| `tools/generate_overlays.py`          | `block/overlay/*.png`                    | its `OVERLAYS` table lists all role marks           |
+| `tools/generate_overlays.py`          | `block/overlay/*.png`, `block/cable/band/*.png` | its `OVERLAYS` table lists all role marks, `CABLE_BANDS` the five cable bands |
 | `tools/generate_items.py`             | `item/*.png`                             | the upgrades share one card; the handsets share one body              |
 | `tools/generate_texture_preview.py`   | `docs/texture-preview.png`               | nothing ships from it — see below                                     |
 | `tools/vs_art.py`                     | —                                        | shared palettes (vanilla materials) and pixel helpers                 |

@@ -17,10 +17,11 @@ import vstorage.cosmetic.FaceOverlay;
  *
  * <p>Three things are all subtraction, which is why they are one class: a face can be hidden (§8.3), a facade
  * replaces the base coat <em>while leaving the overlay</em> (§8.1), and a cable draws only the arms it actually
- * reaches on, with a collar or a port where each belongs (§4.16, {@link CableLook}). None of them adds a quad, so
- * none needs a model of its own — each is one filter over the quads the block already baked. A cable's model
- * therefore carries every variant of every side at once: the core's six faces, six ports over them, six arms and
- * six collars, of which a placed cable draws at most one thing per side.
+ * reaches on, with a collar where each belongs (§4.16, {@link CableLook}). None of them adds a quad, so none needs
+ * a model of its own — each is one filter over the quads the block already baked. A cable's model therefore carries
+ * every variant of every side at once — the core's six faces, six arms, six collars and, on a cable with a role,
+ * the role bands beside the collars — and a placed cable draws the core face or the arm on each side, plus the
+ * collar and band on the arms that end at a block.
  *
  * <p>The alternative was six booleans on the blockstate, which multiplies every block in the mod by 64 and, with
  * a facing and a dye already on there, puts the node blocks past six thousand states each. The one thing that
@@ -56,15 +57,15 @@ public final class FaceOverlayPart implements BlockStateModelPart {
     /**
      * The two cable parts told apart by sprite rather than by position (§4.16).
      *
-     * <p>By sprite because position cannot do it. A port is the same square as the core face it replaces, so
-     * the two are coplanar and identical in every coordinate; a collar does reach further out than an arm, but
-     * "further out across the arm's axis" is a second geometric threshold to keep in step with the templates,
-     * and the sprite is already a label that nothing shares by accident — the same argument {@link #isOverlay}
-     * makes for its folder.
+     * <p>A collar does reach further out than an arm, and a role band sits 0.03 of a texel proud of one, but
+     * "further out across the arm's axis" would be a second and third geometric threshold to keep in step with
+     * the templates, where the sprite is already a label nothing shares by accident — the same argument
+     * {@link #isOverlay} makes for its folder. Both are drawn only on an arm that ends at a block.
      */
-    private static final String PORT_SPRITE = "block/cable/port";
-
     private static final String COLLAR_SPRITE = "block/cable/collar";
+
+    /** One band sprite per role, {@code block/cable/band/<role>}, so this is a folder test like the overlays'. */
+    private static final String BAND_FOLDER = "block/cable/band/";
 
     private final BlockStateModelPart original;
     private final List<BakedQuad>[] byDirection;
@@ -138,16 +139,16 @@ public final class FaceOverlayPart implements BlockStateModelPart {
     }
 
     /**
-     * Which side a collar quad belongs to: the direction its centre lies furthest out along.
+     * Which side a collar or band quad belongs to: the direction its centre lies furthest out along.
      *
-     * <p><b>Not {@link #armOf}, which gets collars wrong.</b> A collar is seven pixels across where an arm is six,
-     * so its side faces sit half a pixel <em>outside</em> the core's plane — and {@code armOf}'s "every vertex at
-     * least this far out" is then true of the east collar's north face along north as well as along east, and
-     * north is asked first. The centre is unambiguous for every face of a collar: its sides are centred almost at
-     * the block edge along their own axis and only just past the core across it, its back is on the axis, and its
-     * front is on the block edge.
+     * <p><b>Not {@link #armOf}, which gets both wrong.</b> A collar is seven pixels across where an arm is six, and
+     * a band is inflated a hair past the arm, so their side faces sit <em>outside</em> the core's plane — and
+     * {@code armOf}'s "every vertex at least this far out" is then true of the east collar's north face along
+     * north as well as along east, and north is asked first. The centre is unambiguous for every face of either:
+     * their sides are centred well out along their own axis and only just past the core across it, and a
+     * collar's back and front are on the axis.
      */
-    private static Direction collarOf(BakedQuad quad) {
+    private static Direction partOf(BakedQuad quad) {
         double x = 0;
         double y = 0;
         double z = 0;
@@ -197,20 +198,16 @@ public final class FaceOverlayPart implements BlockStateModelPart {
     /**
      * Whether a base-coat quad of a cable is drawn for this look (§4.16).
      *
-     * <p>Every side has four candidates baked into the model and at most one of them survives. A port and a
-     * collar are named by their sprite; an arm is found by position ({@link #armOf}); whatever is left is one of
-     * the core's six faces, and its own normal says which side it is on. All four answers are in world space for
+     * <p>Every side has its core face, its arm, its collar and perhaps a role band baked into the model. A collar
+     * and a band are named by their sprite; an arm is found by position ({@link #armOf}); whatever is left is one
+     * of the core's six faces, and its own normal says which side it is on. All four answers are in world space for
      * the same reason the face mask is — a variant rotation is applied at bake time, so an Import Cable pointing
      * up has its "north" arm in the up bucket and this reads it there.
      */
     private static boolean keepsCablePart(BakedQuad quad, int look) {
         String sprite = spritePath(quad);
-        if (sprite.equals(PORT_SPRITE)) {
-            Direction side = quad.direction();
-            return side != null && FaceMask.shows(CableLook.ports(look), FaceOverlay.index(side));
-        }
-        if (sprite.equals(COLLAR_SPRITE)) {
-            return FaceMask.shows(CableLook.collars(look), FaceOverlay.index(collarOf(quad)));
+        if (sprite.equals(COLLAR_SPRITE) || sprite.startsWith(BAND_FOLDER)) {
+            return FaceMask.shows(CableLook.collars(look), FaceOverlay.index(partOf(quad)));
         }
         Direction arm = armOf(quad);
         if (arm != null) {

@@ -3,7 +3,6 @@
   "textures": {
     "particle": "#base",
     "pipe": "vstorage:block/base/interior",
-    "port": "vstorage:block/cable/port",
     "collar": "vstorage:block/cable/collar"
   },
   "elements": [
@@ -17,18 +16,6 @@
         "south": { "texture": "#pipe", "tintindex": 0 },
         "west": { "texture": "#pipe", "tintindex": 0 },
         "east": { "texture": "#pipe", "tintindex": 0 }
-      }
-    },
-    {
-      "from": [5, 5, 5],
-      "to": [11, 11, 11],
-      "faces": {
-        "down": { "texture": "#port", "tintindex": 0 },
-        "up": { "texture": "#port", "tintindex": 0 },
-        "north": { "texture": "#port", "tintindex": 0 },
-        "south": { "texture": "#port", "tintindex": 0 },
-        "west": { "texture": "#port", "tintindex": 0 },
-        "east": { "texture": "#port", "tintindex": 0 }
       }
     },
     {

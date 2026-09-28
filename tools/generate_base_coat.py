@@ -3,7 +3,7 @@
     python tools/generate_base_coat.py
 
 Writes ``block/base.png`` and ``block/base/{interior,column,row,corner}.png``, and — from the same field and palette —
-the copper building tiles, the rack rim and the cable's two parts (``block/cable/{port,collar}.png``, §4.16).
+the copper building tiles, the rack rim and the cable's collar (``block/cable/collar.png``, §4.16).
 
 **The five tiles are cut from one picture, not drawn five times.** docs/TEXTURES.md §5 is blunt about the risk: the
 tiles only read as one surface if the frame's inner profile is identical in all of them, and the inside corner is
@@ -269,13 +269,14 @@ def rack_frame() -> Sprite:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# §4.16 — the two parts of a cable that are not the plain field.
+# §4.16 — the collar, the one part of a cable that is not the plain field.
 #
 # A cable's arms and core faces are the borderless field (base/interior) with no UVs of their own, so every face
 # samples the texture at its own position in the block. That is what makes a run seamless: an arm ending at x=16 and
-# the next block's arm starting at x=0 meet at u=0 and u=16, which on a torus are the same column. The two sprites
-# below are laid out for the same position-derived sampling, so they have no UVs in the templates either — which is
-# also what lets the three automation cables take uvlock without any face coming out turned.
+# the next block's arm starting at x=0 meet at u=0 and u=16, which on a torus are the same column. The collar is laid
+# out for the same position-derived sampling, so it has no UVs in the templates either — which is also what lets the
+# three automation cables take uvlock without any face coming out turned. The role bands beside the collar are role
+# marks rather than base coat, so they are drawn with the overlays (generate_overlays.py).
 # ---------------------------------------------------------------------------------------------------------------
 
 # A hole's own tones, below the ramp's darkest. The ramp stops at a groove in shadow, and a mouth drawn with it reads
@@ -284,25 +285,34 @@ def rack_frame() -> Sprite:
 MOUTH = [hexa("#2b2825"), hexa("#35322e"), hexa("#423e3a"), hexa("#514d48")]
 
 
-def cable_port(interior: Sprite) -> Sprite:
-    """The dark mouth on a cable's open end (§4.16, ``CableLook#ports``).
+def cable_collar() -> Sprite:
+    """The raised rim, with its dark mouth, where a cable's arm meets a block that is not a cable (§4.16).
 
-    A core face spans 5..11, so it samples texels 5..10: a one-pixel rim round a four-pixel mouth. The rim is the
-    field, shaded like the base coat's own groove — dark on the top and left, lit on the bottom and right — so the
-    mouth reads as a recess into the same material. Inside, the top and left walls are in shadow and the bottom and
-    right ones catch the light, which is what a hole lit from the top-left shows. Everything outside 5..10 is the
-    plain field, so the sprite is a sensible picture on its own (a resource pack editing it sees a whole face).
+    The collar is the user's ``pipe_arm`` flange: 1.25 deep, 7 across (4.5..11.5). Three regions of this one sprite
+    are seen, because every face samples it at its own position:
+
+    * **The four sides** see the outermost 1.25 texels, with texel 0 (or 15) at the block boundary and a quarter of
+      texel 1 (or 14) at the step down to the arm. So the outer ring is the base coat's lit lip and the next ring is
+      its groove — the profile the neighbouring block's border has at that spot, which is what makes the collar read
+      as that border standing proud of the arm. The same colour on all four sides rather than the base coat's
+      lit-top-left, dark-bottom-right: on a rim six pixels across, a light side and a dark side read as crooked, and
+      the game's face shading already separates the sides.
+    * **The open face**, against the neighbour, sees 4.5..11.5: half a texel of lip, then the pipe's one-pixel wall
+      (texels 5 and 10, shaded like the base coat's groove — dark top and left, lit bottom and right) round a
+      four-pixel mouth (6..9) whose top and left walls are in shadow and bottom and right ones catch the light. This
+      is the "dark entrance point" the user asked for on ``pipe_arm``'s empty side. It was drawn on the core's open
+      faces first, which was the wrong reading of the request.
+    * **The back**, facing the core, sees the same middle, but only the half-texel ring outside the arm — the lip.
     """
-    s = Sprite()
-    for y in range(N):
-        for x in range(N):
-            s.px(x, y, interior.get(x, y))
+    s = Sprite(fill=BASE[10])
+    s.frame(1, 1, 14, 14, BASE[2])
     s.hline(5, 9, 5, BASE[3])
     s.vline(5, 5, 9, BASE[3])
     s.px(5, 5, BASE[2])
     s.hline(6, 10, 10, BASE[9])
     s.vline(10, 6, 10, BASE[9])
-    s.px(10, 10, BASE[10])
+    s.px(10, 5, BASE[6])
+    s.px(5, 10, BASE[6])
     for y in range(6, 10):
         for x in range(6, 10):
             if x == 6 or y == 6:
@@ -314,23 +324,6 @@ def cable_port(interior: Sprite) -> Sprite:
             else:
                 tone = 1
             s.px(x, y, MOUTH[tone])
-    return s
-
-
-def cable_collar() -> Sprite:
-    """The raised rim where a cable's arm meets a block that is not a cable (§4.16).
-
-    The collar is the user's ``pipe_arm`` flange: 1.25 deep, 7 across. Its four sides sample the outermost 1.25
-    texels of the sprite, with texel 0 (or 15) at the block boundary and a quarter of texel 1 (or 14) at the step down
-    to the arm. So the outer ring is the base coat's lit lip and the next ring is its groove, which is exactly the
-    profile the neighbouring block's border has at that spot — the collar reads as that border standing proud of
-    the arm. The same colour on all four sides rather than the base coat's lit-top-left, dark-bottom-right: on a rim
-    six pixels across, a light side and a dark side read as a rim that is crooked, and the game's own face shading
-    already separates the sides. The middle (4.5..11.5) is the collar's back and front faces; the back only ever
-    shows a half-pixel ring round the arm, and the front is pressed against the neighbour, so both are the lip.
-    """
-    s = Sprite(fill=BASE[10])
-    s.frame(1, 1, 14, 14, BASE[2])
     return s
 
 
@@ -354,9 +347,8 @@ def main() -> None:
     for name in ("interior", "column", "row", "corner"):
         copper_baked(base_tiles[f"base/{name}"]).save(f"block/base_building/{name}.png")
     rack_frame().save("block/rack_frame.png")
-    cable_port(base_tiles["base/interior"]).save("block/cable/port.png")
     cable_collar().save("block/cable/collar.png")
-    print("wrote 5 base-coat tiles, 6 building materials, rack frame and 2 cable parts")
+    print("wrote 5 base-coat tiles, 6 building materials, rack frame and the cable collar")
 
 
 if __name__ == "__main__":

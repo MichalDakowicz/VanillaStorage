@@ -83,6 +83,9 @@ public class VSModels extends ModelProvider {
     private static final TextureSlot FRAME = TextureSlot.create("frame");
     private static final TextureSlot OVERLAY = TextureSlot.create("overlay");
 
+    /** §4.16 — a cable's role colour on its arm, beside each collar. */
+    private static final TextureSlot BAND = TextureSlot.create("band");
+
     @Override
     protected void registerModels(BlockModelGenerators blockModels, ItemModelGenerators itemModels) {
         // §3.2 — the undecorated network block. A trim is the base coat and nothing else, which is also
@@ -231,8 +234,8 @@ public class VSModels extends ModelProvider {
     /**
      * §4.16 — a six-pixel core with an arm toward each face, and no overlay.
      *
-     * <p>Every variant of every side is in every cable model, always: the core's six faces, a port over each, six
-     * arms and six collars. Which of them a placed cable draws is a filter over the baked quads at mesh time
+     * <p>Every variant of every side is in every cable model, always: the core's six faces, six arms, six collars
+     * and, on a cable with a role, the role bands beside the collars. Which of them a placed cable draws is a filter over the baked quads at mesh time
      * ({@code client.render.CableModel}, {@code cosmetic.CableLook}), for the same reason hiding a face is: six
      * connection booleans on the state would cost about 23,000 blockstates across the six cable forms, because our
      * blocks already carry a dye and the automation cables a six-way facing on top of it. The four cable templates
@@ -253,11 +256,11 @@ public class VSModels extends ModelProvider {
 
     /** A cable with its role overlay on the core's north face, aimed by the blockstate's rotation. */
     private static final ModelTemplate VS_CABLE_FACED = new ModelTemplate(
-            Optional.of(VanillaStorage.id("block/vs_cable_faced")), Optional.empty(), BASE, OVERLAY);
+            Optional.of(VanillaStorage.id("block/vs_cable_faced")), Optional.empty(), BASE, OVERLAY, BAND);
 
     /** A cable with its role overlay on all six of the core, for a form with no front to point at. */
     private static final ModelTemplate VS_CABLE_FACED_ALL = new ModelTemplate(
-            Optional.of(VanillaStorage.id("block/vs_cable_faced_all")), Optional.empty(), BASE, OVERLAY);
+            Optional.of(VanillaStorage.id("block/vs_cable_faced_all")), Optional.empty(), BASE, OVERLAY, BAND);
 
     private static final ModelTemplate VS_MONITOR = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_monitor")), Optional.empty(), BASE, OVERLAY);
@@ -339,7 +342,7 @@ public class VSModels extends ModelProvider {
     private void cable(BlockModelGenerators blockModels, Block block, @Nullable String role) {
         Identifier model = role == null
                 ? VS_CABLE.create(block, new TextureMapping().put(BASE, BASE_COAT), blockModels.modelOutput)
-                : create(VS_CABLE_FACED_ALL, block, role, blockModels);
+                : createCable(VS_CABLE_FACED_ALL, block, role, blockModels);
         blockModels.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(block, BlockModelGenerators.plainVariant(model)));
     }
@@ -358,7 +361,7 @@ public class VSModels extends ModelProvider {
     private void sixWayCable(BlockModelGenerators blockModels, Block block, String role) {
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                         block,
-                        BlockModelGenerators.plainVariant(create(VS_CABLE_FACED, block, role, blockModels)))
+                        BlockModelGenerators.plainVariant(createCable(VS_CABLE_FACED, block, role, blockModels)))
                 .with(ROTATION_FACING_UV_LOCKED));
     }
 
@@ -428,6 +431,26 @@ public class VSModels extends ModelProvider {
                 block,
                 new TextureMapping().put(BASE, base).put(OVERLAY, overlay(role)),
                 blockModels.modelOutput);
+    }
+
+    /**
+     * A cable with a role: its block form's overlay on the core, and the role's band beside each collar (§4.16).
+     *
+     * <p>The band is the user's answer to the mark being hidden. An automation cable's mark is on its core's front,
+     * which is exactly the face its own arm to the container covers, so no working Import, Export or Stock Cable
+     * ever showed it; the band sits on the arm, just inside the collar, where the pipe meets the block.
+     */
+    private static Identifier createCable(
+            ModelTemplate template, Block block, String role, BlockModelGenerators blockModels) {
+        return template.create(
+                block,
+                new TextureMapping().put(BASE, BASE_COAT).put(OVERLAY, overlay(role)).put(BAND, band(role)),
+                blockModels.modelOutput);
+    }
+
+    /** §4.16 — one band per role, in a folder of its own so "is this quad a band" is a path test too. */
+    private static Material band(String role) {
+        return new Material(VanillaStorage.id("block/cable/band/" + role));
     }
 
     /** §8.1 — one transparent 16x16 per role, in its own folder so "is this quad an overlay" is a path test. */

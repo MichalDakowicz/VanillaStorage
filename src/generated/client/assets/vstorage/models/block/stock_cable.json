@@ -1,6 +1,7 @@
 {
   "parent": "vstorage:block/vs_cable_faced",
   "textures": {
+    "band": "vstorage:block/cable/band/stock",
     "base": "vstorage:block/base",
     "overlay": "vstorage:block/overlay/stock"
   }

@@ -628,13 +628,17 @@ non-goals in §1 stand untouched.
   - **an arm into another cable is plain**, and the two arms meet at the block boundary with no frame line, so a
     run of cables reads as one continuous line — every face samples the borderless base-coat field at its own
     position, and the field tiles;
-  - **an arm into anything else gets a collar**: a raised rim 1.25 pixels deep and seven across, standing where
-    that block's border would be. A cable wearing a facade counts as anything else, since it is drawn as a full
-    block;
-  - **a side with no arm, opposite a side with one, is an open end** and shows a dark mouth. So a dead end has
-    one, a bend has two on its outer faces, a tee has one under its stem, and a lone cable has six. The sides of
-    a straight run have none — "every side without an arm" was the rule that lost, because it puts four holes in
-    every block of a run.
+  - **an arm into anything else gets a collar** (`pipe_arm`): a raised rim 1.25 pixels deep and seven across,
+    standing where that block's border would be, with a **dark mouth on its open face** — the side pressed
+    against the block. A cable wearing a facade counts as anything else, since it is drawn as a full block;
+  - **a cable with a role shows it on the arm's last two pixels before the collar**: a band of the role's colour
+    (amethyst Link, brass Tool, green Import, amber Export, blue Stock). A Link or Tool Cable has one at every
+    collar; an Import, Export or Stock Cable only at its front, where it reaches its container, so the band also
+    says which way it points. The core's own role mark stays, but on an automation cable the core's front is the
+    face its own arm covers, which is why no working one ever showed it;
+  - **a side with no arm is the core's plain face.** *(The first build put the dark mouth there instead — on every
+    face the pipe ran into and stopped — which was the wrong reading of "on the empty side make a dark entrance
+    point": the empty side was the collar's open face.)*
 
   All of it is one model per cable form carrying every variant, filtered at mesh time exactly like the arms
   (`cosmetic.CableLook`); nothing is on the blockstate.

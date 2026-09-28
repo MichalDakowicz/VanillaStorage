@@ -131,8 +131,8 @@ public class PaintedBlockModel implements BlockStateModel {
      *
      * <p><b>This used to be an arm mask, with {@code FaceMask.ALL} as the "not a cable" answer.</b> That doubled
      * as "a cable reaching on all six sides", which was harmless while a cable's model was only its core and arms:
-     * all six arms drawn is the model as baked. It stopped being harmless when the model gained collars and ports,
-     * because the model as baked then draws every variant of every side at once. A sentinel no real look can equal
+     * all six arms drawn is the model as baked. It stopped being harmless when the model gained collars, because
+     * the model as baked then draws every variant of every side at once. A sentinel no real look can equal
      * is what keeps the fast path for the blocks that have nothing to filter.
      */
     protected int cableLook(BlockAndTintGetter level, BlockPos pos, BlockState state) {
@@ -271,8 +271,8 @@ public class PaintedBlockModel implements BlockStateModel {
             this.original.collectParts(random, output);
             return;
         }
-        // A cable's model carries every variant of every side, and drawn unfiltered those are ports and core faces
-        // z-fighting with each other. With no neighbours to consult, it is drawn as a cable that has none.
+        // A cable's model carries every variant of every side, and drawn unfiltered that is six arms each wearing a
+        // collar. With no neighbours to consult, it is drawn as a cable that has none.
         List<BlockStateModelPart> mine = new ArrayList<>(2);
         this.original.collectParts(random, mine);
         for (BlockStateModelPart part : mine) {

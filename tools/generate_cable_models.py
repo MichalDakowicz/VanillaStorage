@@ -7,15 +7,15 @@ Writes ``models/block/vs_cable.json``, ``vs_cable_faced.json``, ``vs_cable_faced
 (``pipe_core``, ``pipe_arm``, ``pipe_arm_connecting``), written out for all six directions.
 
 **Generated, where every other template is hand-written, because a cable's model is the only one that has to say the
-same thing six times.** A block model carries every variant of every side at once — six arms, six collars, six ports
-over the core's six faces — and a placed cable keeps at most one per side (``client.render.FaceOverlayPart``,
-``cosmetic.CableLook``). That is twenty-odd elements whose coordinates are one rule turned six ways, and a hand-typed
-copy is where one of the six ends up a pixel off.
+same thing six times.** A block model carries every variant of every side at once — the core's six faces, six arms,
+six collars and, on a cable with a role, the role bands — and a placed cable keeps what each side needs
+(``client.render.FaceOverlayPart``, ``cosmetic.CableLook``). That is twenty-odd elements whose coordinates are one
+rule turned six ways, and a hand-typed copy is where one of the six ends up a pixel off.
 
 **No face has UVs of its own.** Every face samples its texture at its own position in the block, which is what makes
 a run of cables read as one line: an arm ending at x=16 and the next block's arm starting at x=0 sample u=0 and u=16
 of the borderless field, which tiles, so there is no seam and no frame line at the boundary. The port and collar
-sprites (``generate_base_coat.py``) are laid out for exactly that sampling. The Blockbench files' own UVs were
+collar and band sprites (``generate_base_coat.py``, ``generate_overlays.py``) are laid out for exactly that sampling. The Blockbench files' own UVs were
 auto-UV output with no texture attached, so they carried no intent to preserve.
 
 **Two changes from the Blockbench geometry, both deliberate:**
@@ -27,7 +27,13 @@ auto-UV output with no texture attached, so they carried no intent to preserve.
   arm's last 1.25 pixels are inside the collar, where nobody can see them; what is visible is the same model.
 
 Neither arm has an end face. Into another cable it is buried against that cable's own arm; into anything else the
-collar's end face covers it, and a second square on the same plane would z-fight with it.
+collar's open face covers it — that face is where the dark mouth is — and a second square on the same plane would
+z-fight with it.
+
+**The role band** is the pipe's type on the arm's last two pixels before the collar (12.75..14.75), where the user
+asked for it. It is a skin 0.03 of a texel proud of the arm, the same inflation the role overlays use to clear the
+base coat, and it is drawn only with the collar. A Link or Tool Cable has one per arm; an Import, Export or Stock Cable
+has one on its front arm only, the one that reaches its container, so the band also says which way it points.
 """
 
 from __future__ import annotations
@@ -41,9 +47,11 @@ MODELS = ROOT / "src/main/resources/assets/vstorage/models/block"
 CORE_MIN, CORE_MAX = 5, 11
 COLLAR_MIN, COLLAR_MAX = 4.5, 11.5
 COLLAR_DEPTH = 1.25
+BAND_LENGTH = 2
+# The overlays' inflation (VSModels): enough to clear the arm it is drawn over, too little to see.
+INFLATE = 0.03
 
 PIPE = "vstorage:block/base/interior"
-PORT = "vstorage:block/cable/port"
 COLLAR = "vstorage:block/cable/collar"
 
 # Axis index and sign for each direction; the order is the one a model file lists its faces in.
@@ -89,12 +97,9 @@ def sides(direction: str) -> list[str]:
 
 
 def core() -> list[dict]:
-    """The core, twice: once plain and once as ports. The filter keeps at most one of each face."""
+    """The core. The filter drops a face wherever an arm covers it."""
     lo, hi = [CORE_MIN] * 3, [CORE_MAX] * 3
-    return [
-        box(lo, hi, {name: face("#pipe") for name in DIRECTIONS}),
-        box(lo, hi, {name: face("#port") for name in DIRECTIONS}),
-    ]
+    return [box(lo, hi, {name: face("#pipe") for name in DIRECTIONS})]
 
 
 def arms() -> list[dict]:
@@ -110,9 +115,19 @@ def collars() -> list[dict]:
     for direction in DIRECTIONS:
         lo, hi = along(direction, 16 - COLLAR_DEPTH, 16, COLLAR_MIN, COLLAR_MAX)
         faces = {name: face("#collar") for name in DIRECTIONS}
-        # The end against the neighbour is the only face a full neighbour can hide.
+        # The open face, against the neighbour, is the dark mouth — and the only face a full neighbour can hide.
         faces[direction] = face("#collar", cullface=direction)
         out.append(box(lo, hi, faces))
+    return out
+
+
+def bands(directions: list[str]) -> list[dict]:
+    """The role's colour on the arm's last two pixels before the collar, untinted like every role mark."""
+    out = []
+    far = 16 - COLLAR_DEPTH
+    for direction in directions:
+        lo, hi = along(direction, far - BAND_LENGTH, far, CORE_MIN - INFLATE, CORE_MAX + INFLATE)
+        out.append(box(lo, hi, {name: face("#band", tint=False) for name in sides(direction)}))
     return out
 
 
@@ -123,27 +138,27 @@ def overlay(faces: list[str], uv: list[float] | None = None) -> dict:
 
 
 def straight() -> dict:
-    """The inventory segment: north to south through the core, open at both ends."""
+    """The inventory segment: north to south through the core, the collar's dark mouth at both ends."""
     return box([5, 5, 0], [11, 11, 16], {
-        name: face("#port" if name in ("north", "south") else "#pipe") for name in DIRECTIONS
+        name: face("#collar" if name in ("north", "south") else "#pipe") for name in DIRECTIONS
     })
 
 
-TEXTURES = {"particle": "#base", "pipe": PIPE, "port": PORT, "collar": COLLAR}
+TEXTURES = {"particle": "#base", "pipe": PIPE, "collar": COLLAR}
 
 
-def block_template(overlay_faces: list[str] | None) -> dict:
-    elements = core() + arms() + collars()
+def block_template(overlay_faces: list[str] | None, band_arms: list[str]) -> dict:
+    elements = core() + arms() + collars() + bands(band_arms)
     if overlay_faces:
         elements.append(overlay(overlay_faces))
     return {"parent": "block/block", "textures": dict(TEXTURES), "elements": elements}
 
 
 def item_template(faced: bool) -> dict:
-    textures = {"particle": "#base", "pipe": PIPE, "port": PORT}
+    textures = {"particle": "#base", "pipe": PIPE, "collar": COLLAR}
     if not faced:
         # The plain Cable's icon is a model of its own rather than a template, so it names its base coat itself.
-        textures = {"particle": "vstorage:block/base", "base": "vstorage:block/base", "pipe": PIPE, "port": PORT}
+        textures = {"particle": "vstorage:block/base", "base": "vstorage:block/base", "pipe": PIPE, "collar": COLLAR}
     elements = [straight()]
     if faced:
         elements.append(overlay(list(DIRECTIONS), uv=[5, 5, 11, 11]))
@@ -184,9 +199,10 @@ def render(model: dict) -> str:
 
 def main() -> None:
     outputs = {
-        "vs_cable": block_template(None),
-        "vs_cable_faced": block_template(["north"]),
-        "vs_cable_faced_all": block_template(list(DIRECTIONS)),
+        "vs_cable": block_template(None, []),
+        # The model's north is the front: the blockstate turns it to face the container.
+        "vs_cable_faced": block_template(["north"], ["north"]),
+        "vs_cable_faced_all": block_template(list(DIRECTIONS), list(DIRECTIONS)),
         "vs_cable_item_faced": item_template(faced=True),
         "cable_item": item_template(faced=False),
     }
