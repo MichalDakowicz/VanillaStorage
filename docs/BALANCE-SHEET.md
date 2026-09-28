@@ -557,13 +557,13 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 > §4.13 — dense storage for the non-stackables.
 
-|               |                                                |
-| ------------- | ---------------------------------------------- |
-| **Chips**     | **0** — the user's call; see §5                |
-| **Model**     | `vs_cube_faced` — full cube, oriented          |
-| **Overlay**   | `overlay/rack.png`, **front only**             |
+|               |                                                     |
+| ------------- | --------------------------------------------------- |
+| **Chips**     | **0** — the user's call; see §5                     |
+| **Model**     | `vs_cube_faced` — full cube, oriented               |
+| **Overlay**   | `overlay/rack.png`, **front only**                  |
 | **Textures**  | `block/rack_base.png` (tinted) + `overlay/rack.png` |
-| **Slim form** | none                                           |
+| **Slim form** | none                                                |
 
 **Shaped** · `recipe/armory_rack.json`
 
@@ -591,13 +591,13 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 > §4.9 — one container item, on the network, and visibly in it.
 
-|               |                                                  |
-| ------------- | ------------------------------------------------ |
-| **Chips**     | 1                                                |
-| **Model**     | `vs_dock` — bracket: back plate, two arms, shelf |
-| **Overlay**   | `overlay/dock.png`, **the plate's inner face**   |
-| **Textures**  | `block/base.png` (tinted) + `overlay/dock.png`   |
-| **Slim form** | none                                             |
+|               |                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Chips**     | 1                                                                                                               |
+| **Model**     | `vs_dock` — a tray: floor, three walls, a low front ledge, an iron connector                                    |
+| **Overlay**   | _none_ — the pack stands on the connector                                                                       |
+| **Textures**  | `block/base/interior.png` + `block/dock/rim.png` (tinted), `block/dock/leather.png`, `block/dock/connector.png` |
+| **Slim form** | none                                                                                                            |
 
 **Shaped** · `recipe/backpack_dock.json`
 
@@ -605,7 +605,7 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 ┌───────────────┬───────────────┬───────────────┐
 │    Copper     │    Leather    │    Copper     │
 ├───────────────┼───────────────┼───────────────┤
-│    Leather    │     Chest     │    Leather    │
+│    Leather    │     Iron      │    Leather    │
 ├───────────────┼───────────────┼───────────────┤
 │    Copper     │ Storage Chip  │    Copper     │
 └───────────────┴───────────────┴───────────────┘
@@ -615,10 +615,10 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 | ------------ | ------------------------ | --- |
 | Copper       | `minecraft:copper_ingot` | 4   |
 | Leather      | `minecraft:leather`      | 3   |
-| Chest        | `#chest`                 | 1   |
+| Iron         | `minecraft:iron_ingot`   | 1   |
 | Storage Chip | `vstorage:storage_chip`  | 1   |
 
-The pack itself is rendered by `BackpackDockRenderer` at two-thirds size, three pixels into the bracket — no texture involved. `overlay/dock.png` is what you see _behind_ it through the gap, so it must read with a backpack sitting in front of it.
+The materials are the recipe's: copper for the frame (the walls and floor plate, with a lit rim along every top edge), leather for the lining the pack sits in (the floor and the walls' inner faces, with one stitched seam round the tray), and iron for the centre — the hopper head in the middle of the floor, in vanilla's hopper palette. The pack itself is rendered by `BackpackDockRenderer` at two-thirds size, standing on that connector — no texture involved.
 
 ---
 
@@ -1503,7 +1503,7 @@ Paste over §12's table. Everything here is what the grids above say; nothing is
 | Tool Link                      | iron block + 2 iron + amethyst shard + chip + 4 copper (one recipe — see §4.10 on why not per station)                                                                   |
 | Storage Monitor                | item frame + comparator + 2 glass panes + chip + 4 copper                                                                                                                |
 | Armory Rack                    | chest + 4 iron + 4 copper — **no chip**                                                                                                                                  |
-| Backpack Dock                  | chest + 3 leather + chip + 4 copper                                                                                                                                      |
+| Backpack Dock                  | iron ingot + 3 leather + chip + 4 copper                                                                                                                                 |
 | Import / Export Node           | hopper / dropper + 2 iron + redstone + chip + 4 copper                                                                                                                   |
 | Stock Node                     | Export Node + comparator + 2 redstone blocks + chip + 4 copper                                                                                                           |
 | Tuner                          | amethyst shard + iron ingot + stick, on a diagonal                                                                                                                       |
@@ -1547,7 +1547,7 @@ bookshelf, beacon). A chip is one amethyst + one copper + one redstone on top of
 | Substitution upgrade       | 9 lapis + 1 amethyst                                                                         | 1              |
 | Speed upgrade              | 9 redstone + 1 amethyst                                                                      | 1 (**×3**)     |
 | Workstation upgrade        | 9 iron + 1 amethyst                                                                          | 1              |
-| Backpack Dock              | 4 copper + 8 planks + 3 leather                                                              | 1              |
+| Backpack Dock              | 4 copper + 3 leather + 1 iron                                                                | 1              |
 | Storage Monitor            | 4 copper + 2 glass panes + 1 comparator + 1 item frame                                       | 1              |
 | Export Node                | 4 copper + 2 iron + 1 redstone + 1 dropper                                                   | 1              |
 | Storage Terminal           | 4 copper + 8 planks + 2 redstone + 1 comparator                                              | 1              |

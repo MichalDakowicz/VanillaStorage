@@ -1409,7 +1409,7 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | Resonator | amethyst block + 4 copper ingots + chip |
 | **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
 | **Echo Anchor** | 4 echo shards + amethyst block + chip |
-| **Backpack Dock** | chest + chip + 2 leather + 3 planks |
+| **Backpack Dock** | iron ingot + chip + 3 leather + 4 copper — the materials the tray is drawn in (§4.9) |
 | Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
 | **Cables** (§4.16) | one for one from the block they are the thin form of, and back again — Trim, Link, Tool Link and the three nodes |
 

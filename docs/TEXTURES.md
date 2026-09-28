@@ -15,13 +15,13 @@ join itself (§8.6):
 
 |                | Round 3 | After §8.2 | After §8.1 | **Now** |
 | -------------- | ------- | ---------- | ---------- | -------------- |
-| Block textures | 405     | 27         | 17         | **33**         |
+| Block textures | 405     | 27         | 17         | **36**         |
 | Block models   | 255     | 17         | 23         | **34 generated + 1 cable item** |
 | Templates      | 3       | 3          | 8          | **10**         |
 | Recipes        | ~90     | 30         | 43         | **45**         |
 
-The 33 block textures are five connected base-coat tiles, six copper building tiles,
-a narrow Rack frame, the cable collar, five cable role bands, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
+The 36 block textures are five connected base-coat tiles, six copper building tiles,
+a narrow Rack frame, the cable collar, five cable role bands, three Backpack Dock parts, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
 and joins adjacent full blocks and double slabs into one outline. Half slabs and Stairs use the matching borderless center field
 on vanilla geometry. They carry no network state.
 
@@ -197,7 +197,7 @@ wear it (the note above), so nothing about these fifteen marks is constrained by
 | `vs_rack.json`            | oak cube with spruce rim        | model north            | Armory Rack |
 | `vs_cube_faced_all.json`  | full cube                       | all six                | Link, Hub, Tool Link, Resonator, Uplink, Anchor                             |
 | `vs_monitor.json`         | plate, `z=14`→`16`              | the two large faces    | Storage Monitor                                                             |
-| `vs_dock.json`            | bracket: plate, two arms, shelf | none                   | Backpack Dock                                                               |
+| `vs_dock.json`            | tray: floor, walls, connector   | none                   | Backpack Dock (generated, `tools/generate_dock.py`)                         |
 | `vs_cable.json`           | core, arm and collar per face   | none                   | Cable                                                                       |
 | `vs_cable_faced.json`     | the same, band on the front arm | none                   | Import / Export / Stock Cable                                               |
 | `vs_cable_faced_all.json` | the same, band on every arm     | none                   | Link Cable, Tool Cable                                                      |
@@ -278,16 +278,32 @@ answerable by clicking it.
 and which needed no new art. It also needed the dock's block entity to start syncing what it holds; `setChanged`
 marks a chunk for saving and tells no client, which is the same mistake the facade sync made in the same round.
 
-The silhouette came second: `block/vs_dock.json` is a back plate three pixels deep against the wall, two
-two-pixel arms and a shelf across the bottom. The model carries no role overlay; the pack itself supplies the
-dock's identity. It
-needed a matching collision shape on `BackpackDockBlock` — a dock you can walk through the middle of while it
-looks solid is the same class of bug §4.16 avoids by making a facaded cable a full cube — and `noOcclusion` on the
-block, since a bracket does not fill its block for the light engine. **No new textures**, exactly as proposed.
+The silhouette came second, and then again: the first `block/vs_dock.json` was a back plate three pixels deep,
+two arms and a shelf, and the user replaced it with a Blockbench tray (`models/tinted_backpack_dock.bbmodel`) — a
+floor plate, a tall back wall, two stepped side walls, a low front ledge, and a raised square in the middle of the
+floor. `tools/generate_dock.py` now writes the template from that file, **turned half a turn**, because as drawn its
+back wall was on the model's north — the face every oriented block in the mod turns towards the player — so a
+placed dock showed the player its back and hid the pack behind it.
 
-The two being separable is why the pack was visible a whole feature before the bracket was; the only thing the
-bracket changed in the renderer is how far along its facing the pack sits, from a hair proud of a cube's face to
-three pixels in, framed by the arms.
+**The shape is the model** (`DockGeometry`, checked against the model file by `DockGeometryTest`). The first shape
+outlived the first model: the outline stood on the tray's open side at the bracket's size, and the tray's real back
+wall could be walked through. `noOcclusion` stays, since a tray does not fill its block for the light engine.
+
+**Its textures are its recipe** — copper, leather, iron (docs/BALANCE-SHEET.md):
+
+| File                        | Where                                   | Tinted | Notes                                                        |
+| --------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------ |
+| `block/base/interior.png`   | every outer face and the floor plate    | yes    | the copper frame; the borderless field, so no stray frame lines |
+| `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's lit lip — the same raised edge as a cable's collar |
+| `block/dock/leather.png`    | the floor's top, the walls' inner faces | no     | one stitched seam at texels 3 and 12, which rings the tray     |
+| `block/dock/connector.png`  | the raised square in the floor          | no     | a hopper head in vanilla's hopper palette; the pack stands on it |
+
+All four are sampled at each face's own position, so the stitching lines up across the floor and the three walls
+from one picture.
+
+The two being separable is why the pack was visible a whole feature before the silhouette was; each silhouette
+only changed where the renderer puts the pack — a hair proud of a cube's face, then three pixels inside the
+bracket's arms, now standing on the connector in the middle of the tray.
 
 ### 4.2 Storage Monitor — already half a model, and the half that is missing shows
 

@@ -61,22 +61,24 @@ public class BackpackDockBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 
     /**
-     * A bracket rather than a cube (docs/TEXTURES.md §4.1).
+     * A tray rather than a cube (docs/TEXTURES.md §4.1): the model's own boxes, turned to each facing.
      *
      * <p>Round 4: <em>"backpack dock would look very good as a model instead of a block so items could be visible
      * inside"</em>. §4.9's whole point is that a wall of docks is a kit room — "my mining pack is the third one" —
-     * and a cube cannot say that. The pack itself has hung on the front since {@code BackpackDockRenderer}; this is
-     * the silhouette it hangs in.
+     * and a cube cannot say that.
      *
-     * <p>A back plate three pixels deep against the wall, two two-pixel arms, and a shelf across the bottom. The
-     * shape has to match the model or the block is a lie about where it is: a dock you can walk through the middle
-     * of while it looks solid is the same class of bug §4.16 avoids by making a facaded cable a full cube.
+     * <p><b>The shape is the model, box for box</b> ({@link DockGeometry}, checked against the model file by
+     * {@code DockGeometryTest}). The shape has to match the model or the block is a lie about where it is, and this
+     * one was: it was written for the first bracket — a full sixteen-pixel plate three pixels deep, two arms and a
+     * shelf — and kept when the user's tray model replaced it, so the outline stood on the side the tray is open, at
+     * the wrong size, and the tray's real back wall could be walked through. A dock you can walk through while it
+     * looks solid is the same class of bug §4.16 avoids by making a facaded cable a full cube.
      *
      * <p>Built per facing rather than dynamically, because unlike a cable this shape depends only on the
      * blockstate — which means vanilla's per-state shape cache is correct for it and {@code hasDynamicShape} is
      * not needed.
      */
-    private static final java.util.Map<Direction, VoxelShape> SHAPES = bracketShapes();
+    private static final java.util.Map<Direction, VoxelShape> SHAPES = trayShapes();
 
 
     public BackpackDockBlock(Properties properties) {
@@ -103,19 +105,19 @@ public class BackpackDockBlock extends Block implements EntityBlock {
     }
 
     /**
-     * The bracket, in the model's own orientation and then rotated to each facing.
+     * The tray, in the model's own orientation and then rotated to each facing.
      *
-     * <p>Model space is FACING=NORTH, which is the blockstate's unrotated variant: the plate is at the +Z side
+     * <p>Model space is FACING=NORTH, which is the blockstate's unrotated variant: the back wall is at the +Z side
      * because that is the wall the dock was placed against, and the opening faces −Z at the player. Getting that
-     * backwards would put the plate in the room and the opening in the wall, which reads as a dock mounted inside
-     * out — and would look almost right until you tried to take the pack.
+     * backwards puts the wall in the room and the opening in the wall, which reads as a dock mounted inside out —
+     * and the user's model, as first imported, was exactly that; {@code tools/generate_dock.py} turns it.
      */
-    private static java.util.Map<Direction, VoxelShape> bracketShapes() {
-        VoxelShape north = Shapes.or(
-                Block.box(0, 0, 13, 16, 16, 16),
-                Block.box(0, 1, 4, 2, 15, 13),
-                Block.box(14, 1, 4, 16, 15, 13),
-                Block.box(2, 1, 4, 14, 3, 13));
+    private static java.util.Map<Direction, VoxelShape> trayShapes() {
+        VoxelShape north = Shapes.empty();
+        for (double[] box : DockGeometry.BOXES) {
+            north = Shapes.or(north, Block.box(box[0], box[1], box[2], box[3], box[4], box[5]));
+        }
+        north = north.optimize();
 
         java.util.EnumMap<Direction, VoxelShape> shapes = new java.util.EnumMap<>(Direction.class);
         shapes.put(Direction.NORTH, north);
