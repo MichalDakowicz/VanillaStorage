@@ -295,7 +295,7 @@ wall could be walked through. `noOcclusion` stays, since a tray does not fill it
 | --------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------ |
 | `block/base/interior.png`   | every outer face and the floor plate    | yes    | the copper frame; the borderless field, so no stray frame lines |
 | `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's lit lip — the same raised edge as a cable's collar |
-| `block/dock/leather.png`    | the floor's top, the walls' inner faces | no     | one stitched seam at texels 3 and 12, which rings the tray     |
+| `block/dock/leather.png`    | the floor's top, the walls' inner faces | no     | vanilla's leather one tone darker, with its vertical grain; a stitched seam at texels 3 and 12 rings the tray |
 | `block/dock/connector.png`  | the raised square in the floor          | no     | a hopper head in vanilla's hopper palette; the pack stands on it |
 
 All four are sampled at each face's own position, so the stitching lines up across the floor and the three walls

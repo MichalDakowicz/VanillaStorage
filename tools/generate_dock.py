@@ -23,8 +23,8 @@ are laid out for position rather than carrying UVs:
   copper as every other block (the dock takes the undyed tint and no dye, VSColors);
 * **the copper rim** — the top of every wall piece: the base coat's lit lip, the same raised-edge language as a
   cable's collar, so the stepped top of the model reads as edges rather than as more wall;
-* **leather** — the tray the pack sits in: the floor's top and the inner faces of the three walls, with one stitched
-  seam that rings the tray (``leather`` below);
+* **leather** — the tray the pack sits in: the floor's top and the inner faces of the three walls, in vanilla's
+  leather (the hide's palette and grain), with one stitched seam that rings the tray (``leather`` below);
 * **iron** — ``HOPPING_PART``, the raised square in the middle of the floor, drawn as a hopper's head: the connector
   the pack sits on, untinted, in vanilla's own hopper palette.
 
@@ -34,12 +34,11 @@ Faces that can never be seen — a wall piece's underside sitting on the floor �
 from __future__ import annotations
 
 import json
-import random
 from pathlib import Path
 
 from generate_base_coat import BASE
 from generate_cable_models import render
-from vs_art import LEATHER, Sprite, hexa
+from vs_art import Sprite, hexa
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "models/tinted_backpack_dock.bbmodel"
@@ -135,29 +134,64 @@ def rim() -> Sprite:
     return Sprite(fill=BASE[10])
 
 
+# Vanilla's leather, read off item/leather.png — the hide the user pointed at as the base for the lining. By role
+# rather than by position: the hide's body, its highlight spine, the two grain tones it streaks with, and the two dark
+# tones of its outline, which here are the stitch holes.
+HIDE = {
+    "body": hexa("#c65c35"),
+    "light": hexa("#d76b43"),
+    "grain": hexa("#9e492a"),
+    "shade": hexa("#893b25"),
+    "edge": hexa("#542716"),
+}
+
+# The grain, drawn rather than rolled. The first cut was per-pixel noise in three tones and read as gravel; vanilla's
+# hide has no noise at all — its marks are short vertical streaks, two to four pixels long, in one grain tone, with a
+# lighter spine and the odd darker fleck. These run along v, which is vertical on the walls and front-to-back on the
+# floor, so the lining's grain goes the same way the hide's does whichever face it is on.
+GRAIN = [
+    "..h...g....h..g.",
+    "..h...g..s.h..g.",
+    ".g.......s......",
+    ".g..h.......g..h",
+    "....h..g....g..h",
+    "s......g..h.....",
+    "s..g......h...s.",
+    "...g..h.......s.",
+    "......h..g..h...",
+    ".h.......g..h...",
+    ".h...g.........g",
+    ".....g..h..s...g",
+    "..g.....h..s....",
+    "..g..........h..",
+    "h.....s...g..h..",
+    "h.....s...g.....",
+]
+
+
 def leather() -> Sprite:
-    """The tray's lining, with one stitched seam round it.
+    """The tray's lining: vanilla's hide, as a surface, with one stitched seam round it.
 
     Every face samples this at its own position, so the seam is laid where the positions line up: rows and columns 3
     and 12 are half a pixel in from the walls on the floor, half a pixel from the corners on the back wall's and side
     walls' inner faces, and three pixels above the floor on all three — one ring of stitching round the tray and a
-    seam down each corner, from one picture. The grain is two leather tones with a few scuffs, on a fixed seed so a
-    rerun changes nothing.
+    seam down each corner, from one picture. The stitches are the hide's own outline brown, one hole every other
+    pixel, the way vanilla draws a seam in leather; the first cut used a light thread, and a light dash on every
+    other pixel of a seam was the brightest, busiest thing in the tray, where the pack should be.
     """
-    rng = random.Random(9)
+    # One step darker than the hide itself: the hide's body is within a few levels of the copper tint over the base
+    # coat, so a lining in it disappeared into the frame round it. Shifted down a tone, the body is the hide's grain
+    # colour, the streaks are its body and its shade, and its highlight is the rare fleck — the same four colours,
+    # reading as the inside of the tray rather than as more of the wall.
+    tone = {".": HIDE["grain"], "h": HIDE["body"], "g": HIDE["shade"], "s": HIDE["light"]}
     s = Sprite()
-    for y in range(16):
-        for x in range(16):
-            roll = rng.random()
-            tone = 2 if roll < 0.12 else 4 if roll > 0.9 else 3
-            s.px(x, y, LEATHER[tone])
-    # The thread is a light leather rather than a pale linen: at a sixteenth of a block a linen stitch is the
-    # brightest thing in the tray, and the pack is what should be.
-    thread = LEATHER[5]
+    for y, row in enumerate(GRAIN):
+        for x, mark in enumerate(row):
+            s.px(x, y, tone[mark])
     for i in range(3, 13):
         if i % 2 == 1:
             for x, y in ((i, 3), (i, 12), (3, i), (12, i)):
-                s.px(x, y, thread)
+                s.px(x, y, HIDE["edge"])
     return s
 
 
