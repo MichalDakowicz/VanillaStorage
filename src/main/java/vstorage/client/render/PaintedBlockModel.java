@@ -15,6 +15,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 import vstorage.cosmetic.BaseCoatJoin;
+import vstorage.cosmetic.CableLook;
 import vstorage.cosmetic.CosmeticState;
 import vstorage.cosmetic.FaceMask;
 import vstorage.cosmetic.FaceOverlay;
@@ -84,13 +85,13 @@ public class PaintedBlockModel implements BlockStateModel {
     private final Map<JoinKey, ConnectedBasePart> joined = new ConcurrentHashMap<>();
 
     private record PartKey(
-            BlockStateModelPart part, FaceOverlayPart.Mode mode, int faceMask, int armMask) {}
+            BlockStateModelPart part, FaceOverlayPart.Mode mode, int faceMask, int cableLook) {}
 
     private record JoinKey(BlockStateModelPart part, int neighbourhood) {}
 
     /** What the mesher may cache this block's geometry under. */
     private record PaintKey(
-            BlockState state, @Nullable BlockState donor, int faceMask, int armMask, int neighbourhood) {}
+            BlockState state, @Nullable BlockState donor, int faceMask, int cableLook, int neighbourhood) {}
 
     public PaintedBlockModel(BlockStateModel original) {
         this.original = original;
@@ -108,10 +109,10 @@ public class PaintedBlockModel implements BlockStateModel {
     }
 
     private FaceOverlayPart filter(
-            BlockStateModelPart part, FaceOverlayPart.Mode mode, int faceMask, int armMask) {
+            BlockStateModelPart part, FaceOverlayPart.Mode mode, int faceMask, int cableLook) {
         return this.filtered.computeIfAbsent(
-                new PartKey(part, mode, faceMask, armMask),
-                key -> new FaceOverlayPart(key.part(), key.mode(), key.faceMask(), key.armMask()));
+                new PartKey(part, mode, faceMask, cableLook),
+                key -> new FaceOverlayPart(key.part(), key.mode(), key.faceMask(), key.cableLook()));
     }
 
     /** The part with its base coat re-tiled so the frame continues into its neighbours (§8.6). */
@@ -122,14 +123,29 @@ public class PaintedBlockModel implements BlockStateModel {
     }
 
     /**
-     * Which of this block's cable arms are drawn (§4.16).
+     * What this block draws on each side if it is a cable (§4.16) — see {@link CableLook}.
      *
-     * <p>{@link vstorage.cosmetic.FaceMask#ALL} for everything that is not a cable, which is also the value that
-     * skips arm classification entirely — a full-cube block has no arm quads, so asking would be work with a
-     * known answer. {@code CableModel} is the one override.
+     * <p>{@link CableLook#NOT_CABLE} for everything else, which is also the value that skips the cable
+     * classification entirely — a full-cube block has no arm quads, so asking would be work with a known answer.
+     * {@code CableModel} is the one override.
+     *
+     * <p><b>This used to be an arm mask, with {@code FaceMask.ALL} as the "not a cable" answer.</b> That doubled
+     * as "a cable reaching on all six sides", which was harmless while a cable's model was only its core and arms:
+     * all six arms drawn is the model as baked. It stopped being harmless when the model gained collars and ports,
+     * because the model as baked then draws every variant of every side at once. A sentinel no real look can equal
+     * is what keeps the fast path for the blocks that have nothing to filter.
      */
-    protected int armMask(BlockAndTintGetter level, BlockPos pos, BlockState state) {
-        return FaceMask.ALL;
+    protected int cableLook(BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        return CableLook.NOT_CABLE;
+    }
+
+    /**
+     * The look to draw when there is no position to work one out from — see the context-free
+     * {@link #collectParts(RandomSource, List)}. {@link CableLook#NOT_CABLE}, meaning "as baked", except for a
+     * cable.
+     */
+    protected int contextFreeCableLook() {
+        return CableLook.NOT_CABLE;
     }
 
     /**
@@ -154,12 +170,13 @@ public class PaintedBlockModel implements BlockStateModel {
         CosmeticState paint = PaintView.get(pos.asLong());
         int faceMask = paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state);
         BlockStateModel donorModel = this.donorModel(paint == null ? null : paint.donor());
-        int armMask = donorModel == null ? this.armMask(level, pos, state) : FaceMask.ALL;
+        int cableLook = donorModel == null ? this.cableLook(level, pos, state) : CableLook.NOT_CABLE;
         // §8.6 — which neighbours this block's frame runs into. Zero for a facaded block, for a cable and for a
         // block standing on its own, which is what makes the fast path below still the common case.
         int neighbourhood = donorModel == null ? BaseCoatJoin.neighbourhood(level, pos, state) : BaseCoatJoin.NONE;
 
-        boolean nothingFiltered = faceMask == FaceOverlay.defaultMask(state) && armMask == FaceMask.ALL;
+        boolean nothingFiltered =
+                faceMask == FaceOverlay.defaultMask(state) && cableLook == CableLook.NOT_CABLE;
         if (donorModel == null && nothingFiltered && neighbourhood == BaseCoatJoin.NONE) {
             // Nothing hidden, nothing disguised, nothing joined, nothing to leave out: the honest model, straight
             // through. The face comparison is against the block's *default* rather than against "all six",
@@ -184,7 +201,7 @@ public class PaintedBlockModel implements BlockStateModel {
                     continue;
                 }
                 FaceOverlayPart filtered = this.filter(
-                        joined, FaceOverlayPart.Mode.WITH_BASE, faceMask, armMask);
+                        joined, FaceOverlayPart.Mode.WITH_BASE, faceMask, cableLook);
                 if (!filtered.isEmpty()) {
                     output.add(filtered);
                 }
@@ -201,7 +218,7 @@ public class PaintedBlockModel implements BlockStateModel {
         }
         for (BlockStateModelPart part : mine) {
             FaceOverlayPart overlay =
-                    this.filter(part, FaceOverlayPart.Mode.OVERLAY_ONLY, faceMask, FaceMask.ALL);
+                    this.filter(part, FaceOverlayPart.Mode.OVERLAY_ONLY, faceMask, CableLook.NOT_CABLE);
             if (!overlay.isEmpty()) {
                 output.add(overlay);
             }
@@ -217,7 +234,7 @@ public class PaintedBlockModel implements BlockStateModel {
                 state,
                 donor,
                 paint == null ? FaceOverlay.defaultMask(state) : paint.effectiveMask(state),
-                donor == null ? this.armMask(level, pos, state) : FaceMask.ALL,
+                donor == null ? this.cableLook(level, pos, state) : CableLook.NOT_CABLE,
                 // §8.6 has to be in the key for the same reason both masks are: two blocks of the same state with
                 // different neighbours draw different frames, and without this the mesher would build one of them
                 // and reuse it for the other. The symptom is a wall whose join lines are right in one chunk and
@@ -249,7 +266,18 @@ public class PaintedBlockModel implements BlockStateModel {
 
     @Override
     public void collectParts(RandomSource random, List<BlockStateModelPart> output) {
-        this.original.collectParts(random, output);
+        int cableLook = this.contextFreeCableLook();
+        if (cableLook == CableLook.NOT_CABLE) {
+            this.original.collectParts(random, output);
+            return;
+        }
+        // A cable's model carries every variant of every side, and drawn unfiltered those are ports and core faces
+        // z-fighting with each other. With no neighbours to consult, it is drawn as a cable that has none.
+        List<BlockStateModelPart> mine = new ArrayList<>(2);
+        this.original.collectParts(random, mine);
+        for (BlockStateModelPart part : mine) {
+            output.add(this.filter(part, FaceOverlayPart.Mode.WITH_BASE, FaceMask.ALL, cableLook));
+        }
     }
 
     @Override

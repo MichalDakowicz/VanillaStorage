@@ -8,6 +8,7 @@ import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
+import vstorage.cosmetic.CableLook;
 import vstorage.cosmetic.FaceMask;
 import vstorage.cosmetic.FaceOverlay;
 
@@ -16,8 +17,10 @@ import vstorage.cosmetic.FaceOverlay;
  *
  * <p>Three things are all subtraction, which is why they are one class: a face can be hidden (§8.3), a facade
  * replaces the base coat <em>while leaving the overlay</em> (§8.1), and a cable draws only the arms it actually
- * reaches on (§4.16). None of them adds a quad, so none needs a model of its own — each is one filter over the
- * quads the block already baked.
+ * reaches on, with a collar or a port where each belongs (§4.16, {@link CableLook}). None of them adds a quad, so
+ * none needs a model of its own — each is one filter over the quads the block already baked. A cable's model
+ * therefore carries every variant of every side at once: the core's six faces, six ports over them, six arms and
+ * six collars, of which a placed cable draws at most one thing per side.
  *
  * <p>The alternative was six booleans on the blockstate, which multiplies every block in the mod by 64 and, with
  * a facing and a dye already on there, puts the node blocks past six thousand states each. The one thing that
@@ -50,19 +53,36 @@ public final class FaceOverlayPart implements BlockStateModelPart {
 
     private static final double EPSILON = 1.0E-4;
 
+    /**
+     * The two cable parts told apart by sprite rather than by position (§4.16).
+     *
+     * <p>By sprite because position cannot do it. A port is the same square as the core face it replaces, so
+     * the two are coplanar and identical in every coordinate; a collar does reach further out than an arm, but
+     * "further out across the arm's axis" is a second geometric threshold to keep in step with the templates,
+     * and the sprite is already a label that nothing shares by accident — the same argument {@link #isOverlay}
+     * makes for its folder.
+     */
+    private static final String PORT_SPRITE = "block/cable/port";
+
+    private static final String COLLAR_SPRITE = "block/cable/collar";
+
     private final BlockStateModelPart original;
     private final List<BakedQuad>[] byDirection;
     private final List<BakedQuad> unculled;
 
     @SuppressWarnings("unchecked")
-    public FaceOverlayPart(BlockStateModelPart original, Mode mode, int faceMask, int armMask) {
+    /**
+     * @param look the cable's {@link CableLook}, or {@link CableLook#NOT_CABLE} for every other block, which is
+     *             also what skips the cable classification entirely — a full cube has no arm quads to find
+     */
+    public FaceOverlayPart(BlockStateModelPart original, Mode mode, int faceMask, int look) {
         this.original = original;
         this.byDirection = new List[Direction.values().length];
         for (Direction direction : Direction.values()) {
             this.byDirection[direction.get3DDataValue()] =
-                    filter(original.getQuads(direction), mode, faceMask, armMask);
+                    filter(original.getQuads(direction), mode, faceMask, look);
         }
-        this.unculled = filter(original.getQuads(null), mode, faceMask, armMask);
+        this.unculled = filter(original.getQuads(null), mode, faceMask, look);
     }
 
     /**
@@ -79,12 +99,11 @@ public final class FaceOverlayPart implements BlockStateModelPart {
      * to sort quads into two kinds would be two copies to keep in step.
      */
     static boolean isOverlay(BakedQuad quad) {
-        return quad.materialInfo()
-                .sprite()
-                .contents()
-                .name()
-                .getPath()
-                .startsWith("block/" + FaceMask.OVERLAY_TEXTURE_FOLDER + "/");
+        return spritePath(quad).startsWith("block/" + FaceMask.OVERLAY_TEXTURE_FOLDER + "/");
+    }
+
+    private static String spritePath(BakedQuad quad) {
+        return quad.materialInfo().sprite().contents().name().getPath();
     }
 
     /**
@@ -118,7 +137,39 @@ public final class FaceOverlayPart implements BlockStateModelPart {
         return null;
     }
 
-    private static List<BakedQuad> filter(List<BakedQuad> quads, Mode mode, int faceMask, int armMask) {
+    /**
+     * Which side a collar quad belongs to: the direction its centre lies furthest out along.
+     *
+     * <p><b>Not {@link #armOf}, which gets collars wrong.</b> A collar is seven pixels across where an arm is six,
+     * so its side faces sit half a pixel <em>outside</em> the core's plane — and {@code armOf}'s "every vertex at
+     * least this far out" is then true of the east collar's north face along north as well as along east, and
+     * north is asked first. The centre is unambiguous for every face of a collar: its sides are centred almost at
+     * the block edge along their own axis and only just past the core across it, its back is on the axis, and its
+     * front is on the block edge.
+     */
+    private static Direction collarOf(BakedQuad quad) {
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
+            Vector3fc position = quad.position(vertex);
+            x += position.x() - 0.5;
+            y += position.y() - 0.5;
+            z += position.z() - 0.5;
+        }
+        Direction best = Direction.NORTH;
+        double furthest = -Double.MAX_VALUE;
+        for (Direction direction : Direction.values()) {
+            double along = x * direction.getStepX() + y * direction.getStepY() + z * direction.getStepZ();
+            if (along > furthest) {
+                furthest = along;
+                best = direction;
+            }
+        }
+        return best;
+    }
+
+    private static List<BakedQuad> filter(List<BakedQuad> quads, Mode mode, int faceMask, int look) {
         List<BakedQuad> kept = new ArrayList<>(quads.size());
         for (BakedQuad quad : quads) {
             if (isOverlay(quad)) {
@@ -135,13 +186,40 @@ public final class FaceOverlayPart implements BlockStateModelPart {
             if (mode == Mode.OVERLAY_ONLY) {
                 continue;
             }
-            Direction arm = armMask == FaceMask.ALL ? null : armOf(quad);
-            if (arm != null && !FaceMask.shows(armMask, FaceOverlay.index(arm))) {
+            if (look != CableLook.NOT_CABLE && !keepsCablePart(quad, look)) {
                 continue;
             }
             kept.add(quad);
         }
         return List.copyOf(kept);
+    }
+
+    /**
+     * Whether a base-coat quad of a cable is drawn for this look (§4.16).
+     *
+     * <p>Every side has four candidates baked into the model and at most one of them survives. A port and a
+     * collar are named by their sprite; an arm is found by position ({@link #armOf}); whatever is left is one of
+     * the core's six faces, and its own normal says which side it is on. All four answers are in world space for
+     * the same reason the face mask is — a variant rotation is applied at bake time, so an Import Cable pointing
+     * up has its "north" arm in the up bucket and this reads it there.
+     */
+    private static boolean keepsCablePart(BakedQuad quad, int look) {
+        String sprite = spritePath(quad);
+        if (sprite.equals(PORT_SPRITE)) {
+            Direction side = quad.direction();
+            return side != null && FaceMask.shows(CableLook.ports(look), FaceOverlay.index(side));
+        }
+        if (sprite.equals(COLLAR_SPRITE)) {
+            return FaceMask.shows(CableLook.collars(look), FaceOverlay.index(collarOf(quad)));
+        }
+        Direction arm = armOf(quad);
+        if (arm != null) {
+            return FaceMask.shows(CableLook.arms(look), FaceOverlay.index(arm));
+        }
+        // A core face. One with no direction cannot be placed on a side, so it is kept rather than lost for a
+        // reason nobody could find — the templates never produce one.
+        Direction side = quad.direction();
+        return side == null || CableLook.coreFace(look, FaceOverlay.index(side));
     }
 
     /** True when nothing survived, so the caller can leave the part out entirely rather than draw a no-op. */

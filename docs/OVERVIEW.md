@@ -624,6 +624,20 @@ non-goals in §1 stand untouched.
   answer and it costs about 23,000 extra blockstates across the six forms, because our blocks already carry a dye
   and the automation cables a six-way facing on top of it — close to doubling the whole game's blockstate count
   for something no rule ever reads (§10).
+- **What each side draws is decided by what is next to it** *(the user's Blockbench models, `models/pipe_*`)*:
+  - **an arm into another cable is plain**, and the two arms meet at the block boundary with no frame line, so a
+    run of cables reads as one continuous line — every face samples the borderless base-coat field at its own
+    position, and the field tiles;
+  - **an arm into anything else gets a collar**: a raised rim 1.25 pixels deep and seven across, standing where
+    that block's border would be. A cable wearing a facade counts as anything else, since it is drawn as a full
+    block;
+  - **a side with no arm, opposite a side with one, is an open end** and shows a dark mouth. So a dead end has
+    one, a bend has two on its outer faces, a tee has one under its stem, and a lone cable has six. The sides of
+    a straight run have none — "every side without an arm" was the rule that lost, because it puts four holes in
+    every block of a run.
+
+  All of it is one model per cable form carrying every variant, filtered at mesh time exactly like the arms
+  (`cosmetic.CableLook`); nothing is on the blockstate.
 - **The arm is a hint, not the wiring.** It reaches our own blocks and anything in
   `vstorage:cluster_members`, because that is what can be answered from a blockstate on a mesh thread. Cluster
   membership in code is more generous than that — "anything exposing an item handler, unless blacklisted" (§4.2)

@@ -231,10 +231,13 @@ public class VSModels extends ModelProvider {
     /**
      * §4.16 — a six-pixel core with an arm toward each face, and no overlay.
      *
-     * <p>All six arms are in every cable model, always. Which of them reach is a filter over the baked quads at
-     * mesh time ({@code client.render.CableModel}), for the same reason hiding a face is: six connection booleans
-     * on the state would cost about 23,000 blockstates across the six cable forms, because our blocks already
-     * carry a dye and the automation cables a six-way facing on top of it.
+     * <p>Every variant of every side is in every cable model, always: the core's six faces, a port over each, six
+     * arms and six collars. Which of them a placed cable draws is a filter over the baked quads at mesh time
+     * ({@code client.render.CableModel}, {@code cosmetic.CableLook}), for the same reason hiding a face is: six
+     * connection booleans on the state would cost about 23,000 blockstates across the six cable forms, because our
+     * blocks already carry a dye and the automation cables a six-way facing on top of it. The four cable templates
+     * are written by {@code tools/generate_cable_models.py} rather than by hand, because they say one thing six
+     * ways and a typed copy is where one of the six ends up a pixel off.
      */
     private static final ModelTemplate VS_CABLE = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cable")), Optional.empty(), BASE);
@@ -341,12 +344,22 @@ public class VSModels extends ModelProvider {
                 MultiVariantGenerator.dispatch(block, BlockModelGenerators.plainVariant(model)));
     }
 
-    /** A cable that points at a container, so a six-way rotation like the node it is the thin form of (§4.7). */
+    /**
+     * A cable that points at a container, so a six-way rotation like the node it is the thin form of (§4.7).
+     *
+     * <p><b>With uvlock, like the nodes.</b> It used to be vanilla's plain {@code ROTATION_FACING}, which turns each
+     * face's texture with the face. That was invisible while a cable was one flat field, and it stopped being
+     * invisible when the arms became one continuous line: every cable face samples its texture at its own position
+     * so that two arms meeting at a block boundary continue each other, and a turned Import Cable's arms would
+     * sample the field turned — a seam in the middle of a straight run, at every automation cable in it. uvlock
+     * puts every face back on world coordinates. The role mark is radially symmetric, so the one face it turns
+     * under looks the same, which is the argument {@link #ROTATION_FACING_UV_LOCKED} already makes for the nodes.
+     */
     private void sixWayCable(BlockModelGenerators blockModels, Block block, String role) {
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                         block,
                         BlockModelGenerators.plainVariant(create(VS_CABLE_FACED, block, role, blockModels)))
-                .with(BlockModelGenerators.ROTATION_FACING));
+                .with(ROTATION_FACING_UV_LOCKED));
     }
 
     /** A block with a front face that may point in any of six directions (§4.7). */
