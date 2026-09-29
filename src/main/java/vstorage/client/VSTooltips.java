@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import vstorage.VanillaStorage;
+import vstorage.settings.KeepList;
 
 /**
  * "What does this do" on every block and item in the mod (OVERVIEW §11).
@@ -32,6 +33,12 @@ public final class VSTooltips {
 
     private static void onItemTooltip(ItemTooltipEvent event) {
         ItemStack stack = event.getItemStack();
+        // §7 — on any item, not only ours, and before the namespace check below for that reason. The keep mark
+        // is the one piece of this mod's state that rides on a vanilla item, and without a line saying so a kept
+        // sword that refuses to stack with its twin, or sits in the terminal as a second row, is a mystery.
+        if (KeepList.marked(stack)) {
+            event.getToolTip().add(Component.translatable("tooltip.vstorage.kept").withStyle(ChatFormatting.GOLD));
+        }
         Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (!VanillaStorage.MOD_ID.equals(id.getNamespace())) {
             return;

@@ -15,6 +15,7 @@ import vstorage.index.ClusterAccess;
 import vstorage.index.ClusterSnapshot;
 import vstorage.network.NetworkGraphData;
 import vstorage.network.graph.NetworkStatus;
+import vstorage.registry.VSDataComponents;
 import vstorage.settings.ClusterSettings;
 import vstorage.settings.NetworkSettings;
 
@@ -93,6 +94,12 @@ public final class NetworkRouter {
         if (amount <= 0 || resource.isEmpty() || data.statusOf(network) != NetworkStatus.ACTIVE) {
             return Result.NOTHING;
         }
+        // §7 — the network never stores a keep mark. A mark means "this stack, in this inventory slot", and a
+        // stack going into storage has left it; kept, it would be a second row beside every unmarked copy and
+        // would not merge with them in a chest. Here rather than at each caller because the terminal's deposit
+        // gestures take the cursor straight in, the cursor is not a slot, and no slot listener sees it — see
+        // KeepMarks. Every caller removes what `moved` says from the stack it holds, so the count still balances.
+        resource = resource.without(VSDataComponents.KEPT);
 
         LongList links = data.wiring().linksIn(network);
         List<InsertCandidate> candidates = new ArrayList<>(links.size());

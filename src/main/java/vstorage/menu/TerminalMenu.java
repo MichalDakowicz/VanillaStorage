@@ -48,7 +48,9 @@ import vstorage.block.StorageTerminalBlock;
 import vstorage.block.entity.StorageTerminalBlockEntity;
 import vstorage.network.payload.TerminalLayoutPayload;
 import vstorage.network.payload.KeepListPayload;
+import vstorage.network.payload.KeepMarkPayload;
 import vstorage.registry.VSAttachments;
+import vstorage.registry.VSDataComponents;
 import vstorage.registry.VSMenus;
 import vstorage.settings.KeepList;
 import vstorage.settings.TerminalGeometry;
@@ -1005,8 +1007,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * Quick deposit (§7): everything in the player's inventory the keep list allows.
      *
      * <p>The keep list is checked here, on the server, for every slot — the hotbar, offhand and armour
-     * toggles, the per-item pins, and the {@code vstorage:never_deposit} tag. A client cannot opt out of it by
-     * sending a different packet, because there is no packet that names slots.
+     * toggles, the per-stack mark (and any type pins from before it), and the {@code vstorage:never_deposit}
+     * tag. A client cannot opt out of it by sending a different packet: nothing names which slots to deposit,
+     * and the one packet that names a slot, {@link KeepMarkPayload}, can only change what the player keeps —
+     * which is theirs to change anyway.
      *
      * <p>Partial deposits are normal and are not failures: a network with no room for your cobblestone keeps
      * the cobblestone in your pack (§5.6). What moved, moved.
@@ -1064,6 +1068,56 @@ public class TerminalMenu extends AbstractNetworkMenu {
         player.setData(VSAttachments.KEEP_LIST.get(), payload.keepList());
         PacketDistributor.sendToPlayer(
                 player, new KeepListPayload(this.containerId, payload.keepList()));
+    }
+
+    /**
+     * The pin gesture (§7): marks or unmarks the one stack in the clicked slot.
+     *
+     * <p>This replaced a client-side {@code togglePin(stack.getItem())} sent as a whole new keep list, which is
+     * how the reported bug happened — the click named a stack and the list stored its type, so every diamond sword
+     * was locked along with the one you meant. See {@link vstorage.registry.VSDataComponents#KEPT}.
+     *
+     * <p><b>A stack of a type pinned the old way is converted, not toggled.</b> Toggling would have marked it
+     * while the type pin still held every sibling, so the click would have appeared to do nothing; removing only
+     * the pin would have unlocked the very stack the player just clicked. Removing the type and marking this stack
+     * is what the player was asking for all along, in one click, and it is how the old pins drain away.
+     *
+     * <p>The stack is changed in place rather than replaced with a marked copy, so nothing moves in or out of a
+     * slot and the held Wireless Terminal's locked slot needs no exception (a mark on the terminal is harmless:
+     * Deposit All skips that slot anyway). The change reaches the client through the menu's ordinary slot sync,
+     * which compares components with {@code ItemStack.matches}.
+     */
+    public void handle(KeepMarkPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        if (player == null || !this.stillValid(player)) {
+            return;
+        }
+        if (payload.slot() < 0 || payload.slot() >= this.slots.size()) {
+            return;
+        }
+        Slot slot = this.slots.get(payload.slot());
+        // The player's own inventory only, re-checked rather than trusted from the screen, which refuses the
+        // gesture elsewhere too: a Crafting Terminal's grid slots are menu slots as well (§4.5), and a kept
+        // ingredient is a statement about nobody's pack.
+        if (slot.container != player.getInventory() || !slot.hasItem()) {
+            return;
+        }
+
+        ItemStack stack = slot.getItem();
+        KeepList keep = player.getData(VSAttachments.KEEP_LIST.get());
+        if (keep.pins().contains(stack.getItem())) {
+            player.setData(VSAttachments.KEEP_LIST.get(), keep.withoutPin(stack.getItem()));
+            // Re-sent from the next broadcastChanges rather than sent from here, so the shorter list and the
+            // newly marked stack reach the screen in the same pass: the sibling stacks lose their corner in the
+            // same frame this one keeps it.
+            this.sentKeepList = false;
+            vstorage.settings.KeepMarks.mark(stack, slot.getContainerSlot());
+        } else if (KeepList.marked(stack)) {
+            stack.remove(VSDataComponents.KEPT.get());
+        } else {
+            vstorage.settings.KeepMarks.mark(stack, slot.getContainerSlot());
+        }
+        slot.setChanged();
     }
 
     private void depositCarried(ServerLevel level, NetworkGraphData data) {
@@ -1223,6 +1277,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 this.inlineStationTitle = adopted.provider().getDisplayName().getString();
                 vstorage.station.StationSession.selectInline(player, adopted.link(), station, this.pos,
                         this.level.dimension(), this.wireless, this.crafting != null, null);
+                // §7 — never opened with openMenu, so the keep-mark watcher's open event never sees it, and a
+                // kept stack clicked into a furnace through this page would keep its mark in the furnace. Before
+                // the synchronizer, in the order ServerPlayer#initMenu uses: adding a listener broadcasts, and the
+                // synchronizer then sends the full state.
+                vstorage.settings.KeepMarks.watch(this.inlineStation);
                 this.inlineStation.setSynchronizer(new InlineSynchronizer(player));
                 boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
                         || data.bankedXp(adopted.link().asLong()) > 0;

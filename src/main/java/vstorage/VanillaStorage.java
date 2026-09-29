@@ -41,6 +41,8 @@ public class VanillaStorage {
         // tickets it saved for us and force-loading silently stops working after a restart.
         vstorage.network.ChunkKeeper.register(modBus);
         VSCommands.register(NeoForge.EVENT_BUS);
+        // §7 — the keep mark comes off a stack the moment it moves; see KeepMarks for the three doors.
+        vstorage.settings.KeepMarks.register(NeoForge.EVENT_BUS);
         // The gametests of `runGameTestServer`. Registering the loader is all this costs outside a test run; the
         // functions themselves are only ever called by the test framework.
         vstorage.gametest.VSGameTests.register(modBus);
