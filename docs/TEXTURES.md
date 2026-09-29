@@ -294,15 +294,17 @@ wall could be walked through. `noOcclusion` stays, since a tray does not fill it
 | File                        | Where                                   | Tinted | Notes                                                        |
 | --------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------ |
 | `block/base/interior.png`   | the walls' outer faces; the floor plate's edges | yes | the copper frame; the borderless field, so no stray frame lines |
-| `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's two-pixel border: lit lip on a wall's outer pixel, dark groove on its inner one |
+| `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's lit lip on both pixels — the light edge the lining's border turns down from |
 | `block/dock/leather.png`    | the floor's top and every wall's inner face | no | **hand-drawn** — `tools/generate_dock.py` never writes it; where each face samples it is `docs/dock-leather-map.png` |
 | `block/dock/lining_back.png` | a skin over the back wall's leather    | yes    | the lining's two-pixel border along the back wall's top, turning down its exposed sides |
 | `block/dock/lining_side.png` | skins over both side walls' leather    | yes    | the border along the stepped top, round the step and down the front edge; the posts are all border |
 | `block/dock/connector.png`  | the raised square in the floor          | no     | a hopper head in vanilla's hopper palette; the pack stands on it |
 
-**Seen from above, the tray is a base-coat face**: every wall is two pixels thick, and its top is the base coat's
-two-pixel border — lit lip outside, dark groove inside — with the leather where the field would be. The top faces
-and the leather faces are the only ones with UVs of their own, shifted half a texel along their horizontal axis: the
+**The rim turns the corner like a base-coat block's frame**: every wall top is lit lip on both pixels, and the
+lip carries on over the inner edge into the lining's border, whose groove sits one pixel below it. The groove used to
+be on the top's inner pixel; with the lining's own groove under it, that made two dark rows either side of every
+inner edge — one thick dark band per wall, and a lone dark pixel notched into each front post's top. The top faces,
+the leather faces and the lining skins are the only ones with UVs of their own, shifted half a texel along their horizontal axis: the
 dock is built on half pixels, and position-derived sampling would have drawn each one-pixel line, and each hand-drawn
 leather pixel, as two half-pixel smears. Everything else samples its texture at its own position.
 

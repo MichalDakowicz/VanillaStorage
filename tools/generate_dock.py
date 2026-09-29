@@ -24,9 +24,8 @@ are laid out for position rather than carrying UVs:
 
 * **copper** — the walls' outer faces and the floor plate's edges: the borderless base-coat field, tinted, so it is
   the same copper as every other block (the dock takes the undyed tint and no dye, VSColors);
-* **the border** — the base coat's frame, drawn on the tops of the walls: every wall is two pixels thick, and its
-  top is the base coat's two-pixel border — the lit lip on the outer pixel, the dark groove on the inner one — so the
-  tray seen from above has the same border every block in the mod has, with the leather where the field would be;
+* **the rim** — the top of every wall: the base coat's lit lip, both pixels of it, so the whole rim reads as one
+  light edge that turns down into the lining's border;
 * **leather** — the whole inside of the tray: the floor and the inner face of every wall;
 * **the lining's border** — a two-pixel copper frame on each wall's inner face, along every edge of it that meets
   air: the top, the step in the side walls, and the side walls' front edge. So the leather reads as a lining set
@@ -68,9 +67,9 @@ TEXTURES = {
 TURNED = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "up", "down": "down"}
 
 # The dock is built on half pixels — every wall is inset 0.5 from the block edge — so a face sampled at its own
-# position straddles two texels at each of its pixel boundaries. For the copper field that is invisible, but a wall
-# top's one-pixel lip and one-pixel groove would come out as three half-pixel smears, and a hand-drawn leather pixel
-# as two halves, so every top face and every leather face is sampled half a texel over along its horizontal axis:
+# position straddles two texels at each of its pixel boundaries. For the copper field that is invisible, but a
+# hand-drawn leather pixel, or a one-pixel line of the lining's border, would come out as two half-pixel smears, so
+# every top face, every leather face and every lining skin is sampled half a texel over along its horizontal axis:
 # the west wall's top at 0.5..2.5 reads texels 0 and 1 exactly. Heights are whole pixels already.
 TOP_SHIFT = 0.5
 
@@ -199,17 +198,19 @@ HOPPER = [hexa("#27272b"), hexa("#2d2d32"), hexa("#343438"), hexa("#3f3e42"), he
 
 
 def rim() -> Sprite:
-    """The top of every wall piece: the base coat's two-pixel border, tinted to copper like the rest of the frame.
+    """The top of every wall piece: the base coat's lit lip, all of it, tinted to copper like the rest of the frame.
 
-    With the tops sampled half a texel over (``TOP_SHIFT``), a wall's two pixels read texels 0 and 1 on the west and
-    front, and 13 and 14 on the east and back. So the sprite is the lit lip everywhere with one ring of groove at
-    texels 1 and 13: whichever wall a top belongs to, its inner pixel is the groove and its outer pixel the lip, and a
-    front post's top, at a corner, gets the groove only on its one inner pixel. *(The first cut put the groove on the
-    floor, in the pixel beside each wall; the user wanted the one inner pixel of the top instead.)*
+    Every wall is two pixels thick with an edge on both sides of its top, and by the base coat's own rule (a pixel's
+    depth is its distance to the nearest edge) both pixels are the lip. The groove is one pixel *below* the inner edge,
+    on the lining's border (``lining_*``), so the lit edge runs round the rim and turns down into the lining, and the
+    groove sits under it — the way a base-coat block's frame turns a corner.
+
+    *Twice changed.* The groove was first on the floor beside each wall, then on the inner pixel of the top; once the
+    lining got a border of its own, the second put two dark rows either side of the inner edge — the top's groove and
+    the lining's — and each wall read as one thick dark band, with a lone dark pixel notched into every front post's
+    top. The user's verdict was to fix the tops, and a top that is all lip is what fixes both.
     """
-    s = Sprite(fill=BASE[10])
-    s.frame(1, 1, 13, 13, BASE[1])
-    return s
+    return Sprite(fill=BASE[10])
 
 
 # ---------------------------------------------------------------------------------------------------------------
