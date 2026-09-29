@@ -19,12 +19,12 @@ convention as everything else and keeps the Blockbench file as the user drew it.
 lining, iron for the centre. Every face samples its texture at its own position, as the cables do, so the sprites
 are laid out for position rather than carrying UVs:
 
-* **copper** — the walls' outer faces and the floor plate: the borderless base-coat field, tinted, so it is the same
-  copper as every other block (the dock takes the undyed tint and no dye, VSColors);
-* **the copper rim** — the top of every wall piece: the base coat's lit lip, the same raised-edge language as a
-  cable's collar, so the stepped top of the model reads as edges rather than as more wall;
-* **leather** — the tray the pack sits in: the floor's top and the inner faces of the three walls, in vanilla's
-  leather (the hide's palette and grain), with one stitched seam that rings the tray (``leather`` below);
+* **copper** — every face of every wall, inside and out, and the floor plate's edges: the borderless base-coat
+  field, tinted, so it is the same copper as every other block (the dock takes the undyed tint and no dye, VSColors);
+* **the border** — the base coat's frame, drawn as the tray seen from above: the top of every wall piece is its lit
+  lip, and the one pixel of floor inside each wall is its dark groove, so wall tops and floor edge together read as
+  the same two-pixel border every block in the mod has, with the leather where the field would be;
+* **leather** — the floor the pack sits on, inside that groove: vanilla's leather (the hide's palette and grain);
 * **iron** — ``HOPPING_PART``, the raised square in the middle of the floor, drawn as a hopper's head: the connector
   the pack sits on, untinted, in vanilla's own hopper palette.
 
@@ -57,14 +57,18 @@ TEXTURES = {
 # Half a turn about the vertical axis: every face swaps with its opposite, except up and down.
 TURNED = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "up", "down": "down"}
 
-# Which way each inner face of the tray points, after the turn: the walls are the outermost 2.5 pixels, so a wall's
-# inner face is the one facing the middle of the block.
-INWARD = {"north": lambda lo, hi: lo[2] >= 13.5, "south": lambda lo, hi: hi[2] <= 2.5,
-          "east": lambda lo, hi: hi[0] <= 2.5, "west": lambda lo, hi: lo[0] >= 13.5}
+# The dock is built on half pixels — every wall is inset 0.5 from the block edge — so a face sampled at its own
+# position straddles two texels at each of its pixel boundaries. For the copper field that is invisible, but the
+# floor's one-pixel groove would come out as two half-pixel smears, so the floor's top is sampled half a texel over:
+# the floor pixel at 2.5..3.5 reads texel 2 exactly.
+FLOOR_SHIFT = 0.5
 
 
-def face(texture: str, tint: bool, cullface: str | None = None) -> dict:
-    out: dict = {"texture": texture}
+def face(texture: str, tint: bool, cullface: str | None = None, uv: list[float] | None = None) -> dict:
+    out: dict = {}
+    if uv is not None:
+        out["uv"] = uv
+    out["texture"] = texture
     if cullface:
         out["cullface"] = cullface
     if tint:
@@ -88,10 +92,11 @@ def element_faces(name: str, lo: list[float], hi: list[float], source_faces: dic
             if on_floor:
                 faces[side] = face("#copper", tint=True, cullface="down")
             # A wall piece's underside sits on the floor plate and is never seen.
+        elif side == "up" and on_floor:
+            shifted = [lo[0] - FLOOR_SHIFT, lo[2] - FLOOR_SHIFT, hi[0] - FLOOR_SHIFT, hi[2] - FLOOR_SHIFT]
+            faces[side] = face("#leather", tint=False, uv=shifted)
         elif side == "up":
-            faces[side] = face("#leather" if on_floor else "#rim", tint=not on_floor)
-        elif not on_floor and INWARD[side](lo, hi):
-            faces[side] = face("#leather", tint=False)
+            faces[side] = face("#rim", tint=True)
         else:
             faces[side] = face("#copper", tint=True)
     return faces
@@ -129,20 +134,24 @@ HOPPER = [hexa("#27272b"), hexa("#2d2d32"), hexa("#343438"), hexa("#3f3e42"), he
           hexa("#595858"), hexa("#676161")]
 
 
+def copper_baked(colour):
+    """The undyed copper tint multiplied into one base-coat colour (``TrimColor.UNDYED_TINT``, ``#FF9A72``)."""
+    red, green, blue, alpha = colour
+    return red, green * 0x9A // 255, blue * 0x72 // 255, alpha
+
+
 def rim() -> Sprite:
     """The top of every wall piece: the base coat's lit lip, one colour, tinted to copper like the rest of the frame."""
     return Sprite(fill=BASE[10])
 
 
 # Vanilla's leather, read off item/leather.png — the hide the user pointed at as the base for the lining. By role
-# rather than by position: the hide's body, its highlight spine, the two grain tones it streaks with, and the two dark
-# tones of its outline, which here are the stitch holes.
+# rather than by position: the hide's body, its highlight spine, and the two grain tones it streaks with.
 HIDE = {
     "body": hexa("#c65c35"),
     "light": hexa("#d76b43"),
     "grain": hexa("#9e492a"),
     "shade": hexa("#893b25"),
-    "edge": hexa("#542716"),
 }
 
 # The grain, drawn rather than rolled. The first cut was per-pixel noise in three tones and read as gravel; vanilla's
@@ -170,28 +179,24 @@ GRAIN = [
 
 
 def leather() -> Sprite:
-    """The tray's lining: vanilla's hide, as a surface, with one stitched seam round it.
+    """The floor the pack sits on: vanilla's hide as a surface, inside the base coat's groove.
 
-    Every face samples this at its own position, so the seam is laid where the positions line up: rows and columns 3
-    and 12 are half a pixel in from the walls on the floor, half a pixel from the corners on the back wall's and side
-    walls' inner faces, and three pixels above the floor on all three — one ring of stitching round the tray and a
-    seam down each corner, from one picture. The stitches are the hide's own outline brown, one hole every other
-    pixel, the way vanilla draws a seam in leather; the first cut used a light thread, and a light dash on every
-    other pixel of a seam was the brightest, busiest thing in the tray, where the pack should be.
+    The floor's top is sampled half a texel over (``FLOOR_SHIFT``), so its visible part — 2.5..13.5, inside the walls
+    — reads texels 2..12. Texels 2 and 12 are the one pixel of floor beside each wall, and they are the base coat's
+    groove with the copper tint baked in: the dock takes the undyed tint and no dye, so baking it is the same colour
+    the tinted walls get, and it has to be baked because the leather beside it in the same face must stay untinted.
+    Everything under the walls (texels 0, 1, 13 and up) is never seen.
+
+    *No stitching.* The seam of dark holes that rang the tray, and the same seam up the walls' inner faces, went at the
+    user's request along with the leather on the walls; the lining is the floor alone now, framed by copper.
     """
-    # One step darker than the hide itself: the hide's body is within a few levels of the copper tint over the base
-    # coat, so a lining in it disappeared into the frame round it. Shifted down a tone, the body is the hide's grain
-    # colour, the streaks are its body and its shade, and its highlight is the rare fleck — the same four colours,
-    # reading as the inside of the tray rather than as more of the wall.
     tone = {".": HIDE["grain"], "h": HIDE["body"], "g": HIDE["shade"], "s": HIDE["light"]}
     s = Sprite()
     for y, row in enumerate(GRAIN):
         for x, mark in enumerate(row):
             s.px(x, y, tone[mark])
-    for i in range(3, 13):
-        if i % 2 == 1:
-            for x, y in ((i, 3), (i, 12), (3, i), (12, i)):
-                s.px(x, y, HIDE["edge"])
+    groove = copper_baked(BASE[1])
+    s.frame(2, 2, 12, 12, groove)
     return s
 
 

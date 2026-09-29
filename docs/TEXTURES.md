@@ -293,13 +293,19 @@ wall could be walked through. `noOcclusion` stays, since a tray does not fill it
 
 | File                        | Where                                   | Tinted | Notes                                                        |
 | --------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------ |
-| `block/base/interior.png`   | every outer face and the floor plate    | yes    | the copper frame; the borderless field, so no stray frame lines |
-| `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's lit lip — the same raised edge as a cable's collar |
-| `block/dock/leather.png`    | the floor's top, the walls' inner faces | no     | vanilla's leather one tone darker, with its vertical grain; a stitched seam at texels 3 and 12 rings the tray |
+| `block/base/interior.png`   | every wall face, inside and out; the floor plate's edges | yes | the copper frame; the borderless field, so no stray frame lines |
+| `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's lit lip — the outer half of the border |
+| `block/dock/leather.png`    | the floor's top                         | no     | vanilla's leather one tone darker, with its vertical grain, inside a one-pixel ring of the base coat's groove with the copper baked in — the inner half of the border |
 | `block/dock/connector.png`  | the raised square in the floor          | no     | a hopper head in vanilla's hopper palette; the pack stands on it |
 
-All four are sampled at each face's own position, so the stitching lines up across the floor and the three walls
-from one picture.
+**Seen from above, the tray is a base-coat face**: lit lip (the wall tops), dark groove (the floor's outer pixel),
+and leather where the field would be — the same two-pixel border every block in the mod has. The groove is baked
+into the leather sprite rather than tinted because the leather beside it in the same face must stay untinted; the
+dock takes the undyed tint and no dye, so baked and tinted come out the same copper. The floor's top is the one face
+with UVs of its own, shifted half a texel: the dock is built on half pixels, and position-derived sampling would
+have drawn the one-pixel groove as two half-pixel smears. Everything else samples its texture at its own position.
+*(The first lining also covered the walls' inner faces and had a stitched seam round the tray; the user had both
+removed.)*
 
 The two being separable is why the pack was visible a whole feature before the silhouette was; each silhouette
 only changed where the renderer puts the pack — a hair proud of a cube's face, then three pixels inside the
