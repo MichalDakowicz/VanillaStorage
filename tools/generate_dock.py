@@ -55,6 +55,7 @@ CONNECTOR = "HOPPING_PART"
 
 TEXTURES = {
     "lining_back": "vstorage:block/dock/lining_back",
+    "rim_ledge": "vstorage:block/dock/rim_ledge",
     "lining_side": "vstorage:block/dock/lining_side",
     "particle": "#base",
     "copper": "vstorage:block/base/interior",
@@ -117,12 +118,15 @@ def element_faces(name: str, lo: list[float], hi: list[float], source_faces: dic
             # A wall piece's underside sits on the floor plate and is never seen.
         elif side == "up":
             shifted = [lo[0] - TOP_SHIFT, lo[2] - TOP_SHIFT, hi[0] - TOP_SHIFT, hi[2] - TOP_SHIFT]
-            faces[side] = face("#leather", tint=False, uv=shifted) if on_floor else face("#rim", tint=True, uv=shifted)
-        elif side == "north" and hi[1] - lo[1] <= 1 and not on_floor:
-            # The front ledge's face towards the player. The ledge is one pixel tall, so every face of it that shows
-            # is edge, and by the base coat's rule an edge is lip: its front takes the top's texture, as its top and
-            # its inner face already do, and the ledge reads as one light lip rather than a copper strip under one.
-            faces[side] = face("#rim", tint=True, uv=[16 - hi[0] - TOP_SHIFT, 0, 16 - lo[0] - TOP_SHIFT, 1])
+            if on_floor:
+                faces[side] = face("#leather", tint=False, uv=shifted)
+            elif hi[1] - lo[1] <= 1:
+                # The front ledge: the one wall with no lining border under its inner edge, because it is one pixel
+                # tall. So its top carries the groove itself — lip on the outer pixel, groove on the inner — as every
+                # top did before the lining had a border of its own.
+                faces[side] = face("#rim_ledge", tint=True, uv=shifted)
+            else:
+                faces[side] = face("#rim", tint=True, uv=shifted)
         elif side == "south" and not on_floor and INWARD[side](lo, hi):
             # The front ledge is one pixel tall, so the whole of its inner face is the top edge of its lining: the
             # lip, taken from the rim's outer row. A skin would have to share the back wall's sprite — both are
@@ -241,6 +245,17 @@ def _lining(inside, outside) -> Sprite:
                 s.px(u, v, BASE[10])
             elif depth == 2:
                 s.px(u, v, BASE[1])
+    return s
+
+
+def rim_ledge() -> Sprite:
+    """The front ledge's top: the lip, and the groove on its inner pixel.
+
+    The ledge's top is sampled half a texel over like every top, so its two pixels are rows 0 (the outer, towards the
+    player) and 1 (the inner, towards the tray).
+    """
+    s = Sprite(fill=BASE[10])
+    s.hline(0, 15, 1, BASE[1])
     return s
 
 
@@ -404,6 +419,7 @@ def leather_map(model: dict) -> None:
 
 def main() -> None:
     rim().save("block/dock/rim.png")
+    rim_ledge().save("block/dock/rim_ledge.png")
     lining_side().save("block/dock/lining_side.png")
     lining_back().save("block/dock/lining_back.png")
     connector().save("block/dock/connector.png")

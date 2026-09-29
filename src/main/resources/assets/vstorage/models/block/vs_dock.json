@@ -2,6 +2,7 @@
   "parent": "block/block",
   "textures": {
     "lining_back": "vstorage:block/dock/lining_back",
+    "rim_ledge": "vstorage:block/dock/rim_ledge",
     "lining_side": "vstorage:block/dock/lining_side",
     "particle": "#base",
     "copper": "vstorage:block/base/interior",
@@ -140,8 +141,8 @@
       "from": [2.5, 1, 0.5],
       "to": [13.5, 2, 2.5],
       "faces": {
-        "up": { "uv": [2, 0, 13, 2], "texture": "#rim", "tintindex": 0 },
-        "north": { "uv": [2, 0, 13, 1], "texture": "#rim", "tintindex": 0 },
+        "up": { "uv": [2, 0, 13, 2], "texture": "#rim_ledge", "tintindex": 0 },
+        "north": { "texture": "#copper", "tintindex": 0 },
         "south": { "uv": [2, 0, 13, 1], "texture": "#rim", "tintindex": 0 },
         "west": { "texture": "#copper", "tintindex": 0 },
         "east": { "texture": "#copper", "tintindex": 0 }

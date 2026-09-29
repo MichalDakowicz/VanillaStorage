@@ -15,13 +15,13 @@ join itself (§8.6):
 
 |                | Round 3 | After §8.2 | After §8.1 | **Now** |
 | -------------- | ------- | ---------- | ---------- | -------------- |
-| Block textures | 405     | 27         | 17         | **38**         |
+| Block textures | 405     | 27         | 17         | **39**         |
 | Block models   | 255     | 17         | 23         | **34 generated + 1 cable item** |
 | Templates      | 3       | 3          | 8          | **10**         |
 | Recipes        | ~90     | 30         | 43         | **45**         |
 
-The 38 block textures are five connected base-coat tiles, six copper building tiles,
-a narrow Rack frame, the cable collar, five cable role bands, five Backpack Dock parts, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
+The 39 block textures are five connected base-coat tiles, six copper building tiles,
+a narrow Rack frame, the cable collar, five cable role bands, six Backpack Dock parts, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
 and joins adjacent full blocks and double slabs into one outline. Half slabs and Stairs use the matching borderless center field
 on vanilla geometry. They carry no network state.
 
@@ -294,7 +294,8 @@ wall could be walked through. `noOcclusion` stays, since a tray does not fill it
 | File                        | Where                                   | Tinted | Notes                                                        |
 | --------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------ |
 | `block/base/interior.png`   | the walls' outer faces; the floor plate's edges | yes | the copper frame; the borderless field, so no stray frame lines |
-| `block/dock/rim.png`        | every wall top; all of the front ledge  | yes    | the base coat's lit lip on both pixels — the light edge the lining's border turns down from |
+| `block/dock/rim.png`        | every wall top but the ledge's          | yes    | the base coat's lit lip on both pixels — the light edge the lining's border turns down from |
+| `block/dock/rim_ledge.png`  | the front ledge's top                   | yes    | lip on the outer pixel, groove on the inner: the one-pixel ledge has no lining border under it to carry the groove |
 | `block/dock/leather.png`    | the floor's top and every wall's inner face | no | **hand-drawn** — `tools/generate_dock.py` never writes it; where each face samples it is `docs/dock-leather-map.png` |
 | `block/dock/lining_back.png` | a skin over the back wall's leather    | yes    | the lining's two-pixel border along the back wall's top, turning down its exposed sides |
 | `block/dock/lining_side.png` | skins over both side walls' leather    | yes    | the border along the stepped top, round the step and down the front edge; the posts are all border |
