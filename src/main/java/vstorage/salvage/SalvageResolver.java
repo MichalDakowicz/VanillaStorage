@@ -125,8 +125,9 @@ public final class SalvageResolver {
         //
         // The keep mark joined the tag here once it existed. §4.14 always said "anything pinned by your keep
         // list", and a pin could not be honoured: pins were item types on a player's attachment, and an automated
-        // bench has no player to ask. The mark is on the stack, so a kept sword deposited into the network by
-        // hand is refused by the loot pipeline it would otherwise have fed.
+        // bench has no player to ask. A marked stack should never arrive — any move strips the mark, and the
+        // network never stores one (KeepMarks) — so this is the backstop for a mod that moved one in by a path
+        // no listener saw. Refusing is the side to err on: the other side is a kept item scrapped.
         if (stack.is(VSTags.Items.NEVER_DEPOSIT) || vstorage.settings.KeepList.marked(stack)) {
             return SalvageRefusal.KEPT;
         }

@@ -105,20 +105,24 @@ public final class VSDataComponents {
      * enchanted sword locked every diamond sword you would ever pick up, and "keep this one" was not a thing the
      * list could say. Two other shapes lost. Matching the stack's full component patch breaks the first time the
      * item takes damage, because durability is a component, and a lock that falls off a pickaxe mid-dig is worse
-     * than none. Locking the inventory <em>slot</em> protects a place rather than a thing, which the hotbar and
-     * armour toggles already cover. A marker is the only one that follows the item itself.
+     * than none. Locking the inventory <em>slot</em> alone protects a place rather than a thing: whatever you
+     * later put there would be kept too. A marker on the stack names the thing, and the index below pins it to
+     * the place, so what is kept is exactly "this stack, where I left it".
      *
-     * <p>The price, accepted when this was decided: a marked stack no longer stacks with unmarked copies, and the
-     * mark goes wherever the stack goes — a chest filled by hand, or the network if the player deposits it on
-     * purpose, where it is its own row. It is removed only by the same gesture that set it.
+     * <p><b>The value is the player-inventory index the mark was made in, and the mark is only true there.</b> The
+     * first version was a bare {@code Unit} that went wherever the stack went, and that is what was reported
+     * next: a kept sword put in a chest stayed a different item from every other sword, would not stack with its
+     * twin, and sat in the terminal as a second row. So any move strips it — {@link vstorage.settings.KeepMarks}
+     * is where, and why there are three places rather than one. While it sits still, a marked stack still does
+     * not stack with unmarked copies; that is the cost of a lock on one thing rather than on a type.
      *
      * <p>Network-synchronised because the terminal draws its lock corner and the tooltip names the mark, and both
      * are read on the client from the stack the slot already holds.
      */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<net.minecraft.util.Unit>> KEPT =
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> KEPT =
             DATA_COMPONENTS.registerComponentType("kept", builder -> builder
-                    .persistent(net.minecraft.util.Unit.CODEC)
-                    .networkSynchronized(net.minecraft.util.Unit.STREAM_CODEC));
+                    .persistent(com.mojang.serialization.Codec.INT)
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT));
 
     private VSDataComponents() {}
 }

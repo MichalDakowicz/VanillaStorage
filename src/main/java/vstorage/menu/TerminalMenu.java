@@ -1111,11 +1111,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
             // newly marked stack reach the screen in the same pass: the sibling stacks lose their corner in the
             // same frame this one keeps it.
             this.sentKeepList = false;
-            stack.set(VSDataComponents.KEPT.get(), net.minecraft.util.Unit.INSTANCE);
+            vstorage.settings.KeepMarks.mark(stack, slot.getContainerSlot());
         } else if (KeepList.marked(stack)) {
             stack.remove(VSDataComponents.KEPT.get());
         } else {
-            stack.set(VSDataComponents.KEPT.get(), net.minecraft.util.Unit.INSTANCE);
+            vstorage.settings.KeepMarks.mark(stack, slot.getContainerSlot());
         }
         slot.setChanged();
     }
@@ -1277,6 +1277,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 this.inlineStationTitle = adopted.provider().getDisplayName().getString();
                 vstorage.station.StationSession.selectInline(player, adopted.link(), station, this.pos,
                         this.level.dimension(), this.wireless, this.crafting != null, null);
+                // §7 — never opened with openMenu, so the keep-mark watcher's open event never sees it, and a
+                // kept stack clicked into a furnace through this page would keep its mark in the furnace. Before
+                // the synchronizer, in the order ServerPlayer#initMenu uses: adding a listener broadcasts, and the
+                // synchronizer then sends the full state.
+                vstorage.settings.KeepMarks.watch(this.inlineStation);
                 this.inlineStation.setSynchronizer(new InlineSynchronizer(player));
                 boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
                         || data.bankedXp(adopted.link().asLong()) > 0;

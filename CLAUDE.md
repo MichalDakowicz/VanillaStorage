@@ -125,9 +125,9 @@ Three layers, and each exists because the layer above it cannot cover that groun
 
 1. **JUnit, no Minecraft** (`src/test/java`) — the algorithms. Instant, so it is where regressions get pinned.
    A logic bug found in a test round should leave a test behind.
-2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There are six**
+2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There are seven**
    (`gametest/VSGameTests.java`; it said three while there were four), so a green run is a floor and not
-   coverage. The runner reports seven, and the seventh is not one of the `test_instance/` files here — find out
+   coverage. The runner reports eight, and the eighth is not one of the `test_instance/` files here — find out
    what it is before trusting that count either. This line said "exactly one" for
    three phases while there were none at all, and `runGameTestServer` passed the whole time — if you add one,
    update the number, and if the number looks suspiciously round, grep before believing it. The framework is

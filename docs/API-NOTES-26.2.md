@@ -1800,7 +1800,10 @@ parallel lists (`slots`, `lastSlots`, `remoteSlots`); only `slots` holds the `Sl
 ## 50. A marker component on a stack, and what syncs it
 
 Checked against the 26.2 sources (`DataComponents`, `net.minecraft.util.Unit`, `AbstractContainerMenu`,
-`GameTestHelper`) while moving the keep list's per-item pin onto the stack (`VSDataComponents#KEPT`, OVERVIEW §7).
+`ServerPlayer`, `GameTestHelper`, NeoForge's `ItemResource` and `PlayerContainerEvent`) while moving the keep
+list's per-item pin onto the stack (`VSDataComponents#KEPT`, `KeepMarks`, OVERVIEW §7). The mark ended up an
+`Integer` (the inventory slot it was made in) rather than the `Unit` below, but the `Unit` shape is still the one
+for a pure flag.
 
 **A presence-only component is `Unit`.** Vanilla's own flags are registered exactly this way:
 
@@ -1817,12 +1820,13 @@ CREATIVE_SLOT_LOCK = register("creative_slot_lock", b -> b.networkSynchronized(U
 `StreamCodec<ByteBuf, Unit>` satisfies `networkSynchronized`'s `? super RegistryFriendlyByteBuf` bound, so the
 same two calls work from `DeferredRegister.DataComponents#registerComponentType`. Set it with
 `stack.set(type, Unit.INSTANCE)`, test with `stack.has(type)`, clear with `stack.remove(type)`.
-`ItemResource#has(DataComponentType)` exists too.
+`ItemResource#has(DataComponentType)` exists too, and so do `with(type, value)` and `without(type)` (both
+also take a `Supplier`, so a `DeferredHolder` goes straight in) for building a resource minus one component.
 
-**Changing a component in place is enough to sync a menu slot.** `broadcastChanges` →
-`triggerSlotListeners` compares the slot's last copy with `ItemStack.matches`, which includes components, so
-mutating the stack a slot holds (no `slot.set`) reaches the client on the next broadcast. No slot replacement is
-needed, so a locked slot (§49) is marked the same way as any other.
+**Changing a component in place is enough to sync a menu slot — but not from inside a slot listener.**
+`broadcastChanges` → `triggerSlotListeners` compares the slot's last copy with `ItemStack.matches`, which includes
+components, so mutating the stack a slot holds (no `slot.set`) reaches the client on the next broadcast. No slot
+replacement is needed, so a locked slot (§49) is marked the same way as any other.
 
 **A mock server player has no connection.** `makeMockServerPlayer` builds a `ServerPlayer` that never went
 through `placeNewPlayer`, so `player.connection` is `null` and `PacketDistributor.sendToPlayer` throws an NPE
@@ -1830,3 +1834,30 @@ inside a menu handler under test. The deprecated `makeMockServerPlayerInLevel()`
 `EmbeddedChannel` and places the player (always creative). The mod's answer was not to use it: a handler that
 needs to tell the client something clears the menu's "already sent" flag and lets the next `broadcastChanges`
 send it, and a gametest never broadcasts.
+
+**`ContainerListener#slotChanged` shares its copy with the client sync.** `broadcastChanges` makes one memoised
+copy per changed slot, stores it in `lastSlots`, passes it to every listener, and then `synchronizeSlotToRemote`
+forces the remote record to the *live* stack while sending that same copy. So a listener that mutates the live
+stack sends the client the pre-change copy while recording the post-change stack as delivered: nothing differs
+on the next broadcast and the client is wrong until the slot next changes. Replace the stack with `slot.set(new)`
+instead — the new object differs from both records, and the next broadcast sends it.
+
+```java
+public interface ContainerListener {
+    void slotChanged(AbstractContainerMenu container, int slotIndex, ItemStack itemStack);
+    void dataChanged(AbstractContainerMenu container, int id, int value);
+}
+// AbstractContainerMenu#addSlotListener: skips a listener it already holds (contains()), else adds it and
+// calls broadcastChanges() on the spot
+```
+
+**Which menus a listener can reach.** `ServerPlayer#initMenu` is `addSlotListener(vanilla)` then
+`setSynchronizer(...)`, and `setSynchronizer` replaces every remote slot record and calls `sendAllDataToRemote`, so
+the broadcast that adding a listener triggers is harmless on either side of it. `openMenu`, `openHorseInventory` and
+`openNautilusInventory` each call `initMenu` and then post NeoForge's `PlayerContainerEvent.Open(player, menu)`; a
+listener added from that event misses only the initial state. The player's own `inventoryMenu` is never "opened": it
+is set up by `initInventoryMenu` from `PlayerList#placeNewPlayer` and on respawn, which is
+`PlayerEvent.PlayerLoggedInEvent` and `PlayerEvent.PlayerRespawnEvent` (a respawn is a new `ServerPlayer`).
+`ServerPlayer#tick` broadcasts only `this.containerMenu` — the open screen's menu, which includes the player's
+inventory slots, or `inventoryMenu` when none is open. A menu built with `MenuProvider#createMenu` and never opened
+(§47's delegated workstation pages) gets neither the event nor a broadcast unless its host sends one.

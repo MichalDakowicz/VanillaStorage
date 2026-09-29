@@ -24,6 +24,7 @@ import vstorage.registry.VSDataComponents;
 import vstorage.registry.VSItems;
 import vstorage.routing.NetworkRouter;
 import vstorage.settings.KeepList;
+import vstorage.settings.KeepMarks;
 import vstorage.settings.TerminalLayout;
 import vstorage.wireless.WirelessLink;
 
@@ -82,6 +83,7 @@ public final class VSGameTests {
         TESTS.register("tool_link_only_lists_real_station", () -> VSGameTests::toolLinkOnlyListsRealStation);
         TESTS.register("held_wireless_terminal_stays_put", () -> VSGameTests::heldWirelessTerminalStaysPut);
         TESTS.register("kept_mark_keeps_one_stack", () -> VSGameTests::keptMarkKeepsOneStack);
+        TESTS.register("moving_a_kept_stack_clears_it", () -> VSGameTests::movingAKeptStackClearsIt);
     }
 
     private VSGameTests() {}
@@ -361,22 +363,13 @@ public final class VSGameTests {
      */
     private static void keptMarkKeepsOneStack(GameTestHelper helper) {
         BlockPos chest = new BlockPos(3, 1, 2);
-        Network network = buildNetwork(helper, chest);
-        // The same wireless setup as the test above: a Resonator on the hub puts a player standing there in reach.
-        helper.setBlock(new BlockPos(1, 2, 1), VSBlocks.RESONATOR.get());
-        network.data().flushPendingUpdates();
-        reindex(helper, network);
-
-        ServerLevel level = helper.getLevel();
-        BlockPos hub = BlockPos.of(network.hubPos());
-        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
-        player.setPos(hub.getX() + 0.5, hub.getY() + 1.0, hub.getZ() + 0.5);
-
+        WirelessSession session = openWireless(helper, chest);
+        if (session == null) {
+            return;
+        }
+        ServerPlayer player = session.player();
         Inventory inventory = player.getInventory();
-        ItemStack terminal = new ItemStack(VSItems.WIRELESS_TERMINAL.get());
-        terminal.set(VSDataComponents.WIRELESS_LINK.get(), WirelessLink.of(level.dimension(), hub));
-        inventory.setSelectedSlot(0);
-        inventory.setItem(0, terminal);
+        TerminalMenu menu = session.menu();
         inventory.setItem(9, new ItemStack(Items.DIAMOND_SWORD));
         inventory.setItem(10, new ItemStack(Items.DIAMOND_SWORD));
         inventory.setItem(11, new ItemStack(Items.TORCH, 16));
@@ -384,13 +377,6 @@ public final class VSGameTests {
         // Toggles on, so only the main inventory is in play; torches pinned the old way, by type.
         player.setData(VSAttachments.KEEP_LIST.get(),
                 new KeepList(true, true, true, java.util.Set.of(Items.TORCH)));
-
-        TerminalMenu menu = new TerminalMenu(
-                1, inventory, hub, TerminalLayout.DEFAULT, false, true, level.dimension(), false);
-        if (!menu.stillValid(player)) {
-            helper.fail("setup: a player on the hub with a Resonator is not in wireless reach");
-            return;
-        }
 
         menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 9)));
         menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 11)));
@@ -432,8 +418,143 @@ public final class VSGameTests {
         helper.succeed();
     }
 
+    /**
+     * §7 — any move takes the keep mark off, so a stack that has left its slot is an ordinary item again.
+     *
+     * <p>The follow-up to {@link #keptMarkKeepsOneStack}: a mark that travelled with the stack left a kept sword
+     * in a chest as a different item from every other sword, a second row in the terminal, and a stack that
+     * would not merge with its twin. Each door {@code KeepMarks} guards is walked once — another inventory slot,
+     * the network from the cursor, and the ground — plus the control that stops the first from passing for the
+     * wrong reason: picked up and put straight back is not a move, and the mark must survive it.
+     *
+     * <p>Broadcast after every click, because that is what the server does after every click packet, and the
+     * listener only ever runs from inside a broadcast. The inventory menu is watched by hand: a real player's is
+     * watched on login, and a mock player never logs in.
+     */
+    private static void movingAKeptStackClearsIt(GameTestHelper helper) {
+        BlockPos chest = new BlockPos(3, 1, 2);
+        WirelessSession session = openWireless(helper, chest);
+        if (session == null) {
+            return;
+        }
+        ServerPlayer player = session.player();
+        Inventory inventory = player.getInventory();
+        TerminalMenu menu = session.menu();
+        net.minecraft.world.inventory.InventoryMenu own = player.inventoryMenu;
+        KeepMarks.watch(own);
+
+        inventory.setItem(9, new ItemStack(Items.DIAMOND_SWORD));
+        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 9)));
+        own.broadcastChanges();
+        if (!KeepList.marked(inventory.getItem(9))) {
+            helper.fail("setup: the gesture did not mark the sword, or the listener stripped it where it stood");
+            return;
+        }
+
+        own.clicked(menuSlotOf(own, 9), 0, ContainerInput.PICKUP, player);
+        own.broadcastChanges();
+        own.clicked(menuSlotOf(own, 9), 0, ContainerInput.PICKUP, player);
+        own.broadcastChanges();
+        if (!KeepList.marked(inventory.getItem(9))) {
+            helper.fail("a kept sword picked up and put straight back lost its mark");
+            return;
+        }
+
+        own.clicked(menuSlotOf(own, 9), 0, ContainerInput.PICKUP, player);
+        own.broadcastChanges();
+        own.clicked(menuSlotOf(own, 13), 0, ContainerInput.PICKUP, player);
+        own.broadcastChanges();
+        if (!inventory.getItem(13).is(Items.DIAMOND_SWORD) || KeepList.marked(inventory.getItem(13))) {
+            helper.fail("a kept sword moved to another slot kept its mark");
+            return;
+        }
+
+        // The cursor into the network: not a slot, so it is the router that has to strip it.
+        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 13)));
+        menu.clicked(menuSlotOf(menu, 13), 0, ContainerInput.PICKUP, player);
+        if (!KeepList.marked(menu.getCarried())) {
+            helper.fail("setup: the re-marked sword was not on the cursor with its mark");
+            return;
+        }
+        menu.handle(new TerminalActionPayload(
+                menu.containerId, TerminalActionPayload.Action.DEPOSIT_CARRIED, ItemResource.EMPTY, 0, false));
+        if (!menu.getCarried().isEmpty() || countIn(helper, chest, Items.DIAMOND_SWORD) != 1) {
+            helper.fail("the kept sword on the cursor was not deposited at all");
+            return;
+        }
+        if (markedIn(helper, chest)) {
+            helper.fail("the network stored a kept sword with its mark on");
+            return;
+        }
+
+        ItemStack thrown = new ItemStack(Items.DIAMOND_SWORD);
+        KeepMarks.mark(thrown, 20);
+        BlockPos at = helper.absolutePos(new BlockPos(2, 2, 2));
+        net.minecraft.world.entity.item.ItemEntity entity = new net.minecraft.world.entity.item.ItemEntity(
+                helper.getLevel(), at.getX(), at.getY(), at.getZ(), thrown);
+        helper.getLevel().addFreshEntity(entity);
+        boolean groundKeptIt = KeepList.marked(entity.getItem());
+        entity.discard();
+        if (groundKeptIt) {
+            helper.fail("a kept sword on the ground kept its mark");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** A wireless terminal menu, valid, for a mock player standing on the hub. */
+    private record WirelessSession(ServerPlayer player, TerminalMenu menu) {}
+
+    /**
+     * The set-up both keep-mark tests share: a network with its chest at {@code chest}, a Resonator on the hub so
+     * a player standing there is in wireless reach, and a linked Wireless Terminal held in hotbar slot 0.
+     *
+     * <p>{@code null}, with the test already failed, if the menu is not valid — every action is refused on an
+     * invalid menu, which would make a refusal pass for the wrong reason.
+     */
+    private static @org.jspecify.annotations.Nullable WirelessSession openWireless(
+            GameTestHelper helper, BlockPos chest) {
+        Network network = buildNetwork(helper, chest);
+        helper.setBlock(new BlockPos(1, 2, 1), VSBlocks.RESONATOR.get());
+        network.data().flushPendingUpdates();
+        reindex(helper, network);
+
+        ServerLevel level = helper.getLevel();
+        BlockPos hub = BlockPos.of(network.hubPos());
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        player.setPos(hub.getX() + 0.5, hub.getY() + 1.0, hub.getZ() + 0.5);
+
+        Inventory inventory = player.getInventory();
+        ItemStack terminal = new ItemStack(VSItems.WIRELESS_TERMINAL.get());
+        terminal.set(VSDataComponents.WIRELESS_LINK.get(), WirelessLink.of(level.dimension(), hub));
+        inventory.setSelectedSlot(0);
+        inventory.setItem(0, terminal);
+
+        TerminalMenu menu = new TerminalMenu(
+                1, inventory, hub, TerminalLayout.DEFAULT, false, true, level.dimension(), false);
+        if (!menu.stillValid(player)) {
+            helper.fail("setup: a player on the hub with a Resonator is not in wireless reach");
+            return null;
+        }
+        return new WirelessSession(player, menu);
+    }
+
+    /** Whether any stack in the chest still carries a keep mark. */
+    private static boolean markedIn(GameTestHelper helper, BlockPos relative) {
+        if (!(helper.getLevel().getBlockEntity(helper.absolutePos(relative))
+                instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest)) {
+            return false;
+        }
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if (KeepList.marked(chest.getItem(slot))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The menu index of the slot showing one player-inventory index. */
-    private static int menuSlotOf(TerminalMenu menu, int inventorySlot) {
+    private static int menuSlotOf(net.minecraft.world.inventory.AbstractContainerMenu menu, int inventorySlot) {
         for (net.minecraft.world.inventory.Slot slot : menu.slots) {
             if (slot.container instanceof Inventory && slot.getContainerSlot() == inventorySlot) {
                 return slot.index;
