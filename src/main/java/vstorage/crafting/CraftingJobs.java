@@ -280,8 +280,15 @@ public final class CraftingJobs {
             grid.add(ItemStack.EMPTY);
         }
         for (int slot = 0; slot < slots.size(); slot++) {
-            int ingredientIndex = slots.getInt(slot);
-            if (ingredientIndex == PlacementInfo.EMPTY_SLOT || ingredientIndex >= step.ingredients().size()) {
+            int placementIndex = slots.getInt(slot);
+            if (placementIndex == PlacementInfo.EMPTY_SLOT) {
+                continue;
+            }
+            // Through the index rather than straight into the step: a step holds one item per planner
+            // ingredient, and the eight plank slots of a chest are one ingredient now (see RecipeShape). Using
+            // the placement index directly is what this did while the two lists happened to be the same length.
+            int ingredientIndex = index.ingredientOf(step.optionId(), placementIndex);
+            if (ingredientIndex < 0 || ingredientIndex >= step.ingredients().size()) {
                 continue;
             }
             int itemKey = step.ingredients().getInt(ingredientIndex);

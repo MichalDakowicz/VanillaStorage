@@ -147,6 +147,35 @@ class CraftingPlannerTest {
         assertTrue(plan.isComplete());
     }
 
+    @Test
+    @DisplayName("a chest from logs is two log crafts, not one per plank slot")
+    void aChestFromLogsDoesNotCraftPerSlot() {
+        // Built through RecipeShape from a per-slot placement, the way the game hands it over, rather than with
+        // the counts written in by hand. Hand-written counts are why this test file never saw the real bug: a
+        // chest planned as eight one-plank ingredients rounded each one up to a whole log, so it cost eight logs
+        // and left twenty-four planks behind.
+        IntList planks = IntList.of(PLANKS);
+        List<IntList> perSlot = new ArrayList<>();
+        for (int slot = 0; slot < 8; slot++) {
+            perSlot.add(planks);
+        }
+        RecipeShape chest = RecipeShape.of(perSlot, IntList.of(0, 1, 2, 3, -1, 4, 5, 6, 7));
+
+        Recipes recipes = new Recipes()
+                .add(GEAR, 1, PLANKS, chest.ingredients().toArray(PlanIngredient[]::new))
+                .add(PLANKS, 4, OAK_LOG, PlanIngredient.of(OAK_LOG, 1));
+
+        CraftingPlan plan = plan(recipes, stock(OAK_LOG, 64), GEAR, 1, 6);
+
+        assertTrue(plan.isComplete());
+        assertEquals(1, plan.root().children().size(), "one ingredient: planks, eight of them");
+        PlanNode plankNode = plan.root().children().get(0);
+        assertEquals(8, plankNode.needed());
+        assertEquals(2, plankNode.crafts(), "eight planks at four a log is two crafts");
+        assertEquals(2, plankNode.children().get(0).fromStock(), "two logs off the shelf, not eight");
+        assertEquals(3, plan.crafts(), "two plank crafts and the chest");
+    }
+
     // ------------------------------------------------------------------- depth
 
     @Test
