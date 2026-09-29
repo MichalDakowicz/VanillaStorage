@@ -76,6 +76,16 @@ public final class VanillaRecipeIndex implements RecipeIndex {
 
     private final Int2ObjectMap<List<RecipeOption>> byOutput;
     private final Int2ObjectMap<RecipeHolder<CraftingRecipe>> byOption;
+
+    /**
+     * How each option's grid collapsed, so a job can put a step's chosen items back into the right slots.
+     *
+     * <p>A step carries one item per <em>planner</em> ingredient, and the grid is laid out by <em>placement</em>
+     * ingredient, one per slot. The two lists used to be the same length and the runner indexed one with the
+     * other; now that slots wanting the same thing share an ingredient, this is the translation.
+     */
+    private final Int2ObjectMap<RecipeShape> shapes;
+
     private final Int2IntMap outputOf;
 
     /**
@@ -90,10 +100,12 @@ public final class VanillaRecipeIndex implements RecipeIndex {
     private VanillaRecipeIndex(
             Int2ObjectMap<List<RecipeOption>> byOutput,
             Int2ObjectMap<RecipeHolder<CraftingRecipe>> byOption,
+            Int2ObjectMap<RecipeShape> shapes,
             Int2IntMap outputOf,
             java.util.Map<Identifier, Integer> byRecipeId) {
         this.byOutput = byOutput;
         this.byOption = byOption;
+        this.shapes = shapes;
         this.outputOf = outputOf;
         this.byRecipeId = byRecipeId;
     }
@@ -121,6 +133,7 @@ public final class VanillaRecipeIndex implements RecipeIndex {
     private static VanillaRecipeIndex build(Collection<RecipeHolder<?>> recipes) {
         Int2ObjectMap<List<RecipeOption>> byOutput = new Int2ObjectOpenHashMap<>();
         Int2ObjectMap<RecipeHolder<CraftingRecipe>> byOption = new Int2ObjectOpenHashMap<>();
+        Int2ObjectMap<RecipeShape> shapes = new Int2ObjectOpenHashMap<>();
         Int2IntMap outputOf = new Int2IntOpenHashMap();
         java.util.Map<Identifier, Integer> byRecipeId = new java.util.HashMap<>();
         int nextOptionId = 0;
@@ -130,7 +143,8 @@ public final class VanillaRecipeIndex implements RecipeIndex {
                 continue;
             }
 
-            List<PlanIngredient> ingredients = ingredientsOf(recipe);
+            RecipeShape shape = shapeOf(recipe);
+            List<PlanIngredient> ingredients = shape.ingredients();
             if (ingredients.isEmpty()) {
                 continue;
             }
@@ -153,11 +167,12 @@ public final class VanillaRecipeIndex implements RecipeIndex {
             @SuppressWarnings("unchecked")
             RecipeHolder<CraftingRecipe> crafting = (RecipeHolder<CraftingRecipe>) holder;
             byOption.put(optionId, crafting);
+            shapes.put(optionId, shape);
             outputOf.put(optionId, outputKey);
             byRecipeId.put(holder.id().identifier(), optionId);
         }
 
-        return new VanillaRecipeIndex(byOutput, byOption, outputOf, byRecipeId);
+        return new VanillaRecipeIndex(byOutput, byOption, shapes, outputOf, byRecipeId);
     }
 
     /**
@@ -223,44 +238,23 @@ public final class VanillaRecipeIndex implements RecipeIndex {
     /**
      * A recipe's ingredients, collapsed to "this choice, this many times".
      *
-     * <p>{@link PlacementInfo} lists each distinct ingredient once and then maps grid slots onto that list, so
-     * the count for an ingredient is how many slots point at it — which is how a recipe needing three of the
-     * same thing comes out as one ingredient with a count of three rather than three ingredients.
+     * <p>This comment used to say that {@link PlacementInfo} lists each distinct ingredient once, and the code
+     * counted slots on that belief. It lists one per slot, so every count was one and a chest was eight
+     * one-plank ingredients that each crafted a log of their own. The collapse is now {@link RecipeShape}'s job,
+     * which says why at length and is tested without a recipe; all that is left here is reading the game.
      */
-    private static List<PlanIngredient> ingredientsOf(CraftingRecipe recipe) {
+    private static RecipeShape shapeOf(CraftingRecipe recipe) {
         PlacementInfo placement = recipe.placementInfo();
         if (placement.isImpossibleToPlace()) {
-            return List.of();
+            return RecipeShape.UNPLANNABLE;
         }
 
-        List<Ingredient> distinct = placement.ingredients();
-        if (distinct.isEmpty()) {
-            return List.of();
+        List<Ingredient> perSlot = placement.ingredients();
+        List<IntList> alternatives = new ArrayList<>(perSlot.size());
+        for (Ingredient ingredient : perSlot) {
+            alternatives.add(alternativesOf(ingredient));
         }
-
-        int[] counts = new int[distinct.size()];
-        IntList slots = placement.slotsToIngredientIndex();
-        for (int index = 0; index < slots.size(); index++) {
-            int ingredientIndex = slots.getInt(index);
-            if (ingredientIndex != PlacementInfo.EMPTY_SLOT && ingredientIndex < counts.length) {
-                counts[ingredientIndex]++;
-            }
-        }
-
-        List<PlanIngredient> ingredients = new ArrayList<>(distinct.size());
-        for (int index = 0; index < distinct.size(); index++) {
-            if (counts[index] <= 0) {
-                continue;
-            }
-            IntList alternatives = alternativesOf(distinct.get(index));
-            if (alternatives.isEmpty()) {
-                // An ingredient nothing satisfies makes the whole recipe unplannable, and saying so by
-                // returning no ingredients is better than planning a step that can never run.
-                return List.of();
-            }
-            ingredients.add(new PlanIngredient(alternatives, counts[index]));
-        }
-        return ingredients;
+        return RecipeShape.of(alternatives, placement.slotsToIngredientIndex());
     }
 
     private static IntList alternativesOf(Ingredient ingredient) {
@@ -302,6 +296,15 @@ public final class VanillaRecipeIndex implements RecipeIndex {
     /** The recipe behind an option, for executing a plan. Null when the recipes have been reloaded under it. */
     public @Nullable RecipeHolder<CraftingRecipe> recipeFor(int optionId) {
         return this.byOption.get(optionId);
+    }
+
+    /**
+     * Which of an option's planner ingredients a placement ingredient stands for — the index into a step's
+     * chosen items for that grid slot — or {@link RecipeShape#NONE}.
+     */
+    public int ingredientOf(int optionId, int placement) {
+        RecipeShape shape = this.shapes.get(optionId);
+        return shape == null ? RecipeShape.NONE : shape.ingredientFor(placement);
     }
 
     /** What an option produces. */

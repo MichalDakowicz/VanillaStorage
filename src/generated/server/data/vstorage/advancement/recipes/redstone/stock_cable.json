@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_cable": {
+    "has_storage_chip": {
       "conditions": {
         "items": [
           {
-            "items": "vstorage:link_cable"
+            "items": "vstorage:storage_chip"
           }
         ]
       },
@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "vstorage:storage_link_from_cable"
+        "recipe": "vstorage:stock_cable"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -21,12 +21,12 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_cable"
+      "has_storage_chip"
     ]
   ],
   "rewards": {
     "recipes": [
-      "vstorage:storage_link_from_cable"
+      "vstorage:stock_cable"
     ]
   }
 }

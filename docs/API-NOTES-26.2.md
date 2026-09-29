@@ -1861,3 +1861,34 @@ is set up by `initInventoryMenu` from `PlayerList#placeNewPlayer` and on respawn
 `ServerPlayer#tick` broadcasts only `this.containerMenu` — the open screen's menu, which includes the player's
 inventory slots, or `inventoryMenu` when none is open. A menu built with `MenuProvider#createMenu` and never opened
 (§47's delegated workstation pages) gets neither the event nor a broadcast unless its host sends one.
+
+## 51. `PlacementInfo` lists one ingredient per slot, not one per distinct ingredient
+
+Checked against the 26.2 sources (`PlacementInfo`, `ShapedRecipe`, `ShapelessRecipe`, `ShapedRecipePattern`)
+after the crafting planner was reported to over-craft every recipe whose output is more than one
+(`RecipeShape`, OVERVIEW §4.6). The index had assumed the opposite, and every count it built came out as one.
+
+```java
+// ShapedRecipe
+protected PlacementInfo createPlacementInfo() { return PlacementInfo.createFromOptionals(this.pattern.ingredients()); }
+// ShapelessRecipe
+protected PlacementInfo createPlacementInfo() { return PlacementInfo.create(this.ingredients); }
+
+// PlacementInfo.createFromOptionals(List<Optional<Ingredient>>) — one entry per grid cell of the pattern
+for (Optional<Ingredient> maybe : ingredients) {
+    if (maybe.isPresent()) { presentIngredients.add(maybe.get()); slotsToIngredientIndex.add(placementIndex++); }
+    else                   { slotsToIngredientIndex.add(-1); }             // EMPTY_SLOT
+}
+// PlacementInfo.create(List<Ingredient>) — slotsToIngredientIndex is simply 0, 1, 2, …
+```
+
+- `ingredients()` has **one entry per non-empty slot**. A chest's is eight planks ingredients; `slotsToIngredientIndex`
+  is `0 1 2 3 -1 4 5 6 7`. Nothing is de-duplicated, even when a shaped recipe's key maps several cells to one
+  `Ingredient` object.
+- So "how many of this does one craft need" is **not** "how many slots point at this index" (that is always one). Group
+  the entries yourself; the mod groups by equal item lists (`RecipeShape#of`), which also catches a shapeless recipe that
+  names the same ingredient twice as two separate objects.
+- Any lookup that goes "grid slot → placement index → my per-ingredient data" needs a translation once entries are
+  grouped. `CraftingJobs` reads it from `VanillaRecipeIndex#ingredientOf`.
+- An ingredient that is `isEmpty()` makes the whole placement `NOT_PLACEABLE` (`isImpossibleToPlace()` is true), in
+  both factories.

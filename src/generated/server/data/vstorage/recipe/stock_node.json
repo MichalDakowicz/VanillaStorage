@@ -1,10 +1,17 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "minecraft:dropper",
-    "vstorage:storage_chip",
-    "minecraft:comparator"
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "O": "minecraft:comparator",
+    "Q": "minecraft:redstone_block",
+    "S": "vstorage:storage_chip",
+    "V": "vstorage:export_node"
+  },
+  "pattern": [
+    "COC",
+    "QVQ",
+    "CSC"
   ],
   "result": {
     "id": "vstorage:stock_node"

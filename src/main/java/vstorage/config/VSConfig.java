@@ -379,7 +379,7 @@ public final class VSConfig {
                     .comment("The fraction of an item's crafting materials a full-durability salvage returns,",
                             "before durability scaling. Values of 1.0 or more are clamped to 0.99, and the",
                             "per-ingredient result is capped below what the recipe consumed regardless.")
-                    .defineInRange("efficiency", 0.5, 0.0, 1.0);
+                    .defineInRange("efficiency", vstorage.salvage.SalvageMath.DEFAULT_EFFICIENCY, 0.0, 1.0);
 
             // NOT defineInList, and this is a crash rather than a style point. NeoForge's
             // ModConfigSpec.correct() calls the value spec's validator with a *null* for any key the config file

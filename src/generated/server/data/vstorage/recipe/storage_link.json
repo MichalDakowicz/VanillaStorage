@@ -1,12 +1,19 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "minecraft:copper_block",
-    "vstorage:storage_chip",
-    "minecraft:iron_ingot"
+  "key": {
+    "B": "minecraft:copper_block",
+    "H": "minecraft:chest",
+    "I": "minecraft:iron_ingot",
+    "S": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "IBI",
+    "HSH",
+    "IBI"
   ],
   "result": {
+    "count": 2,
     "id": "vstorage:storage_link"
   }
 }

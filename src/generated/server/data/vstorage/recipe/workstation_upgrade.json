@@ -2,6 +2,7 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "vstorage:storage_chip",
+    "minecraft:amethyst_shard",
     "minecraft:iron_block"
   ],
   "result": {

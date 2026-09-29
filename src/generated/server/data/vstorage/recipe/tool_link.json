@@ -1,10 +1,17 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "minecraft:iron_block",
-    "minecraft:amethyst_block",
-    "vstorage:storage_chip"
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "I": "minecraft:iron_ingot",
+    "J": "minecraft:iron_block",
+    "S": "vstorage:storage_chip",
+    "T": "minecraft:amethyst_shard"
+  },
+  "pattern": [
+    "CTC",
+    "IJI",
+    "CSC"
   ],
   "result": {
     "id": "vstorage:tool_link"

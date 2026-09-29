@@ -6,11 +6,11 @@
   ],
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_grindstone": {
+    "has_anvil": {
       "conditions": {
         "items": [
           {
-            "items": "minecraft:grindstone"
+            "items": "minecraft:anvil"
           }
         ]
       },
@@ -26,7 +26,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_grindstone"
+      "has_anvil"
     ]
   ],
   "rewards": {

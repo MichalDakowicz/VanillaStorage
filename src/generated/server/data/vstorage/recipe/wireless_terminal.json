@@ -1,10 +1,16 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "ingredients": [
-    "vstorage:storage_terminal",
-    "minecraft:ender_pearl",
-    "minecraft:amethyst_block"
+  "key": {
+    "A": "minecraft:amethyst_block",
+    "P": "minecraft:ender_pearl",
+    "S": "vstorage:storage_chip",
+    "V": "vstorage:storage_terminal"
+  },
+  "pattern": [
+    " P ",
+    "AVA",
+    " S "
   ],
   "result": {
     "id": "vstorage:wireless_terminal"

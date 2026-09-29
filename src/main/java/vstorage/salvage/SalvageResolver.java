@@ -254,10 +254,17 @@ public final class SalvageResolver {
      * and the planner already makes the same choice for the same reason (§4.6) — there is no way to know which
      * one was actually used, and inventing a preference here would be inventing information.
      *
-     * <p><b>The scrap floor.</b> When every scaled material rounds to nothing, one unit of the recipe's cheapest
-     * multi-count ingredient is granted anyway — see {@link SalvageMath#scrapFloorIndex} for why that is still a
-     * strict loss and why round 4 asked for it. It is applied here rather than inside the formula because the
-     * choice needs the whole ingredient list in front of it, and {@code materialReturn} only ever sees one.
+     * <p><b>Returns are counted in parts.</b> Each material's smallest unit is worked out from the recipes
+     * ({@link SalvageUnits}), the formula is rounded in that unit, and the answer is handed back as whole items
+     * plus the remainder — "two iron ingots and two nuggets" where the whole-item rounding used to say "two"
+     * and throw the rest away, or say "nothing" for a worn tool. That was the report: tools gave back so little
+     * the bench looked like it refused them.
+     *
+     * <p><b>The scrap floor.</b> When every scaled material rounds to nothing, one part of one ingredient is
+     * granted anyway — a nugget where there is one, otherwise the cheapest multi-count ingredient — see
+     * {@link SalvageMath#scrapFloorIndex(double[], int[])} for why that is still a strict loss and why round 4
+     * asked for it. It is applied here rather than inside the formula because the choice needs the whole
+     * ingredient list in front of it, and {@code partsReturn} only ever sees one.
      *
      * @return whether the item has a crafting recipe at all, which is a different refusal from having one that
      *         pays nothing
@@ -282,34 +289,74 @@ public final class SalvageResolver {
         // ingredient has been costed: "did the whole recipe pay nothing" is a question about all of them.
         List<Item> materials = new ArrayList<>();
         List<Double> costs = new ArrayList<>();
+        List<SalvageUnits.Part> units = new ArrayList<>();
         boolean paid = false;
         for (PlanIngredient ingredient : option.ingredients()) {
             IntList alternatives = ingredient.alternatives();
             if (alternatives.isEmpty()) {
                 continue;
             }
-            Item material = VanillaRecipeIndex.itemOf(alternatives.getInt(0));
+            int materialKey = alternatives.getInt(0);
+            Item material = VanillaRecipeIndex.itemOf(materialKey);
             if (material == null) {
                 continue;
             }
             double consumed = (double) ingredient.count() / outputCount;
+            SalvageUnits.Part unit = unitOf(recipes, materialKey);
             materials.add(material);
             costs.add(consumed);
-            int amount = SalvageMath.materialReturn(consumed, fraction, efficiency, rounding);
-            if (amount > 0) {
-                add(yields, SalvageYield.scaled(ItemResource.of(material), amount));
-                paid = true;
-            }
+            units.add(unit);
+            int parts = SalvageMath.partsReturn(consumed, fraction, efficiency, rounding, unit.perUnit());
+            paid |= addParts(yields, material, unit, parts);
         }
 
         if (!paid && !materials.isEmpty()) {
             double[] consumed = new double[costs.size()];
+            int[] perUnit = new int[costs.size()];
             for (int index = 0; index < costs.size(); index++) {
                 consumed[index] = costs.get(index);
+                perUnit[index] = units.get(index).perUnit();
             }
-            int floor = SalvageMath.scrapFloorIndex(consumed);
+            int floor = SalvageMath.scrapFloorIndex(consumed, perUnit);
             if (floor >= 0) {
-                add(yields, SalvageYield.scaled(ItemResource.of(materials.get(floor)), 1));
+                addParts(yields, materials.get(floor), units.get(floor), 1);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * A material's smallest unit, or the material itself when the part item is not a real item.
+     *
+     * <p>The key came out of the recipe index, so it should always name one; the fallback exists so that a part
+     * the registry cannot resolve costs the player a finer rounding rather than an item handed over as nothing.
+     */
+    private static SalvageUnits.Part unitOf(VanillaRecipeIndex recipes, int materialKey) {
+        SalvageUnits.Part unit = SalvageUnits.partOf(recipes, materialKey);
+        if (unit.divides() && VanillaRecipeIndex.itemOf(unit.part()) == null) {
+            return new SalvageUnits.Part(materialKey, 1);
+        }
+        return unit;
+    }
+
+    /**
+     * Adds a return counted in parts as whole items plus the parts left over: 20 nuggets of iron are two
+     * ingots and two nuggets, not twenty nuggets. Whole items first, because an ingot is the thing the player
+     * will use, and nine nuggets they then have to craft back up is the bench making work for them.
+     *
+     * @return whether anything was added
+     */
+    private static boolean addParts(List<SalvageYield> yields, Item material, SalvageUnits.Part unit, int parts) {
+        if (parts <= 0) {
+            return false;
+        }
+        int whole = parts / unit.perUnit();
+        int rest = parts % unit.perUnit();
+        add(yields, SalvageYield.scaled(ItemResource.of(material), whole));
+        if (rest > 0) {
+            Item part = VanillaRecipeIndex.itemOf(unit.part());
+            if (part != null) {
+                add(yields, SalvageYield.scaled(ItemResource.of(part), rest));
             }
         }
         return true;
@@ -360,11 +407,22 @@ public final class SalvageResolver {
         for (ItemStackTemplate tier : chain.tierMaterials()) {
             add(yields, SalvageYield.whole(resourceOf(tier), SalvageMath.fullReturn(tier.count())));
         }
+        VanillaRecipeIndex recipes = VanillaRecipeIndex.of(level);
         for (ItemStackTemplate returned : chain.returns()) {
-            int amount = SalvageMath.materialReturn(returned.count(), fraction, efficiency, rounding);
-            if (amount > 0) {
-                add(yields, SalvageYield.scaled(resourceOf(returned), amount));
+            ItemResource resource = resourceOf(returned);
+            if (!ItemResource.of(resource.getItem()).equals(resource)) {
+                // A return carrying components of its own is a specific stack the chain asked for, and a nugget
+                // of it would not be one. Whole units only, which is the old behaviour.
+                int amount = SalvageMath.materialReturn(returned.count(), fraction, efficiency, rounding);
+                add(yields, SalvageYield.scaled(resource, amount));
+                continue;
             }
+            // In parts, the same as a salvage, so an uncraft step returning "four iron" does not round a worn
+            // backpack's iron down to nothing when §4.14 would have paid it in nuggets.
+            Item material = resource.getItem();
+            SalvageUnits.Part unit = unitOf(recipes, VanillaRecipeIndex.keyOf(material));
+            int parts = SalvageMath.partsReturn(returned.count(), fraction, efficiency, rounding, unit.perUnit());
+            addParts(yields, material, unit, parts);
         }
 
         List<SalvageYield> successor = chain.result()

@@ -2,7 +2,8 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "vstorage:storage_chip",
-    "minecraft:chest"
+    "minecraft:amethyst_shard",
+    "minecraft:copper_block"
   ],
   "result": {
     "id": "vstorage:bulk_upgrade"

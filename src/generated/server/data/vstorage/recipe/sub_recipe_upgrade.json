@@ -2,7 +2,8 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "vstorage:storage_chip",
-    "minecraft:book"
+    "minecraft:amethyst_shard",
+    "minecraft:bookshelf"
   ],
   "result": {
     "id": "vstorage:sub_recipe_upgrade"

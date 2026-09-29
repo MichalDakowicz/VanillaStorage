@@ -421,32 +421,49 @@ materials back, scaled by remaining durability.
 
 ```
 return(item) = for each material ingredient in the item's vanilla crafting recipe:
-                 count × durabilityFraction × efficiency
-               rounded per config (floor by default)
+                 count × partsPerUnit × durabilityFraction × efficiency
+               rounded per config (floor by default), in parts,
+               then handed back as whole items plus the parts left over
 
 durabilityFraction = remaining durability / max durability
-efficiency         = config, default 0.5      (never 1.0 — see below)
+efficiency         = config, default 0.75     (never 1.0 — see below)
+partsPerUnit       = the material's smallest unit, found from recipes: 9 for an ingot with a nugget,
+                     1 for anything without one
 ```
 
-An iron pickaxe costs 3 ingots. Undamaged it salvages for `3 × 1.0 × 0.5 = 1.5 → 1` ingot;
-half-worn, `3 × 0.5 × 0.5 = 0.75 → 0`. **Crafting then salvaging is a loss at every durability
-level, for every item** — that invariant is a CI test, not a hope, and it is what keeps the block
-from becoming an infinite-material loop.
+An iron pickaxe costs 3 ingots, which is 27 nuggets. Undamaged it salvages for
+`27 × 1.0 × 0.75 = 20.25 → 20` nuggets, handed back as **2 ingots and 2 nuggets**; half-worn,
+`27 × 0.5 × 0.75 = 10.125 → 10`, which is **1 ingot and 1 nugget**. Its sticks have no smaller unit,
+so they come back whole or not at all: one stick undamaged, none half-worn. **Crafting then
+salvaging is a loss at every durability level, for every item** — that invariant is a CI test, not a
+hope, and it is what keeps the block from becoming an infinite-material loop. In parts it reads the
+same way: three ingots can come back as at most 26 nuggets, never 27.
+
+*(Changed after the planner fix of September 2026, at the user's request: "return more than is returned
+currently, and when 1 is too much return in nuggets". It used to round in whole items at a default of
+0.5, so an undamaged iron pickaxe was one ingot and a half-worn one was nothing.)*
+
+**Parts are found, not listed.** A material's smaller unit is whatever it round-trips with in the
+loaded recipes: N of one item craft into one of it, **and** one of it crafts back into N of that item.
+Iron and gold ingots have nuggets by that rule, an iron block has ingots, and a diamond has nothing —
+the diamond block only goes one way from the diamond's side. Four string make wool but wool does not
+make string, so string is not a part of wool. A modded metal with nuggets needs nothing from us. One
+step only: a block's remainder comes back in ingots, not nuggets.
 
 **The scrap floor — a worn item always returns something.** *(Changed in round 4 at the user's
 request: the old behaviour was refusing the item with "Too worn to return anything", and the report
 said "there should be no case as such".)* When every ingredient rounds to zero, the bench returns
-**one** unit of the cheapest ingredient the item cost **more than one of** — for the half-worn iron
-pickaxe above, one stick. This does not weaken the loss invariant, which is per-ingredient and
-strict: one stick back out of the two the craft consumed is still a loss, and the ingredient is
-chosen as the cheapest precisely so the floor cannot become a third of a pickaxe's iron.
+**one part** of one ingredient: **the smallest part first** — a nugget, where a material has one —
+**then the cheapest** ingredient the item cost more than one of. A nearly-dead iron pickaxe gives a
+nugget; a nearly-dead diamond pickaxe, whose diamonds have no part, gives a stick, not a third of its
+diamonds. This does not weaken the loss invariant, which is per-ingredient and strict: one nugget out
+of 27, or one stick out of two, is still a loss.
 
-The refusal still exists, but it is now a property of the **recipe** rather than of the item's
-durability: if no ingredient was used more than once — flint and steel is one flint and one iron —
-then returning a single unit of anything would hand back the whole cost, and the bench says so. That
-was the part that made the old message feel arbitrary. At the default half efficiency with floor
-rounding, three ingots only survive rounding above roughly two-thirds durability, so nearly every
-genuinely worn tool hit the refusal and the block looked broken rather than strict.
+The refusal still exists, but it is a property of the **recipe** rather than of the item's
+durability: if nothing the item cost can come back as a single part without handing back the whole
+of that ingredient, the bench says so. Flint and steel used to be the example; its ingot now has a
+nugget, so it returns one. An item of single ingredients with no parts — one of this, one of that,
+none of them metal — is still refused.
 
 **Rules that keep it honest**
 

@@ -1,10 +1,15 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "ingredients": [
-    "minecraft:iron_ingot",
-    "minecraft:amethyst_shard",
-    "minecraft:stick"
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "T": "minecraft:amethyst_shard",
+    "Z": "minecraft:stick"
+  },
+  "pattern": [
+    "  T",
+    " I ",
+    "Z  "
   ],
   "result": {
     "id": "vstorage:tuner"

@@ -3,13 +3,13 @@
   "key": {
     "C": "minecraft:copper_ingot",
     "I": "minecraft:iron_ingot",
-    "K": "vstorage:storage_chip",
-    "L": "minecraft:leather"
+    "L": "minecraft:leather",
+    "S": "vstorage:storage_chip"
   },
   "pattern": [
     "CLC",
     "LIL",
-    "CKC"
+    "CSC"
   ],
   "result": {
     "id": "vstorage:backpack_dock"
