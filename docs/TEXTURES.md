@@ -293,16 +293,20 @@ wall could be walked through. `noOcclusion` stays, since a tray does not fill it
 
 | File                        | Where                                   | Tinted | Notes                                                        |
 | --------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------ |
-| `block/base/interior.png`   | every wall face, inside and out; the floor plate's edges | yes | the copper frame; the borderless field, so no stray frame lines |
+| `block/base/interior.png`   | the walls' outer faces; the floor plate's edges | yes | the copper frame; the borderless field, so no stray frame lines |
 | `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's two-pixel border: lit lip on a wall's outer pixel, dark groove on its inner one |
-| `block/dock/leather.png`    | the floor's top                         | no     | vanilla's leather one tone darker, with its vertical grain, right up to the walls |
+| `block/dock/leather.png`    | the floor's top and every wall's inner face | no | **hand-drawn** — `tools/generate_dock.py` never writes it; where each face samples it is `docs/dock-leather-map.png` |
 | `block/dock/connector.png`  | the raised square in the floor          | no     | a hopper head in vanilla's hopper palette; the pack stands on it |
 
 **Seen from above, the tray is a base-coat face**: every wall is two pixels thick, and its top is the base coat's
 two-pixel border — lit lip outside, dark groove inside — with the leather where the field would be. The top faces
-are the only ones with UVs of their own, shifted half a texel: the dock is built on half pixels, and position-derived
-sampling would have drawn each one-pixel line as two half-pixel smears. Everything else samples its texture at its
-own position. *(The first lining also covered the walls' inner faces and had a stitched seam round the tray, and the
+and the leather faces are the only ones with UVs of their own, shifted half a texel along their horizontal axis: the
+dock is built on half pixels, and position-derived sampling would have drawn each one-pixel line, and each hand-drawn
+leather pixel, as two half-pixel smears. Everything else samples its texture at its own position.
+
+**The leather is the user's to draw.** It is sampled the way a full block's faces would be — on a wall's inner face
+the top of the sprite is the top of the wall — so the parts overlap on the sprite, and `docs/dock-leather-map.png`
+(rewritten by `tools/generate_dock.py` from the model) outlines what each part of the tray shows. *(The first lining also covered the walls' inner faces and had a stitched seam round the tray, and the
 next put the groove on the floor beside each wall; the user had all three changed.)*
 
 The two being separable is why the pack was visible a whole feature before the silhouette was; each silhouette

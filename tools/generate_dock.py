@@ -1,9 +1,12 @@
-"""Write the Backpack Dock's model and its three sprites from the user's Blockbench file (OVERVIEW §4.9).
+"""Write the Backpack Dock's model and two of its sprites from the user's Blockbench file (OVERVIEW §4.9).
 
     python tools/generate_dock.py
 
-Reads ``models/tinted_backpack_dock.bbmodel``, writes ``models/block/vs_dock.json`` and ``block/dock/{rim,leather,
-connector}.png``, then prints the collision boxes ``DockGeometry`` holds. ``DockGeometryTest`` reads the written model back and fails the build if
+Reads ``models/tinted_backpack_dock.bbmodel``, writes ``models/block/vs_dock.json`` and ``block/dock/{rim,
+connector}.png``, then prints the collision boxes ``DockGeometry`` holds. **``block/dock/leather.png`` is hand-drawn**
+and this script never writes it: the user draws the lining themselves, and a generator that overwrote it on every run
+would throw their work away. What it writes instead is ``docs/dock-leather-map.png``, the leather sprite with every
+face that samples it outlined, read off the model it has just written so it cannot drift from it. ``DockGeometryTest`` reads the written model back and fails the build if
 the two ever disagree, which is the exact bug this script was written to end: the block's shape was left over from the
 old bracket — a full sixteen-pixel plate on the side the new model is open — so the outline stood a block's depth off
 the model, the wrong size, and the model's real back wall could be walked through.
@@ -19,12 +22,12 @@ convention as everything else and keeps the Blockbench file as the user drew it.
 lining, iron for the centre. Every face samples its texture at its own position, as the cables do, so the sprites
 are laid out for position rather than carrying UVs:
 
-* **copper** — every face of every wall, inside and out, and the floor plate's edges: the borderless base-coat
-  field, tinted, so it is the same copper as every other block (the dock takes the undyed tint and no dye, VSColors);
+* **copper** — the walls' outer faces and the floor plate's edges: the borderless base-coat field, tinted, so it is
+  the same copper as every other block (the dock takes the undyed tint and no dye, VSColors);
 * **the border** — the base coat's frame, drawn on the tops of the walls: every wall is two pixels thick, and its
   top is the base coat's two-pixel border — the lit lip on the outer pixel, the dark groove on the inner one — so the
   tray seen from above has the same border every block in the mod has, with the leather where the field would be;
-* **leather** — the floor the pack sits on, right up to the walls: vanilla's leather (the hide's palette and grain);
+* **leather** — the whole inside of the tray: the floor and the inner face of every wall;
 * **iron** — ``HOPPING_PART``, the raised square in the middle of the floor, drawn as a hopper's head: the connector
   the pack sits on, untinted, in vanilla's own hopper palette.
 
@@ -59,10 +62,23 @@ TURNED = {"north": "south", "south": "north", "east": "west", "west": "east", "u
 
 # The dock is built on half pixels — every wall is inset 0.5 from the block edge — so a face sampled at its own
 # position straddles two texels at each of its pixel boundaries. For the copper field that is invisible, but a wall
-# top's one-pixel lip and one-pixel groove would come out as three half-pixel smears, so every top face is sampled
-# half a texel over: the west wall's top at 0.5..2.5 reads texels 0 and 1 exactly. The floor gets the same shift, so
-# the leather's grain lands on whole pixels too.
+# top's one-pixel lip and one-pixel groove would come out as three half-pixel smears, and a hand-drawn leather pixel
+# as two halves, so every top face and every leather face is sampled half a texel over along its horizontal axis:
+# the west wall's top at 0.5..2.5 reads texels 0 and 1 exactly. Heights are whole pixels already.
 TOP_SHIFT = 0.5
+
+# Which way each inner face of the tray points, after the turn: the walls are the outermost 2.5 pixels, so a wall's
+# inner face is the one facing the middle of the block.
+INWARD = {"north": lambda lo, hi: lo[2] >= 13.5, "south": lambda lo, hi: hi[2] <= 2.5,
+          "east": lambda lo, hi: hi[0] <= 2.5, "west": lambda lo, hi: lo[0] >= 13.5}
+
+
+def side_uv(side: str, lo: list[float], hi: list[float]) -> list[float]:
+    """Vanilla's own UV for a side face (what a face with no ``uv`` gets), shifted half a texel along u."""
+    x0, y0, z0 = lo
+    x1, y1, z1 = hi
+    u0, u1 = {"north": (16 - x1, 16 - x0), "south": (x0, x1), "west": (z0, z1), "east": (16 - z1, 16 - z0)}[side]
+    return [u0 - TOP_SHIFT, 16 - y1, u1 - TOP_SHIFT, 16 - y0]
 
 
 def face(texture: str, tint: bool, cullface: str | None = None, uv: list[float] | None = None) -> dict:
@@ -96,6 +112,10 @@ def element_faces(name: str, lo: list[float], hi: list[float], source_faces: dic
         elif side == "up":
             shifted = [lo[0] - TOP_SHIFT, lo[2] - TOP_SHIFT, hi[0] - TOP_SHIFT, hi[2] - TOP_SHIFT]
             faces[side] = face("#leather", tint=False, uv=shifted) if on_floor else face("#rim", tint=True, uv=shifted)
+        elif not on_floor and INWARD[side](lo, hi):
+            # The inside of the tray is leather, walls and all. They were copper for one round, from a misreading of
+            # a request about the wall tops; the user wanted the lining on the walls.
+            faces[side] = face("#leather", tint=False, uv=side_uv(side, lo, hi))
         else:
             faces[side] = face("#copper", tint=True)
     return faces
@@ -147,53 +167,6 @@ def rim() -> Sprite:
     return s
 
 
-# Vanilla's leather, read off item/leather.png — the hide the user pointed at as the base for the lining. By role
-# rather than by position: the hide's body, its highlight spine, and the two grain tones it streaks with.
-HIDE = {
-    "body": hexa("#c65c35"),
-    "light": hexa("#d76b43"),
-    "grain": hexa("#9e492a"),
-    "shade": hexa("#893b25"),
-}
-
-# The grain, drawn rather than rolled. The first cut was per-pixel noise in three tones and read as gravel; vanilla's
-# hide has no noise at all — its marks are short vertical streaks, two to four pixels long, in one grain tone, with a
-# lighter spine and the odd darker fleck. These run along v, which is vertical on the walls and front-to-back on the
-# floor, so the lining's grain goes the same way the hide's does whichever face it is on.
-GRAIN = [
-    "..h...g....h..g.",
-    "..h...g..s.h..g.",
-    ".g.......s......",
-    ".g..h.......g..h",
-    "....h..g....g..h",
-    "s......g..h.....",
-    "s..g......h...s.",
-    "...g..h.......s.",
-    "......h..g..h...",
-    ".h.......g..h...",
-    ".h...g.........g",
-    ".....g..h..s...g",
-    "..g.....h..s....",
-    "..g..........h..",
-    "h.....s...g..h..",
-    "h.....s...g.....",
-]
-
-
-def leather() -> Sprite:
-    """The floor the pack sits on: vanilla's hide as a surface, right up to the walls.
-
-    *No stitching and no ring.* A seam of dark holes rang the tray and ran up the walls' inner faces, and later a
-    groove ringed the floor; both went at the user's request, and the border is on the wall tops (``rim``) now.
-    """
-    tone = {".": HIDE["grain"], "h": HIDE["body"], "g": HIDE["shade"], "s": HIDE["light"]}
-    s = Sprite()
-    for y, row in enumerate(GRAIN):
-        for x, mark in enumerate(row):
-            s.px(x, y, tone[mark])
-    return s
-
-
 def connector() -> Sprite:
     """The hopper head in the middle of the floor: the iron the pack sits on and the network reaches through.
 
@@ -217,12 +190,95 @@ def connector() -> Sprite:
     return s
 
 
+# The inside of the tray, where a leather face is seen: between the side walls along x, and from the open front to the
+# back wall along z — except the floor, whose front strip is under the ledge.
+INSIDE_X = (2.5, 13.5)
+INSIDE_Z = (0.5, 13.5)
+FLOOR_Z = (2.5, 13.5)
+
+# One panel per part of the tray, named as a player sees the dock: standing at its open side, looking in. In model
+# space that player is at -Z looking towards +Z, so the wall at +X is on their left.
+MAP_PANELS = [
+    ("Floor - seen from above, open side at the top", {"up": (214, 178, 64)}),
+    ("Back wall - inside face", {"north": (70, 150, 220)}),
+    ("Side walls - both share the big box; raised back: green left, red right",
+     {"west": (90, 200, 120), "east": (220, 90, 90)}),
+    ("Front ledge and posts - inside faces", {"south": (200, 120, 220), "west": (90, 200, 120),
+                                              "east": (220, 90, 90)}),
+]
+
+
+def _seen(lo: list[float], hi: list[float], floor: bool) -> tuple[list[float], list[float]] | None:
+    """The part of a box that is inside the tray along x and z, or None if it is buried in a wall."""
+    za, zb = FLOOR_Z if floor else INSIDE_Z
+    x0, x1 = max(lo[0], INSIDE_X[0]), min(hi[0], INSIDE_X[1])
+    z0, z1 = max(lo[2], za), min(hi[2], zb)
+    if x0 > x1 or z0 > z1:
+        return None
+    return [x0, lo[1], z0], [x1, hi[1], z1]
+
+
+def leather_map(model: dict) -> None:
+    """Draw where every leather face samples the sprite, one panel per part (``docs/dock-leather-map.png``).
+
+    Read off the model just written, so it cannot drift from it. Only the part of each face a player can see is
+    outlined — a wall's inner face runs on under the next wall, and the floor plate runs under all of them.
+    """
+    from PIL import Image, ImageDraw
+
+    scale = 16
+    sprite = Image.open(ROOT / "src/main/resources/assets/vstorage/textures/block/dock/leather.png").convert("RGBA")
+    panel_size = 16 * scale
+    title_height = 18
+    sheet = Image.new("RGBA", (len(MAP_PANELS) * (panel_size + 12) + 12, panel_size + title_height + 40),
+                      (24, 24, 24, 255))
+    draw = ImageDraw.Draw(sheet)
+    for index, (title, sides) in enumerate(MAP_PANELS):
+        left = 12 + index * (panel_size + 12)
+        top = title_height + 6
+        image = sprite.resize((panel_size, panel_size), Image.Resampling.NEAREST)
+        image.alpha_composite(Image.new("RGBA", image.size, (0, 0, 0, 110)))
+        sheet.paste(image, (left, top))
+        for i in range(17):
+            draw.line((left + i * scale, top, left + i * scale, top + panel_size), fill=(0, 0, 0, 255))
+            draw.line((left, top + i * scale, left + panel_size, top + i * scale), fill=(0, 0, 0, 255))
+        draw.text((left, 4), title, fill="white")
+        for element in model["elements"]:
+            for side, spec in element["faces"].items():
+                if spec["texture"] != "#leather" or side not in sides:
+                    continue
+                if index == 2 and element["to"][1] <= 7:
+                    continue  # the posts belong to the front panel
+                if index == 3 and side != "south" and element["to"][1] > 7:
+                    continue  # and the long walls to the side panel
+                seen = _seen(element["from"], element["to"], side == "up")
+                if seen is None:
+                    continue
+                lo, hi = seen
+                if side == "up":
+                    uv = [lo[0] - TOP_SHIFT, lo[2] - TOP_SHIFT, hi[0] - TOP_SHIFT, hi[2] - TOP_SHIFT]
+                else:
+                    uv = side_uv(side, lo, hi)
+                u0, v0, u1, v1 = uv
+                if u0 >= u1 or v0 >= v1:
+                    continue
+                draw.rectangle((left + u0 * scale, top + v0 * scale, left + u1 * scale - 1, top + v1 * scale - 1),
+                               outline=sides[side] + (255,), width=3)
+    draw.text((12, top + panel_size + 8),
+              "block/dock/leather.png, 16x16. Every face samples it the way a full block's face would: on the walls "
+              "the top of the sprite is the top of the wall.", fill="white")
+    draw.text((12, top + panel_size + 22),
+              "The parts overlap on the sprite, so one pixel can show on the floor and on a wall at once. The iron "
+              "connector covers the middle of the floor.", fill="white")
+    sheet.save(ROOT / "docs/dock-leather-map.png")
+
+
 def main() -> None:
     rim().save("block/dock/rim.png")
-    leather().save("block/dock/leather.png")
     connector().save("block/dock/connector.png")
     model, boxes = build()
     OUTPUT.write_text(render(model), encoding="utf-8", newline="\n")
+    leather_map(model)
     print(f"wrote {OUTPUT.relative_to(ROOT)} ({len(boxes)} elements); DockGeometry.BOXES:")
     print(java_boxes(boxes))
 
