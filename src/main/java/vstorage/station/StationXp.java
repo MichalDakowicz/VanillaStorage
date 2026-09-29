@@ -60,9 +60,13 @@ public final class StationXp {
      */
     public static void claim(ServerPlayer player) {
         StationSession.Open open = StationSession.of(player);
-        if (open == null || !(player.level() instanceof ServerLevel level)) {
+        if (open == null) {
             return;
         }
+
+        // Wireless inline pages can operate across dimensions; the bank belongs to the Tool Link's level.
+        ServerLevel level = player.level().getServer().getLevel(open.networkDimension());
+        if (level == null) return;
 
         NetworkGraphData data = NetworkGraphData.get(level);
         int points = data.takeBankedXp(open.linkPos());

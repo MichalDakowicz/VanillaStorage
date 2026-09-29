@@ -5,8 +5,10 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -21,22 +23,19 @@ import vstorage.wireless.WirelessLink;
 /**
  * One player's open remote workstation: the reach that keeps it open, and which Tool Link owns it (§4.10).
  *
- * <p><b>Every vanilla workstation menu closes itself when the player walks away from its block.</b> That check
+ * <p><b>Native workstation menus close when the player walks away from their blocks.</b> That check
  * is a distance, and it is not a distance we can intercept: {@code AbstractContainerMenu#stillValid} and
  * {@code Container#stillValidBlockEntity} both end at {@code Player#isWithinBlockInteractionRange}, which reads
  * the {@code block_interaction_range} attribute and nothing else. So a remote menu opened naively opens and
  * shuts again on the next tick — which is worse than refusing, because it looks like a bug rather than a rule.
  *
- * <p>The way through, without a mixin and without reimplementing every station's menu, is to raise the
- * attribute for as long as the remote menu is open. It is a transient modifier, added when a station is opened
- * from a terminal and removed when that menu closes, the player dies, or they log out.
+ * <p>The native-screen fallback raises the attribute while the remote menu is open. Integrated vanilla pages
+ * keep the terminal menu active and only record the session for XP banking.
  *
  * <p><b>The ceiling is the attribute's, and it is 64 blocks.</b> {@code BLOCK_INTERACTION_RANGE} is a
  * {@code RangedAttribute} capped at 64, so a station further away than that cannot be opened this way at all —
- * the row says so instead of opening a screen that would shut itself. That is the one place this implementation
- * falls short of §4.10's "from anywhere": a Resonator's 32-block radius fits inside it comfortably, an uplinked
- * network reaching across a dimension does not. Recorded rather than hidden, and the fix — if it is worth it —
- * is a mixin on those two methods, which is a bigger decision than this block.
+ * the row says so instead of opening a screen that would shut itself. Integrated vanilla pages have no such
+ * reach ceiling because their active menu remains the terminal.
  *
  * <p><b>The session is also what makes XP banking possible.</b> A remote grindstone spawns its orbs at the
  * grindstone, which is nowhere near the player, so §4.10 has the Tool Link bank them instead. Knowing that an
@@ -115,6 +114,29 @@ public final class StationSession {
                 previous.networkDimension(), previous.wireless(), previous.crafting(), previous.wirelessLink());
     }
 
+    /** Inline station needs Tool Link identity for XP, but no reach grant or menu transition. */
+    public static void selectInline(
+            ServerPlayer player, BlockPos link, BlockPos station, BlockPos terminal,
+            ResourceKey<Level> networkDimension, boolean wireless, boolean crafting,
+            @Nullable WirelessLink wirelessLink) {
+        OPEN.put(player.getUUID(), new Open(link.asLong(), station.asLong(), terminal.asLong(),
+                networkDimension, wireless, crafting, wirelessLink));
+    }
+
+    /** Native menu close normally returns the cursor stack to inventory; a page switch keeps it held. */
+    public static <T> T withCarried(ServerPlayer player, Supplier<T> changePage) {
+        ItemStack carried = player.containerMenu.getCarried().copy();
+        if (carried.isEmpty()) {
+            return changePage.get();
+        }
+        player.containerMenu.setCarried(ItemStack.EMPTY);
+        try {
+            return changePage.get();
+        } finally {
+            player.containerMenu.setCarried(carried);
+        }
+    }
+
     /** Ignore only the close caused by switching between two station menus. */
     public static void onMenuClosed(ServerPlayer player) {
         if (SKIP_NEXT_CLOSE.remove(player.getUUID())) {
@@ -160,8 +182,11 @@ public final class StationSession {
      * screen — nearly always zero, occasionally one. The alternative, asking the graph which Tool Link is near
      * an orb, would be a lookup for every orb any mob in the world ever dropped.
      */
-    public static @Nullable Owner owningOrbAt(net.minecraft.world.phys.Vec3 orb) {
+    public static @Nullable Owner owningOrbAt(ResourceKey<Level> dimension, net.minecraft.world.phys.Vec3 orb) {
         for (Map.Entry<UUID, Open> entry : OPEN.entrySet()) {
+            if (!entry.getValue().networkDimension().equals(dimension)) {
+                continue;
+            }
             BlockPos station = BlockPos.of(entry.getValue().stationPos());
             if (new AABB(station).inflate(ORB_RADIUS).contains(orb)) {
                 return new Owner(entry.getKey(), entry.getValue());

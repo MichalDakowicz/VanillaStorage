@@ -105,7 +105,12 @@ public final class NetworkCraftingGrid {
                         this.craftSlots,
                         row * 3 + column,
                         TerminalMenu.GRID_LEFT + column * 18,
-                        top + row * 18));
+                        top + row * 18) {
+                    @Override
+                    public boolean isActive() {
+                        return NetworkCraftingGrid.this.menu.inlineStation() == null;
+                    }
+                });
             }
         }
 
@@ -538,6 +543,11 @@ public final class NetworkCraftingGrid {
         private NetworkResultSlot(
                 Player player, TransientCraftingContainer craftSlots, ResultContainer result, int x, int y) {
             super(player, craftSlots, result, 0, x, y);
+        }
+
+        @Override
+        public boolean isActive() {
+            return NetworkCraftingGrid.this.menu.inlineStation() == null;
         }
 
         @Override

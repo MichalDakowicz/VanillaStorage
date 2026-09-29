@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 
 from generate_terminal_ui import (
     BACKGROUND, BORDER, HIGHLIGHT, INSET, LABEL, SELECT, SHADOW,
-    VanillaArt, inset, panel, place_item, rectangle, slot,
+    VanillaArt, inset, panel, place_item, rectangle, side_tab, slot,
 )
 
 
@@ -418,33 +418,43 @@ def overlay(art: VanillaArt, kind: str) -> Image.Image:
 
 
 def station_composite(art: VanillaArt) -> Image.Image:
-    """Terminal item pane and tabs around a workstation's native screen."""
-    image = canvas(272, 178)
+    """Vanilla station page inside terminal: network, station, inventory, XP and linked tabs."""
+    image = canvas(221, 282)
     draw = ImageDraw.Draw(image)
-    panel(draw, 0, 0, 64, 160)
-    write(art, image, 5, 6, "Items")
-    inset(draw, 3, 18, 58, 130)
+    panel(draw, 23, 0, 172, 97)
+    write(art, image, 28, 6, "Terminal")
+    write(art, image, 116, 6, "Search")
+    inset(draw, 26, 18, 166, 76)
     for index, name in enumerate(("iron_ingot", "coal", "copper_ingot", "diamond", "redstone", "oak_log",
                                   "gold_ingot", "lapis_lazuli", "emerald", "stone", "torch", "anvil",
                                   "furnace", "iron_pickaxe", "compass", "paper", "obsidian", "glass")):
-        x, y = 5 + index % 3 * 18, 20 + index // 3 * 18
+        x, y = 28 + index % 9 * 18, 20 + index // 9 * 18
         slot(draw, x, y)
         place_item(image, art, name, x, y)
-    panel(draw, 67, 0, 176, 166)
-    write(art, image, 74, 7, "Furnace")
-    for x, y, name in ((122, 18, "iron_ore"), (122, 54, "coal"), (183, 36, "iron_ingot")):
+    for row in range(2, 4):
+        for col in range(9):
+            slot(draw, 28 + col * 18, 20 + row * 18)
+    panel(draw, 2, 2, 18, 18)
+    write(art, image, 7, 7, "v")
+    panel(draw, 23, 101, 176, 73)
+    write(art, image, 30, 108, "Furnace")
+    panel(draw, 112, 103, 83, 16)
+    write(art, image, 117, 107, "Collect XP: 24")
+    for x, y, name in ((78, 119, "iron_ore"), (78, 155, "coal"), (139, 137, "iron_ingot")):
         slot(draw, x, y)
         place_item(image, art, name, x, y)
-    write(art, image, 74, 70, "Inventory")
+    panel(draw, 23, 177, 176, 101)
+    write(art, image, 30, 183, "Inventory")
     for row in range(3):
         for col in range(9):
-            slot(draw, 74 + col * 18, 82 + row * 18)
+            slot(draw, 30 + col * 18, 195 + row * 18)
     for col in range(9):
-        slot(draw, 74 + col * 18, 140)
-    for index, name in enumerate(("chest", "furnace", "anvil", "smithing_table", "enchanting_table", "hopper")):
-        x, y = 247, 2 + index * 21
-        panel(draw, x, y, 18, 18)
-        place_item(image, art, name, x + 1, y + 1)
+        slot(draw, 30 + col * 18, 253)
+    # The furnace's page is open, so its tab is the pressed one.
+    for y, name in ((103, "crafting_table"), (124, "furnace"), (145, "anvil")):
+        side_tab(image, art, 202, y, name, name == "furnace")
+    for y, icon in ((195, "golden_helmet"), (216, "diamond_pickaxe"), (237, "torch")):
+        side_tab(image, art, 202, y, icon, icon != "diamond_pickaxe")
     return image
 
 

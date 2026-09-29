@@ -1,5 +1,6 @@
 package vstorage.client.screen;
 
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -10,6 +11,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Vanilla-styled GUI chrome, drawn rather than blitted.
@@ -91,6 +94,17 @@ public final class VSPanel {
 
     /** The same colour as a wash, for the body of a selected row. */
     public static final int SELECT_FILL = 0x504A6E9E;
+
+    /**
+     * The face of a {@link #pressed} tile: between {@link #BACKGROUND} and {@link #INSET}.
+     *
+     * <p>Not {@link #INSET} itself, which is the colour of a well — a pressed tile that dark reads as a hole in the
+     * card rather than as a button that has been pushed.
+     */
+    public static final int PRESSED = 0xFFA4A4A4;
+
+    /** The same darkening laid over an icon, for a pressed tile whose face is an item. */
+    public static final int PRESSED_WASH = 0x40000000;
 
     /** "This worked", "this is allowed", "this is armed". */
     public static final int GOOD = 0xFF7BC46C;
@@ -242,20 +256,116 @@ public final class VSPanel {
     }
 
     /**
-     * An item-icon tab beside a card, using the same raised outline and selected accent as the horizontal tabs.
+     * A tile pushed in: the border, a face darker than {@link #BACKGROUND}, and the bevel turned round so the
+     * shadow falls on the top and left edges (§7).
+     *
+     * <p>The chosen state of every tile beside the terminal's cards. It used to be a raised tile with a two-pixel
+     * {@link #SELECT} stripe down its left edge, and the user's verdict was that the stripes did not match the rest
+     * of the screen: nothing else in the mod marks a choice with a coloured edge on a grey button. A pressed button
+     * is the one picture of "this one is on" that vanilla's own grey language already has, and it reads without
+     * depending on hue.
+     */
+    public static void pressed(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+        graphics.fill(x, y, x + width, y + height, BORDER);
+        graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, PRESSED);
+        graphics.horizontalLine(x + 1, x + width - 2, y + 1, SHADOW);
+        graphics.verticalLine(x + 1, y + 1, y + height - 2, SHADOW);
+    }
+
+    /**
+     * A tab beside a card: raised when it is not the chosen one, {@link #pressed} when it is.
      *
      * <p>The terminal's workstation tabs are shortcuts to real menus, while its Crafting tab points at the
-     * 3×3 already in the card. Giving both the same frame makes the shared right rail read as navigation;
-     * selected state is also a two-pixel edge, so it remains visible when the item's own icon fills the tile.
+     * 3×3 already in the card. Giving both the same frame makes the shared right rail read as navigation. For a
+     * tab whose face is an item icon, use the overload that takes the stack: an icon covers the whole face of an
+     * 18-pixel tile, so the pressed face alone would hardly show.
      */
     public static void sideTab(
             GuiGraphicsExtractor graphics, int x, int y, int size, boolean selected, boolean hovered) {
-        panel(graphics, x, y, size, size);
         if (selected) {
-            graphics.fill(x + 1, y + 2, x + 3, y + size - 2, SELECT);
+            pressed(graphics, x, y, size, size);
+        } else {
+            panel(graphics, x, y, size, size);
         }
         if (hovered) {
             graphics.fill(x + 2, y + 2, x + size - 2, y + size - 2, HOVER);
+        }
+    }
+
+    /**
+     * A tab whose face is an item icon, with the pressed state darkening the icon as well as the tile.
+     *
+     * <p>The wash goes over the icon because nothing else could be seen: a sixteen-pixel icon on an eighteen-pixel
+     * tile leaves exactly the one-pixel border uncovered, so a chosen crafting table on a pressed face looked the
+     * same as an unchosen one. Drawing it after the item is enough to put it on top — 26.2's GUI state stacks each
+     * submission above anything earlier it overlaps (API-NOTES §48).
+     */
+    public static void sideTab(
+            GuiGraphicsExtractor graphics,
+            int x,
+            int y,
+            int size,
+            ItemStack icon,
+            boolean selected,
+            boolean hovered) {
+        sideTab(graphics, x, y, size, selected, hovered);
+        int inset = (size - 16) / 2;
+        graphics.item(icon, x + inset, y + inset);
+        if (selected) {
+            graphics.fill(x + 1, y + 1, x + size - 1, y + size - 1, PRESSED_WASH);
+        }
+    }
+
+    /**
+     * A rail tile: a button drawn as a {@link #sideTab} with a short label, pressed while {@code chosen} says so.
+     *
+     * <p>The terminal's left-hand rail used vanilla's own button sprite, which is a different object from every
+     * other tile on the screen — a rounded, lit button beside flat bevelled cards — and the user asked for the rail
+     * to match the rest. A {@code Button} subclass rather than a drawn rectangle with a hit test, because it keeps
+     * everything a vanilla button already does for free: the tooltip, the click sound, narration and keyboard focus.
+     *
+     * @param chosen whether the tile is on; {@code () -> false} for a plain action
+     */
+    public static Button tile(
+            Component label,
+            Button.OnPress onPress,
+            int x,
+            int y,
+            int size,
+            @Nullable Tooltip tooltip,
+            BooleanSupplier chosen) {
+        return Button.builder(label, onPress)
+                .bounds(x, y, size, size)
+                .tooltip(tooltip)
+                .build(builder -> new Tile(builder, chosen));
+    }
+
+    /** See {@link #tile}. */
+    private static final class Tile extends Button {
+        private final BooleanSupplier chosen;
+
+        private Tile(Button.Builder builder, BooleanSupplier chosen) {
+            super(builder);
+            this.chosen = chosen;
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+            boolean down = this.chosen.getAsBoolean();
+            // Hovered, not hovered-or-focused: a mouse click leaves vanilla's focus on the button it clicked, so a
+            // focus highlight would stay lit on the last tile pressed until something else took focus.
+            sideTab(graphics, this.getX(), this.getY(), this.getWidth(), down, this.isHovered());
+            Font font = Minecraft.getInstance().font;
+            Component label = clip(font, this.getMessage(), this.getWidth() - 4);
+            // A pressed label sits one pixel down and right, as the face it is printed on has moved.
+            int shift = down ? 1 : 0;
+            graphics.text(
+                    font,
+                    label,
+                    this.getX() + (this.getWidth() - font.width(label)) / 2 + shift,
+                    this.getY() + (this.getHeight() - 8) / 2 + shift,
+                    this.active ? LABEL : TEXT_DIM,
+                    false);
         }
     }
 
@@ -475,15 +585,16 @@ public final class VSPanel {
      *
      * <p>A separate name rather than a size argument on {@link #helpButton}, because the twelve-pixel corner
      * button is right everywhere else and a screen should not have to decide: a corner takes the corner button,
-     * a rail takes the tile.
+     * a rail takes the tile. Drawn as a {@link #tile}, so it is the same object as the rest of the rail.
      */
     public static Button helpTile(Screen screen, int x, int y, String chapter) {
-        return Button.builder(
-                        Component.literal("?"),
-                        ignored -> Minecraft.getInstance()
-                                .setScreenAndShow(new ManualScreen(screen, chapter)))
-                .bounds(x, y, 18, 18)
-                .tooltip(Tooltip.create(Component.translatable("gui.vstorage.help")))
-                .build();
+        return tile(
+                Component.literal("?"),
+                ignored -> Minecraft.getInstance().setScreenAndShow(new ManualScreen(screen, chapter)),
+                x,
+                y,
+                18,
+                Tooltip.create(Component.translatable("gui.vstorage.help")),
+                () -> false);
     }
 }

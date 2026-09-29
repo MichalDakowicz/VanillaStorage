@@ -57,7 +57,10 @@ public class StorageTerminalBlockEntity extends BlockEntity implements MenuProvi
     @Override
     public @Nullable AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
         return new TerminalMenu(
-                containerId, inventory, this.getBlockPos(), layoutOf(player), this.hasCraftingGrid());
+                containerId, inventory, this.getBlockPos(), layoutOf(player), this.hasCraftingGrid(),
+                false, null,
+                this.hasCraftingGrid() || (player.level() instanceof net.minecraft.server.level.ServerLevel level
+                        && TerminalMenu.stationAreaFor(level, this.getBlockPos())));
     }
 
     public static TerminalLayout layoutOf(Player player) {

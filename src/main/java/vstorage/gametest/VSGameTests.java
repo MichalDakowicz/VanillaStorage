@@ -66,6 +66,7 @@ public final class VSGameTests {
         TESTS.register("insert_rejects_when_full", () -> VSGameTests::insertRejectsWhenFull);
         TESTS.register("extract_leaves_reserve", () -> VSGameTests::extractLeavesReserve);
         TESTS.register("cutting_a_cable_splits_the_network", () -> VSGameTests::cuttingACableSplitsTheNetwork);
+        TESTS.register("tool_link_only_lists_real_station", () -> VSGameTests::toolLinkOnlyListsRealStation);
     }
 
     private VSGameTests() {}
@@ -210,6 +211,38 @@ public final class VSGameTests {
         }
         if (data.statusOf(data.networkAt(link)) != NetworkStatus.ACTIVE) {
             helper.fail("the rejoined network is not active again");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Empty Tool Links must not create side tabs or reserve an empty work area. */
+    private static void toolLinkOnlyListsRealStation(GameTestHelper helper) {
+        BlockPos terminal = new BlockPos(3, 1, 1);
+        BlockPos link = new BlockPos(4, 1, 1);
+        BlockPos station = new BlockPos(4, 1, 2);
+        helper.setBlock(new BlockPos(1, 1, 1), VSBlocks.NETWORK_HUB.get());
+        helper.setBlock(new BlockPos(2, 1, 1), VSBlocks.CABLE.get());
+        helper.setBlock(terminal, VSBlocks.STORAGE_TERMINAL.get());
+        helper.setBlock(link, VSBlocks.TOOL_LINK.get());
+
+        ServerLevel level = helper.getLevel();
+        NetworkGraphData data = NetworkGraphData.get(level);
+        data.flushPendingUpdates();
+        BlockPos absoluteTerminal = helper.absolutePos(terminal);
+        int network = data.networkAt(absoluteTerminal);
+        if (vstorage.menu.TerminalMenu.stationAreaFor(level, absoluteTerminal)
+                || vstorage.station.StationLinks.listOn(level, data, network).stream().anyMatch(row -> row.linked())) {
+            helper.fail("an empty Tool Link appeared as a workstation");
+            return;
+        }
+
+        helper.setBlock(station, Blocks.FURNACE);
+        data.flushPendingUpdates();
+        if (!vstorage.menu.TerminalMenu.stationAreaFor(level, absoluteTerminal)
+                || vstorage.station.StationLinks.listOn(level, data, network).stream()
+                        .noneMatch(row -> row.linked() && row.stationPos() == helper.absolutePos(station).asLong())) {
+            helper.fail("a linked furnace did not appear as a workstation");
             return;
         }
         helper.succeed();

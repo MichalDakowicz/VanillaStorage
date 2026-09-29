@@ -201,7 +201,7 @@ final class StationOverlay {
         } else if (!row.loaded()) {
             label = Component.translatable("gui.vstorage.stations.offline", row.icon().toStack(1).getHoverName());
             colour = VSPanel.LABEL;
-        } else if (!withinReach(row)) {
+        } else if (!withinReach(row, this.menu)) {
             // The client knows where it is standing, so the row that cannot be opened says so before it is
             // clicked rather than after. The server refuses the same case, and has to: this is a label, not
             // a permission.
@@ -279,13 +279,14 @@ final class StationOverlay {
         }
 
         StationEntry row = rows.get(index);
-        if (!row.linked() || !row.loaded() || !withinReach(row)) {
+        if (!row.linked() || !row.loaded() || !withinReach(row, this.menu)) {
             // Nothing to open, and nothing to say that the row is not already saying.
             return true;
         }
 
         // The server re-checks that this station really is on this network before it opens anything, so this is
         // a request rather than a decision. The overlay closes either way: what happens next is a new screen.
+        vstorage.client.StationPanelView.beginStationPage();
         ClientPacketDistributor.sendToServer(new StationActionPayload(
                 this.menu.containerId, StationActionPayload.Action.OPEN, row.stationPos()));
         this.close();
@@ -299,7 +300,12 @@ final class StationOverlay {
      * the one way this could be worse than saying nothing: a row that reads as openable and refuses on click.
      * See {@code StationSession} for why the ceiling exists at all.
      */
-    static boolean withinReach(StationEntry row) {
+    static boolean withinReach(StationEntry row, TerminalMenu menu) {
+        if (menu.hasWorkArea() && !row.icon().isEmpty()
+                && "minecraft".equals(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                        .getKey(row.icon().toStack(1).getItem()).getNamespace())) {
+            return true;
+        }
         net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
         if (player == null) {
             return true;

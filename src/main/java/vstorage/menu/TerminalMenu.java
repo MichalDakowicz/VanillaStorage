@@ -11,6 +11,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +22,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.inventory.ArmorSlot;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ContainerSynchronizer;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.RemoteSlot;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
@@ -105,6 +112,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * is one section of slots. A parallel menu would have been that whole file again for nine slots.
      */
     private final @Nullable NetworkCraftingGrid crafting;
+    private final boolean workArea;
 
     // ------------------------------------------------------------ server state
 
@@ -183,6 +191,14 @@ public class TerminalMenu extends AbstractNetworkMenu {
      */
     private @Nullable List<StationEntry> stations;
 
+    /** Real vanilla workstation menu delegated inside this terminal; terminal remains active menu. */
+    private @Nullable AbstractContainerMenu inlineStation;
+    private long inlineStationPos = Long.MIN_VALUE;
+    private long inlineLinkPos = Long.MIN_VALUE;
+    private @Nullable Block inlineBlock;
+    private String inlineStationTitle = "";
+    private int inlineValidationTicks;
+
     /** The last plan the server answered with, or null. Held here so it survives the screen being rebuilt. */
     private @Nullable CraftPlanPayload plan;
 
@@ -226,20 +242,28 @@ public class TerminalMenu extends AbstractNetworkMenu {
             boolean crafting,
             boolean wireless,
             @Nullable ResourceKey<Level> networkDimension) {
+        this(containerId, inventory, pos, layout, crafting, wireless, networkDimension, crafting);
+    }
+
+    public TerminalMenu(
+            int containerId, Inventory inventory, BlockPos pos, TerminalLayout layout,
+            boolean crafting, boolean wireless, @Nullable ResourceKey<Level> networkDimension,
+            boolean workArea) {
         super(
                 VSMenus.TERMINAL.get(),
                 containerId,
                 inventory,
                 pos,
                 GRID_LEFT,
-                inventoryTopFor(layout, crafting),
+                inventoryTopFor(layout, workArea),
                 networkDimension);
         this.wireless = wireless;
         this.layout = layout;
+        this.workArea = workArea;
         // §7 — the worn gear, in a card of its own beside the pack. Added before the crafting grid, because the
         // grid captures its own slot indices from menu.slots.size() as it is built and everything after it
         // would shift if these arrived later.
-        this.addEquipmentSlots(inventory, layout, crafting);
+        this.addEquipmentSlots(inventory, layout, workArea);
         // §4.5 — the Crafting Terminal is this terminal with a 3x3 under it, so it is a section of this menu
         // rather than a second one. The grid's slots are added after the player's, which is what makes the
         // index ranges quickMoveStack tests below stable: inventory first, then the nine, then the result.
@@ -318,7 +342,14 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 buffer.readBlockPos(),
                 TerminalLayout.STREAM_CODEC.decode(buffer),
                 buffer.readBoolean(),
+                buffer.readBoolean(),
+                null,
                 buffer.readBoolean());
+    }
+
+    public static boolean stationAreaFor(ServerLevel level, BlockPos pos) {
+        NetworkGraphData data = NetworkGraphData.get(level);
+        return vstorage.station.StationLinks.anyOn(level, data, data.networkAt(pos));
     }
 
     /** Whether this terminal is in the player's hand rather than in a wall (§4.11). */
@@ -381,21 +412,21 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * hanging off the panel. One source, used twice.
      */
     public int imageWidth() {
-        return imageWidthFor(this.layout, this.crafting != null);
+        return imageWidthFor(this.layout, this.workArea);
     }
 
     public int inventoryTop() {
-        return inventoryTopFor(this.layout, this.crafting != null);
+        return inventoryTopFor(this.layout, this.workArea);
     }
 
     /** The inventory card's own top edge, which is where its header and the keep toggles go. */
     public int inventoryCardTop() {
-        return TerminalGeometry.inventoryCardTop(this.layout.rows(), this.crafting != null);
+        return TerminalGeometry.inventoryCardTop(this.layout.rows(), this.workArea);
     }
 
     /** The mod's card: everything about the network, and nothing about the player's pack. */
     public int panelCardHeight() {
-        return TerminalGeometry.panelCardHeight(this.layout.rows(), this.crafting != null);
+        return TerminalGeometry.panelCardHeight(this.layout.rows(), this.workArea);
     }
 
     public int panelWidth() {
@@ -403,7 +434,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
     }
 
     public int imageHeight() {
-        return imageHeightFor(this.layout, this.crafting != null);
+        return imageHeightFor(this.layout, this.workArea);
     }
 
     /** The 3x3's top edge, panel-relative. Null-safe so the screen can ask without checking first. */
@@ -414,6 +445,22 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** Whether this terminal has a crafting grid under its item list (§4.5). */
     public boolean hasCraftingGrid() {
         return this.crafting != null;
+    }
+
+    public boolean hasWorkArea() {
+        return this.workArea;
+    }
+
+    public @Nullable AbstractContainerMenu inlineStation() {
+        return this.inlineStation;
+    }
+
+    public long inlineStationPos() {
+        return this.inlineStationPos;
+    }
+
+    public String inlineStationTitle() {
+        return this.inlineStationTitle;
     }
 
     /** The same arithmetic for a size that is not this menu's — what a resize drag is about to ask for. */
@@ -588,6 +635,17 @@ public class TerminalMenu extends AbstractNetworkMenu {
                             this.containerId, keepListPlayer.getData(VSAttachments.KEEP_LIST.get())));
         }
         super.broadcastChanges();
+        if (this.inlineStation != null && keepListPlayer != null) {
+            if (++this.inlineValidationTicks >= 20) {
+                this.inlineValidationTicks = 0;
+                if (!this.inlineStillLinked()) {
+                    this.closeInlineStation(keepListPlayer);
+                }
+            }
+            if (this.inlineStation != null) {
+                this.inlineStation.broadcastChanges();
+            }
+        }
         // The result slot cannot be pushed before the client has the menu (see NetworkCraftingGrid#markLive),
         // so a grid restored from the block resolves its recipe here rather than in the constructor.
         ServerLevel craftLevel = this.serverLevel();
@@ -1007,9 +1065,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * Tool Link stores nothing about what it adopted (see {@code StationLinks}); and an open is checked against
      * the network the terminal is really on, so a client naming a chest across the base gets nothing.
      *
-     * <p>Opening a station's menu closes this terminal, which is vanilla's own rule for opening a second menu
-     * and the right one here: the player asked to stand at the anvil rather than at the terminal. Walking back
-     * is one click on the terminal.
+     * <p>Vanilla workstation pages stay inside this terminal. Modded menus use a native-screen fallback.
      */
     public void handle(vstorage.network.payload.StationActionPayload payload) {
         ServerPlayer player = this.serverPlayer();
@@ -1026,6 +1082,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
                             this.containerId,
                             vstorage.station.StationLinks.listOn(level, data, this.network())));
             case OPEN -> this.openStation(player, level, data, BlockPos.of(payload.station()));
+            case CRAFTING -> this.closeInlineStation(player);
         }
     }
 
@@ -1040,6 +1097,42 @@ public class TerminalMenu extends AbstractNetworkMenu {
             vstorage.network.PlacementNotices.hint(player, "hint.vstorage.station_unavailable");
             return;
         }
+
+        // Vanilla pages run as delegates of this menu. The native menu never replaces TerminalMenu, so
+        // network items, search, inventory and carried stack all remain on the same live screen.
+        if (this.workArea && "minecraft".equals(BuiltInRegistries.BLOCK
+                .getKey(level.getBlockState(station).getBlock()).getNamespace())) {
+            AbstractContainerMenu stationMenu = adopted.provider().createMenu(
+                    this.containerId, player.getInventory(), player);
+            if (stationMenu != null && "minecraft".equals(BuiltInRegistries.MENU
+                    .getKey(stationMenu.getType()).getNamespace())) {
+                this.closeInlineStation(player);
+                this.inlineStation = stationMenu;
+                this.inlineStationPos = station.asLong();
+                this.inlineLinkPos = adopted.link().asLong();
+                this.inlineBlock = level.getBlockState(station).getBlock();
+                this.inlineStationTitle = adopted.provider().getDisplayName().getString();
+                vstorage.station.StationSession.selectInline(player, adopted.link(), station, this.pos,
+                        this.level.dimension(), this.wireless, this.crafting != null, null);
+                this.inlineStation.setSynchronizer(new InlineSynchronizer(player));
+                boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
+                        || data.bankedXp(adopted.link().asLong()) > 0;
+                if (banks) {
+                    vstorage.station.StationXp.send(player, data, adopted.link().asLong());
+                } else {
+                    PacketDistributor.sendToPlayer(player,
+                            new vstorage.network.payload.StationBankPayload(0, false, false));
+                }
+                return;
+            }
+            if (stationMenu != null) {
+                stationMenu.setCarried(ItemStack.EMPTY);
+                stationMenu.removed(player);
+            }
+        }
+
+        // Native fallback closes this terminal. Release an inline session first, before its reach grant.
+        this.closeInlineStation(player);
 
         // §4.10 — the reach grant has to happen before the menu opens, because a vanilla station menu checks
         // the distance on its very first tick and would shut itself. It also has to be able to refuse: the
@@ -1070,12 +1163,252 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (banks) {
             vstorage.station.StationXp.send(player, data, adopted.link().asLong());
         }
-        java.util.OptionalInt opened = player.openMenu(adopted.provider());
+        java.util.OptionalInt opened = vstorage.station.StationSession.withCarried(
+                player, () -> player.openMenu(adopted.provider()));
         if (opened.isPresent()) {
             vstorage.station.StationPanel.send(player);
         } else {
             vstorage.station.StationSession.revoke(player);
         }
+    }
+
+    private void closeInlineStation(ServerPlayer player) {
+        if (this.inlineStation == null) {
+            return;
+        }
+        AbstractContainerMenu old = this.inlineStation;
+        this.inlineStation = null;
+        this.inlineStationPos = Long.MIN_VALUE;
+        this.inlineLinkPos = Long.MIN_VALUE;
+        this.inlineBlock = null;
+        this.inlineStationTitle = "";
+        old.setCarried(ItemStack.EMPTY);
+        old.removed(player);
+        vstorage.station.StationSession.revoke(player);
+        PacketDistributor.sendToPlayer(player,
+                new vstorage.network.payload.StationInlineSyncPayload(
+                        this.containerId, Long.MIN_VALUE, "", "", List.of(), List.of()));
+        PacketDistributor.sendToPlayer(player,
+                new vstorage.network.payload.StationBankPayload(0, false, false));
+    }
+
+    private boolean inlineStillLinked() {
+        ServerLevel level = this.serverLevel();
+        NetworkGraphData data = this.data();
+        if (this.inlineStation == null || level == null || data == null
+                || !level.isLoaded(BlockPos.of(this.inlineStationPos))
+                || level.getBlockState(BlockPos.of(this.inlineStationPos)).getBlock() != this.inlineBlock) {
+            return false;
+        }
+        vstorage.station.StationLinks.Adopted adopted = vstorage.station.StationLinks.resolve(
+                level, data, this.network(), BlockPos.of(this.inlineStationPos));
+        return adopted != null && adopted.link().asLong() == this.inlineLinkPos;
+    }
+
+    /** Client builds matching vanilla menu for page rendering; server owns every resulting slot action. */
+    public void applyInlineStation(vstorage.network.payload.StationInlineSyncPayload payload) {
+        if (payload.menuType().isEmpty()) {
+            this.inlineStation = null;
+            this.inlineStationPos = Long.MIN_VALUE;
+            this.inlineStationTitle = "";
+            return;
+        }
+        if (this.inlineStation == null || this.inlineStationPos != payload.stationPos()) {
+            MenuType<?> type = BuiltInRegistries.MENU.getValue(
+                    Identifier.parse(payload.menuType()));
+            if (type == null) {
+                return;
+            }
+            this.inlineStation = type.create(this.containerId, this.player.getInventory());
+            this.inlineStationPos = payload.stationPos();
+        }
+        this.inlineStationTitle = payload.title();
+        for (int i = 0; i < Math.min(payload.slots().size(), this.inlineStation.slots.size()); i++) {
+            if (!(this.inlineStation.slots.get(i).container instanceof Inventory)) {
+                this.inlineStation.setItem(i, this.inlineStation.getStateId(), payload.slots().get(i));
+            }
+        }
+        for (int i = 0; i < payload.data().size(); i++) {
+            this.inlineStation.setData(i, payload.data().get(i));
+        }
+        this.inlineStation.setCarried(this.getCarried());
+        this.inlineStation.broadcastChanges();
+    }
+
+    public void applyInlineDelta(vstorage.network.payload.StationInlineDeltaPayload payload) {
+        if (this.inlineStation == null || payload.stationPos() != this.inlineStationPos) {
+            return;
+        }
+        if (payload.slot() >= 0 && payload.slot() < this.inlineStation.slots.size()) {
+            if (!(this.inlineStation.slots.get(payload.slot()).container instanceof Inventory)) {
+                this.inlineStation.setItem(payload.slot(), this.inlineStation.getStateId(), payload.stack());
+            }
+        }
+        if (payload.dataId() >= 0) {
+            this.inlineStation.setData(payload.dataId(), payload.value());
+        }
+        this.inlineStation.broadcastChanges();
+    }
+
+    /** Station slots use their own indexes; terminal inventory clicks are mapped by player inventory index. */
+    public void handle(vstorage.network.payload.StationInlineClickPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        boolean quickCraft = payload.input() == ContainerInput.QUICK_CRAFT;
+        boolean supported = quickCraft || payload.input() == ContainerInput.PICKUP
+                || payload.input() == ContainerInput.QUICK_MOVE || payload.input() == ContainerInput.CLONE;
+        boolean validSlot = payload.slot() >= 0 && this.inlineStation != null
+                && payload.slot() < this.inlineStation.slots.size();
+        if (player == null || this.inlineStation == null || !this.stillValid(player)
+                || payload.stationPos() != this.inlineStationPos || !this.inlineStillLinked()
+                || !supported || (!validSlot && !(quickCraft && payload.slot() == -999))
+                || payload.button() < 0 || payload.button() > (quickCraft ? 9 : 2)) {
+            return;
+        }
+        this.clickInline(payload.slot(), payload.button(), payload.input(), player);
+    }
+
+    public void handle(vstorage.network.payload.StationInlineRenamePayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        if (player != null && this.stillValid(player) && payload.stationPos() == this.inlineStationPos
+                && this.inlineStillLinked()
+                && this.inlineStation instanceof net.minecraft.world.inventory.AnvilMenu anvil) {
+            anvil.setItemName(payload.name());
+            anvil.broadcastChanges();
+        }
+    }
+
+    public void handle(vstorage.network.payload.StationInlineBeaconPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        if (player == null || !this.stillValid(player) || payload.stationPos() != this.inlineStationPos
+                || !this.inlineStillLinked()
+                || !(this.inlineStation instanceof net.minecraft.world.inventory.BeaconMenu beacon)) {
+            return;
+        }
+        java.util.List<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>> effects =
+                net.minecraft.world.level.block.entity.BeaconBlockEntity.BEACON_EFFECTS.stream()
+                        .flatMap(List::stream).toList();
+        if (payload.primary() < 0 || payload.primary() >= effects.size()
+                || payload.secondary() < -1 || payload.secondary() >= effects.size()) {
+            return;
+        }
+        beacon.updateEffects(java.util.Optional.of(effects.get(payload.primary())),
+                payload.secondary() < 0 ? java.util.Optional.empty()
+                        : java.util.Optional.of(effects.get(payload.secondary())));
+        beacon.broadcastChanges();
+    }
+
+    public void clickInline(int slot, int button, ContainerInput input, Player player) {
+        if (this.inlineStation == null) {
+            return;
+        }
+        this.inlineStation.setCarried(this.getCarried());
+        this.inlineStation.clicked(slot, button, input, player);
+        this.setCarried(this.inlineStation.getCarried());
+        if (player instanceof ServerPlayer) {
+            this.inlineStation.broadcastChanges();
+            this.broadcastChanges();
+        }
+    }
+
+    @Override
+    public void clicked(int slot, int button, ContainerInput input, Player player) {
+        if (player instanceof ServerPlayer serverPlayer && this.inlineStation != null
+                && !this.inlineStillLinked()) {
+            this.closeInlineStation(serverPlayer);
+        }
+        if (this.inlineStation != null && slot >= 0 && slot < this.slots.size()) {
+            Slot terminalSlot = this.slots.get(slot);
+            if (terminalSlot.container instanceof Inventory) {
+                for (int i = 0; i < this.inlineStation.slots.size(); i++) {
+                    Slot stationSlot = this.inlineStation.slots.get(i);
+                    if (stationSlot.container instanceof Inventory
+                            && stationSlot.getSlotIndex() == terminalSlot.getSlotIndex()) {
+                        this.clickInline(i, button, input, player);
+                        return;
+                    }
+                }
+            } else if (this.crafting != null
+                    && (this.crafting.isGridSlot(slot) || this.crafting.isResultSlot(slot))) {
+                return;
+            }
+        }
+        super.clicked(slot, button, input, player);
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int buttonId) {
+        if (player instanceof ServerPlayer serverPlayer && this.inlineStation != null
+                && !this.inlineStillLinked()) {
+            this.closeInlineStation(serverPlayer);
+        }
+        return this.inlineStation != null && this.inlineStation.clickMenuButton(player, buttonId);
+    }
+
+    private final class InlineSynchronizer implements ContainerSynchronizer {
+        private final ServerPlayer player;
+
+        private InlineSynchronizer(ServerPlayer player) {
+            this.player = player;
+        }
+
+        @Override
+        public void sendInitialData(AbstractContainerMenu menu, List<ItemStack> slots, ItemStack carried, int[] data) {
+            List<Integer> values = new ArrayList<>(data.length);
+            List<ItemStack> stationItems = new ArrayList<>(slots.size());
+            for (int i = 0; i < slots.size(); i++) {
+                stationItems.add(menu.slots.get(i).container instanceof Inventory
+                        ? ItemStack.EMPTY : slots.get(i).copy());
+            }
+            for (int value : data) {
+                values.add(value);
+            }
+            PacketDistributor.sendToPlayer(this.player,
+                    new vstorage.network.payload.StationInlineSyncPayload(
+                            TerminalMenu.this.containerId, TerminalMenu.this.inlineStationPos,
+                            BuiltInRegistries.MENU.getKey(menu.getType()).toString(),
+                            TerminalMenu.this.inlineStationTitle, stationItems, values));
+        }
+
+        @Override
+        public void sendSlotChange(AbstractContainerMenu menu, int slot, ItemStack stack) {
+            if (menu.slots.get(slot).container instanceof Inventory) {
+                return; // TerminalMenu already synchronizes this exact player inventory.
+            }
+            PacketDistributor.sendToPlayer(this.player,
+                    new vstorage.network.payload.StationInlineDeltaPayload(
+                            TerminalMenu.this.containerId, TerminalMenu.this.inlineStationPos,
+                            slot, stack.copy(), -1, 0));
+        }
+
+        @Override
+        public void sendCarriedChange(AbstractContainerMenu menu, ItemStack stack) {
+            // TerminalMenu's own carried slot is already synchronized by vanilla.
+        }
+
+        @Override
+        public void sendDataChange(AbstractContainerMenu menu, int id, int value) {
+            PacketDistributor.sendToPlayer(this.player,
+                    new vstorage.network.payload.StationInlineDeltaPayload(
+                            TerminalMenu.this.containerId, TerminalMenu.this.inlineStationPos,
+                            -1, ItemStack.EMPTY, id, value));
+        }
+
+        @Override
+        public RemoteSlot createSlot() {
+            return new RemoteSlot() {
+                private ItemStack previous = ItemStack.EMPTY;
+
+                @Override
+                public void force(ItemStack stack) { this.previous = stack.copy(); }
+
+                @Override
+                public void receive(net.minecraft.network.HashedStack stack) {}
+
+                @Override
+                public boolean matches(ItemStack stack) { return ItemStack.matches(this.previous, stack); }
+            };
+        }
+
     }
 
     // ------------------------------------------------------- the planner (§4.6)
@@ -1115,6 +1448,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
      */
     @Override
     public void removed(Player player) {
+        if (player instanceof ServerPlayer serverPlayer) {
+            this.closeInlineStation(serverPlayer);
+        }
         super.removed(player);
         if (this.crafting == null) {
             return;

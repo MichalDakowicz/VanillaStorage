@@ -27,6 +27,9 @@ INSET = (139, 139, 139, 255)
 LABEL = (64, 64, 64, 255)
 SELECT = (74, 110, 158, 255)
 SLOT = (139, 139, 139, 255)
+# VSPanel.PRESSED and PRESSED_WASH: the face of a chosen tile, and the darkening laid over its icon.
+PRESSED = (164, 164, 164, 255)
+PRESSED_WASH = (0, 0, 0, 64)
 
 SCALE = 3
 ROWS = 5
@@ -51,6 +54,14 @@ def panel(draw: ImageDraw.ImageDraw, x: int, y: int, w: int, h: int) -> None:
     draw.line((x + 1, y + 1, x + 1, y + h - 3), fill=HIGHLIGHT)
     draw.line((x + 2, y + h - 2, x + w - 2, y + h - 2), fill=SHADOW)
     draw.line((x + w - 2, y + 2, x + w - 2, y + h - 2), fill=SHADOW)
+
+
+def pressed(draw: ImageDraw.ImageDraw, x: int, y: int, w: int, h: int) -> None:
+    """VSPanel.pressed: a darker face with the shadow on the top and left, for a chosen tile."""
+    rectangle(draw, x, y, w, h, BORDER)
+    rectangle(draw, x + 1, y + 1, w - 2, h - 2, PRESSED)
+    draw.line((x + 1, y + 1, x + w - 2, y + 1), fill=SHADOW)
+    draw.line((x + 1, y + 1, x + 1, y + h - 2), fill=SHADOW)
 
 
 def inset(draw: ImageDraw.ImageDraw, x: int, y: int, w: int, h: int) -> None:
@@ -150,6 +161,18 @@ def place_item(image: Image.Image, art: VanillaArt, name: str, x: int, y: int) -
         art.write(image, x + 5, y + 4, name[:1].upper(), HIGHLIGHT)
 
 
+def side_tab(image: Image.Image, art: "VanillaArt", x: int, y: int, name: str, chosen: bool) -> None:
+    """VSPanel.sideTab with an icon: raised, or pressed with the icon darkened when it is the chosen one."""
+    draw = ImageDraw.Draw(image)
+    if chosen:
+        pressed(draw, x, y, TILE, TILE)
+    else:
+        panel(draw, x, y, TILE, TILE)
+    place_item(image, art, name, x + 1, y + 1)
+    if chosen:
+        image.alpha_composite(Image.new("RGBA", (TILE - 2, TILE - 2), PRESSED_WASH), (x + 1, y + 1))
+
+
 def main() -> None:
     image = Image.new("RGBA", (228, 309), (27, 34, 31, 255))
     draw = ImageDraw.Draw(image)
@@ -206,15 +229,12 @@ def main() -> None:
         panel(draw, RIGHT_LEFT, 21, TILE, 94)
         inset(draw, 215, 23, 8, 90)
         panel(draw, 214, 28, 10, 20)
+        # The chosen tab is pressed in; the Crafting tab is the chosen one while the 3x3 is showing.
         for index, station in enumerate(("crafting_table", "furnace", "smithing_table", "anvil")):
-            y = 118 + index * 21
-            panel(draw, RIGHT_LEFT, y, TILE, TILE)
-            if index == 0:
-                draw.line((211, y + 2, 211, y + 15), fill=SELECT, width=2)
-            place_item(image, art, station, RIGHT_LEFT + 1, y + 1)
+            side_tab(image, art, RIGHT_LEFT, 118 + index * 21, station, index == 0)
 
-        # Left rail: help, sort, craft mode, workstation list, quick deposit.
-        for index, icon in enumerate(("?", "AZ", "C", "W", ">")):
+        # Left rail: help, sort, craft mode, quick deposit. Workstations are the tabs on the right now.
+        for index, icon in enumerate(("?", "AZ", "C", ">")):
             x, y = 10, 23 + index * 21
             panel(draw, x, y, TILE, TILE)
             art.write(image, x + (3 if len(icon) == 2 else 6), y + 5, icon, LABEL)
@@ -223,14 +243,9 @@ def main() -> None:
         panel(draw, PANEL_LEFT, 208, 176, 101)
         art.write(image, 36, 215, "Inventory")
         # Three keep-list controls on their own rail, clear of the Tool Link tabs.
+        # Kept is pressed in: here armour and offhand are kept and the hotbar is not.
         for index, item in enumerate(("golden_helmet", "diamond_pickaxe", "torch")):
-            x, y = 210, 213 + index * 21
-            panel(draw, x, y, TILE, TILE)
-            if index != 1:
-                draw.line((x + 1, y + 2, x + 1, y + TILE - 3), fill=SELECT, width=2)
-            place_item(image, art, item, x + 1, y + 1)
-            if index == 1:
-                image.alpha_composite(Image.new("RGBA", (TILE - 2, TILE - 2), (0, 0, 0, 85)), (x + 1, y + 1))
+            side_tab(image, art, 210, 213 + index * 21, item, index != 1)
         inset(draw, 36, 225, 166, 58)
         inset(draw, 36, 281, 166, 22)
         for row in range(3):

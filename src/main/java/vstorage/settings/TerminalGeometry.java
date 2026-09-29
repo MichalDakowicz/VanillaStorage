@@ -120,6 +120,7 @@ public final class TerminalGeometry {
      * float between the item grid and the inventory with nothing saying where one ended and the next began —
      * three rows of slots that looked like a short shelf of the network rather than like a workbench.
      */
+    // Same compact three-row well serves crafting and vanilla workstation pages. Taller native pages scroll.
     public static final int CRAFT_BLOCK_HEIGHT = LINE + WELL_PAD * 2 + 3 * CELL + 2;
 
     // ---------------------------------------------------------------- the inventory card
@@ -201,6 +202,40 @@ public final class TerminalGeometry {
     /** Plain terminals offset station tabs so they cannot cover the keep icons beside inventory. */
     public static int stationTabsLeft(int columns, boolean crafting) {
         return rightLeft(columns) + (crafting ? 0 : TILE + GAP);
+    }
+
+    /**
+     * How many columns of workstation tabs there may be before the overflow tile appears (§4.10).
+     *
+     * <p>Two. The overflow tile used to take the last slot of the first column, which on a Crafting Terminal
+     * meant a player with four furnaces was already paging. The user's call was that a second column "will be
+     * enough for most users", with the overflow tile kept for the ones it is not enough for. The second column
+     * stands outside {@link #width}, which is fixed by the menu before the station list has arrived; the screen
+     * tells JEI about it instead, so the recipe list moves out of its way.
+     */
+    public static final int STATION_TAB_COLUMNS = 2;
+
+    /**
+     * How many station tabs are drawn in {@code slots} tile slots, after {@code leading} slots taken by tabs of
+     * the terminal's own (the Crafting tab).
+     *
+     * <p>All of them when they fit. When they do not, one fewer than fits, because the last slot becomes the
+     * overflow tile — a tab that pages to the rest — rather than a tab for a station. Except with a single free
+     * slot: giving that one to the overflow tile would leave a tile that pages through zero stations at a time,
+     * so it shows a station and the mouse wheel does the paging.
+     */
+    public static int visibleStationTabs(int slots, int leading, int stations) {
+        int room = Math.max(0, slots - leading);
+        if (stations <= room) {
+            return stations;
+        }
+        return room >= 2 ? room - 1 : room;
+    }
+
+    /** Whether {@link #visibleStationTabs} left the slot after the last station tab for the overflow tile. */
+    public static boolean hasOverflowTile(int slots, int leading, int stations) {
+        int visible = visibleStationTabs(slots, leading, stations);
+        return visible < stations && leading + visible < slots;
     }
 
     /** The whole composition, left rail to keep-list icon column. */

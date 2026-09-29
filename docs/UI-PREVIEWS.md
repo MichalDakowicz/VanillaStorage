@@ -36,11 +36,15 @@ Minecraft jar supplies icons and font; without it, the scripts draw placeholder 
 | Paint Brush face editor | [Faces](ui-previews/paint-faces.png) |
 | Storage Manual | [Manual](ui-previews/storage-manual.png) |
 | Workstations grid tab | [Workstations](ui-previews/workstations.png) |
-| Linked workstation composite | [Station composite](ui-previews/station-composite.png) |
+| Vanilla workstation in crafting section | [Station page](ui-previews/station-composite.png) |
 | Crafting planner overlay | [Planner](ui-previews/crafting-planner.png) |
 | Network item picker | [Item picker](ui-previews/network-item-picker.png) |
 
 Terminal preview shows Crafting and Tool Link shortcuts. Workstations list replaces item grid while player
-inventory remains usable. Linked stations keep their native vanilla or modded menu and inventory, framed by
-terminal item pane and station tabs. Gold helmet, diamond pickaxe, and torch sit flush beside terminal inventory
-and toggle whether armour, hotbar, and offhand stay during quick deposit.
+inventory remains usable. Vanilla workstation pages run inside TerminalMenu, with native controls in the work
+area and the network grid and player inventory still accessible. Modded stations retain their native screen with
+the terminal item pane beside it. Gold helmet, diamond pickaxe, and torch sit flush beside terminal inventory
+and toggle whether armour, hotbar, and offhand stay during quick deposit. A chosen tile — a kept slot, the open
+station, craft mode on the left rail — is drawn pressed in (darker face, shadow on the top and left) rather than
+with a blue edge. The left rail holds help, sort, craft mode and quick deposit; workstations are only the tabs on
+the right, which fill a second column before an overflow tile appears.

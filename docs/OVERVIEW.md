@@ -299,13 +299,14 @@ so it cannot be linked and cannot be opened; if a mod gives campfires a screen, 
 automatically. The `vstorage:unlinkable_stations` tag exists for pack authors who want exceptions.
 
 - Any terminal (including wireless) lists linked stations **inside its item grid**. Inventory slots remain
-  usable while the list is open. Choosing a station keeps its native vanilla or modded screen and real menu,
-  backed by the block at its real position — so the enchanting table still counts its bookshelves and the
-  anvil still costs levels. A terminal item pane and Tool Link tabs frame that screen; players can withdraw
-  network items into their inventory, quick deposit, switch stations, or return to the terminal from there.
-  Minecraft still changes the active server menu for each workstation, so no arbitrary modded menu is copied
-  or reimplemented inside the terminal menu. If a modded screen fills both side margins, the pane collapses
-  to a chest icon at the screen edge until clicked, leaving the station's controls usable.
+  usable while the list is open. Choosing a vanilla station places its native controls in the crafting section
+  between the network item grid and a separate player inventory card. The TerminalMenu remains open and delegates
+  slot operations to the real vanilla menu backed by the linked block, so the enchanting table still counts its
+  bookshelves and the anvil still costs levels. Native controls draw inside a scrollable workstation section;
+  player inventory clicks reach the delegated menu. Modded screens retain the native-menu side-pane composite.
+  The Tool Link rail draws only loaded, linked stations. Network item clicks withdraw onto the cursor. Vanilla
+  page switches preserve cursor position, held stack, item search and scroll. If a modded screen fills both side
+  margins, its pane collapses to an Items letter at the screen edge until clicked.
 - Furnace-likes gain network feeding: pull input and fuel from the network, push output back, with
   a filter. This is the one place the mod touches a machine, and only because you asked for it — **a
   Tool Link with no feed filter does nothing at all**, the same asymmetry an Export Node has (§4.7).
@@ -317,7 +318,7 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   its input is.
 - **XP-producing stations claim, they do not drop.** A remote grindstone (or furnace) cannot throw
   orbs at a player who is 400 blocks away, so the Tool Link banks the XP and the station's screen
-  grows a **Claim XP** button showing the stored amount. Disenchanting for XP is therefore a
+  grows a **Collect XP** button showing the stored amount. Disenchanting for XP is therefore a
   grindstone operation, exactly as in vanilla — the Salvage Bench never converts enchantments (§4.14).
 - **Banked XP cap: 1,395 points** (`toolLink.xpBankCap`) — exactly the experience of levels 0→30, so
   a full enchantment's worth always fits and you are never punished for disenchanting one good item
@@ -335,13 +336,10 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
     no set of recipes to write: a material-per-station recipe can only exist for stations somebody has enumerated,
     which is the design this section exists to reject. One recipe, and the gate is the amethyst block and the
     per-network cap.
-- **Reach is 64 blocks, same dimension** — an implementation limit, recorded here because it is the one
-  place the block falls short of "from anywhere" above. Every vanilla workstation menu closes itself when
-  the player is out of `block_interaction_range` of its block, and that check is not interceptable without a
-  mixin: it ends at `Player#isWithinBlockInteractionRange`. So opening a station raises that attribute for
-  as long as the menu is open, and the attribute is capped at 64. A Resonator's 32-block radius fits inside
-  it; an uplinked network spanning a dimension does not, and a row further off than that says "too far to
-  operate from here" rather than opening a screen that would shut itself.
+- **Native modded menus have a 64-block reach limit**. Their active menu still checks
+  `block_interaction_range`, so the composite grants temporary reach and refuses more than 64 blocks. Vanilla
+  pages stay inside TerminalMenu and do not need that reach grant. The linked station still has to be in a loaded
+  chunk and on the terminal's network.
 - Remote use requires the station's chunk to be loaded. With `network.forceLoadChunks` on (the
   default) a linked station on the network is held loaded like everything else; with it off, offline
   stations grey out with "chunk not loaded".
@@ -863,21 +861,34 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 - **Two cards, not one slab.** One panel meant one width governed both halves — a nine-wide grid gave the
   inventory a strip with fourteen pixels of nothing in it, a sixteen-wide grid gave it a hundred and forty.
   The inventory card is nine slots wide whatever the grid does.
-- **The icon rail** carries help, sort, craft mode, Workstations and quick deposit. Every one of them already
-  existed; all five were crowded into the panel's top row, competing with the title and the search box, and
-  quick deposit was a keybind with nothing on screen saying so. *(The reference layout has seven tiles. A
-  settings tile and a jobs tile are deliberately not built: the settings are client config with no screen of
-  ours to open, and craft mode already opens the planner.)*
+- **The icon rail** carries help, sort, craft mode and quick deposit. Every one of them already existed; they
+  were crowded into the panel's top row, competing with the title and the search box, and quick deposit was a
+  keybind with nothing on screen saying so. *(The reference layout has seven tiles. A settings tile and a jobs
+  tile are deliberately not built: the settings are client config with no screen of ours to open, and craft
+  mode already opens the planner. A Workstations tile was built and then removed at the user's request, once the
+  stations became side tabs of their own — a rail tile opening a list of the same stations was a second road to
+  a place already one click away.)* The rail's tiles are drawn as the same bevelled tiles as the side tabs rather
+  than as vanilla buttons, and craft mode shows as its tile **pressed in**.
 - **The scrollbar is its own card**, outside the grid's well, so the well contains exactly the list.
 - **Side tabs for Crafting and Tool Link workstations** (§4.10), under the scrollbar. A Crafting Terminal keeps
-  its 3×3 as the selected first tab and shows up to three linked-station shortcuts below it; a plain terminal
-  can show four stations. The terminal asks for the list once when it opens, so the shortcuts appear without
-  first opening the Workstations view. That rail tile shows the full list inside the item grid, including
-  empty and unloaded links. Player inventory remains clickable. Clicking a linked station shows its native
-  vanilla or modded menu inside the composite view (§4.10); clicking Crafting returns to the terminal's 3×3.
+  its 3×3 as the selected first tab. Linked-station tabs fill the column down to the Inventory card, then a
+  **second column** beside it *(user's call: "that will be enough for most users")*; only when both are full
+  does the last slot become an overflow tile that pages through the rest, and the mouse wheel scrolls them too.
+  The second column stands outside the width the menu fixes before the station list arrives, so the screen
+  tells JEI about it and JEI's list moves out of its way. A plain terminal with Tool Links has a Terminal return
+  tab; one without Tool Links keeps its compact layout. The terminal asks for the list once when it opens, so
+  the shortcuts appear at once. *(The Workstations list view, which also showed empty and unloaded links, had
+  only the rail tile to open it; with the tile gone it is unreachable, and whether to delete it or hang it on the
+  overflow tile is open.)* Player inventory remains clickable. Clicking a linked vanilla station opens its
+  inline page; its native title, frame and duplicate player inventory are clipped so the station controls
+  occupy the crafting well. Modded stations use the composite side pane (§4.10). Clicking the first tab returns to crafting
+  or the plain terminal's workstation chooser.
 - **Keep-list icons sit flush beside the Inventory card.** A gold helmet keeps worn armour, a diamond pickaxe
-  keeps the hotbar, and a torch keeps the offhand during quick deposit. Selected tiles have a blue edge;
-  disabled tiles are dimmed. Plain terminals offset Tool Link shortcuts one column to clear these controls.
+  keeps the hotbar, and a torch keeps the offhand during quick deposit. **A chosen tile is pressed in** — a
+  darker face with its shadow on the top and left, and its icon darkened with it — here and on every side tab.
+  It replaced a blue edge on the chosen tile and a dimmed icon on the unchosen one; the user found the blue
+  edges did not match the rest of the screen, and the dimming read the other way round from "pressed means on".
+  Plain terminals offset Tool Link shortcuts one column to clear these controls.
 - **A status strip** under the grid: how many of the network's item types you are looking at, and chips for the
   conditions that change what the grid means — a filter is on, part of the network is unreachable, a bench is
   present.
@@ -911,7 +922,8 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
     which is a real reason to want it off. *(Added in round 4; the auto-focus toggle had been described here
     since the first draft and never built.)*
 - Sort by Name / Count / Mod, direction toggle, persisted. The direction is what gives a-z and z-a, and the
-  arrow is on the button so it can be found.
+  arrow is on the button so it can be found. **Descending shows ▲ and ascending ▼** — the arrow points at
+  where the biggest value sits. It was the other way round until the user reported the arrows as backwards.
   - *Recently added and Durability were in this list and are gone (round 4, at the user's request).* Recently
     added could only ever mean "recent as far as this screen has seen" — the ordinals came from the deltas the
     open terminal watched arrive — so a terminal you just opened put everything in one bucket, and it was
@@ -1451,7 +1463,7 @@ lost the extra plank it only ever needed for that disambiguation.
 11. **Reserve vs crafting job** → allowed, with an explicit confirmation on the Craft button; automated
     stock jobs never get it (§5.3).
 12. **Armory Rack capacity** → **54 slots**, a double chest in one block (§4.13).
-13. **XP** → grindstone operation only, with a **Claim XP** button on remote stations. The Salvage
+13. **XP** → grindstone operation only, with a **Collect XP** button on remote stations. The Salvage
     Bench has no XP mechanic (§4.10, §4.14).
 14. **Trims and tier materials on salvage** → decoration trim material always returned in full; tier
     material (netherite or modded equivalent) always returned in full; only ordinary materials scale

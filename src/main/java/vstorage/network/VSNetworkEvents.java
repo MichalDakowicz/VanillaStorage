@@ -54,11 +54,12 @@ public final class VSNetworkEvents {
         }
 
         vstorage.station.StationSession.Owner owner =
-                vstorage.station.StationSession.owningOrbAt(orb.position());
+                vstorage.station.StationSession.owningOrbAt(level.dimension(), orb.position());
         if (owner == null) {
             return;
         }
-        if (!(level.getPlayerByUUID(owner.player()) instanceof ServerPlayer player)) {
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(owner.player());
+        if (player == null) {
             return;
         }
         if (vstorage.station.StationXp.capture(level, player, owner.open(), orb.getValue())) {

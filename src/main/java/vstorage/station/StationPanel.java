@@ -12,8 +12,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
 import vstorage.block.StorageTerminalBlock;
 import vstorage.block.entity.StorageTerminalBlockEntity;
 import vstorage.index.NetworkSnapshot;
@@ -120,11 +118,17 @@ public final class StationPanel {
             if (!reach.connected()) {
                 return;
             }
-            WirelessTerminalItem.open(player, open.wirelessLink(), reach.tier(), open.crafting());
+            StationSession.withCarried(player, () -> {
+                WirelessTerminalItem.open(player, open.wirelessLink(), reach.tier(), open.crafting());
+                return null;
+            });
             WirelessSession.grant(player, open.wirelessLink());
         } else if (level.getBlockEntity(BlockPos.of(open.terminalPos()))
                 instanceof StorageTerminalBlockEntity terminal) {
-            StorageTerminalBlock.openTerminal(player, terminal, BlockPos.of(open.terminalPos()));
+            StationSession.withCarried(player, () -> {
+                StorageTerminalBlock.openTerminal(player, terminal, BlockPos.of(open.terminalPos()));
+                return null;
+            });
         }
     }
 
@@ -142,7 +146,7 @@ public final class StationPanel {
         } else {
             PacketDistributor.sendToPlayer(player, new vstorage.network.payload.StationBankPayload(0, false, false));
         }
-        if (player.openMenu(adopted.provider()).isPresent()) {
+        if (StationSession.withCarried(player, () -> player.openMenu(adopted.provider())).isPresent()) {
             send(player);
         } else {
             StationSession.revoke(player);
@@ -158,6 +162,16 @@ public final class StationPanel {
             return false;
         }
         int wanted = Math.min(Math.max(1, payload.amount()), resource.getMaxStackSize());
+        ItemStack carried = player.containerMenu.getCarried();
+        if (!carried.isEmpty()) {
+            if (!ItemResource.of(carried).equals(resource)) {
+                return false;
+            }
+            wanted = Math.min(wanted, resource.getMaxStackSize() - carried.getCount());
+            if (wanted <= 0) {
+                return false;
+            }
+        }
         int breach = NetworkRouter.reserveBreach(level, data, network, resource, wanted);
         if (breach > 0 && !payload.confirmed()) {
             player.sendSystemMessage(Component.translatable(
@@ -169,19 +183,9 @@ public final class StationPanel {
         if (result.moved() <= 0) {
             return false;
         }
-        int accepted;
-        try (Transaction transaction = Transaction.openRoot()) {
-            accepted = PlayerInventoryWrapper.of(player).insert(resource, result.moved(), transaction);
-            transaction.commit();
-        }
-        int leftover = result.moved() - accepted;
-        if (leftover > 0) {
-            NetworkRouter.Result returned = NetworkRouter.insert(level, data, network, resource, leftover, false);
-            int stillHeld = leftover - returned.moved() - returned.voided();
-            if (stillHeld > 0) {
-                player.drop(resource.toStack(stillHeld), false);
-            }
-        }
+        player.containerMenu.setCarried(carried.isEmpty()
+                ? resource.toStack(result.moved())
+                : carried.copyWithCount(carried.getCount() + result.moved()));
         return true;
     }
 
