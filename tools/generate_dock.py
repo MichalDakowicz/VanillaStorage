@@ -21,10 +21,10 @@ are laid out for position rather than carrying UVs:
 
 * **copper** — every face of every wall, inside and out, and the floor plate's edges: the borderless base-coat
   field, tinted, so it is the same copper as every other block (the dock takes the undyed tint and no dye, VSColors);
-* **the border** — the base coat's frame, drawn as the tray seen from above: the top of every wall piece is its lit
-  lip, and the one pixel of floor inside each wall is its dark groove, so wall tops and floor edge together read as
-  the same two-pixel border every block in the mod has, with the leather where the field would be;
-* **leather** — the floor the pack sits on, inside that groove: vanilla's leather (the hide's palette and grain);
+* **the border** — the base coat's frame, drawn on the tops of the walls: every wall is two pixels thick, and its
+  top is the base coat's two-pixel border — the lit lip on the outer pixel, the dark groove on the inner one — so the
+  tray seen from above has the same border every block in the mod has, with the leather where the field would be;
+* **leather** — the floor the pack sits on, right up to the walls: vanilla's leather (the hide's palette and grain);
 * **iron** — ``HOPPING_PART``, the raised square in the middle of the floor, drawn as a hopper's head: the connector
   the pack sits on, untinted, in vanilla's own hopper palette.
 
@@ -58,10 +58,11 @@ TEXTURES = {
 TURNED = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "up", "down": "down"}
 
 # The dock is built on half pixels — every wall is inset 0.5 from the block edge — so a face sampled at its own
-# position straddles two texels at each of its pixel boundaries. For the copper field that is invisible, but the
-# floor's one-pixel groove would come out as two half-pixel smears, so the floor's top is sampled half a texel over:
-# the floor pixel at 2.5..3.5 reads texel 2 exactly.
-FLOOR_SHIFT = 0.5
+# position straddles two texels at each of its pixel boundaries. For the copper field that is invisible, but a wall
+# top's one-pixel lip and one-pixel groove would come out as three half-pixel smears, so every top face is sampled
+# half a texel over: the west wall's top at 0.5..2.5 reads texels 0 and 1 exactly. The floor gets the same shift, so
+# the leather's grain lands on whole pixels too.
+TOP_SHIFT = 0.5
 
 
 def face(texture: str, tint: bool, cullface: str | None = None, uv: list[float] | None = None) -> dict:
@@ -92,11 +93,9 @@ def element_faces(name: str, lo: list[float], hi: list[float], source_faces: dic
             if on_floor:
                 faces[side] = face("#copper", tint=True, cullface="down")
             # A wall piece's underside sits on the floor plate and is never seen.
-        elif side == "up" and on_floor:
-            shifted = [lo[0] - FLOOR_SHIFT, lo[2] - FLOOR_SHIFT, hi[0] - FLOOR_SHIFT, hi[2] - FLOOR_SHIFT]
-            faces[side] = face("#leather", tint=False, uv=shifted)
         elif side == "up":
-            faces[side] = face("#rim", tint=True)
+            shifted = [lo[0] - TOP_SHIFT, lo[2] - TOP_SHIFT, hi[0] - TOP_SHIFT, hi[2] - TOP_SHIFT]
+            faces[side] = face("#leather", tint=False, uv=shifted) if on_floor else face("#rim", tint=True, uv=shifted)
         else:
             faces[side] = face("#copper", tint=True)
     return faces
@@ -134,15 +133,18 @@ HOPPER = [hexa("#27272b"), hexa("#2d2d32"), hexa("#343438"), hexa("#3f3e42"), he
           hexa("#595858"), hexa("#676161")]
 
 
-def copper_baked(colour):
-    """The undyed copper tint multiplied into one base-coat colour (``TrimColor.UNDYED_TINT``, ``#FF9A72``)."""
-    red, green, blue, alpha = colour
-    return red, green * 0x9A // 255, blue * 0x72 // 255, alpha
-
-
 def rim() -> Sprite:
-    """The top of every wall piece: the base coat's lit lip, one colour, tinted to copper like the rest of the frame."""
-    return Sprite(fill=BASE[10])
+    """The top of every wall piece: the base coat's two-pixel border, tinted to copper like the rest of the frame.
+
+    With the tops sampled half a texel over (``TOP_SHIFT``), a wall's two pixels read texels 0 and 1 on the west and
+    front, and 13 and 14 on the east and back. So the sprite is the lit lip everywhere with one ring of groove at
+    texels 1 and 13: whichever wall a top belongs to, its inner pixel is the groove and its outer pixel the lip, and a
+    front post's top, at a corner, gets the groove only on its one inner pixel. *(The first cut put the groove on the
+    floor, in the pixel beside each wall; the user wanted the one inner pixel of the top instead.)*
+    """
+    s = Sprite(fill=BASE[10])
+    s.frame(1, 1, 13, 13, BASE[1])
+    return s
 
 
 # Vanilla's leather, read off item/leather.png — the hide the user pointed at as the base for the lining. By role
@@ -179,24 +181,16 @@ GRAIN = [
 
 
 def leather() -> Sprite:
-    """The floor the pack sits on: vanilla's hide as a surface, inside the base coat's groove.
+    """The floor the pack sits on: vanilla's hide as a surface, right up to the walls.
 
-    The floor's top is sampled half a texel over (``FLOOR_SHIFT``), so its visible part — 2.5..13.5, inside the walls
-    — reads texels 2..12. Texels 2 and 12 are the one pixel of floor beside each wall, and they are the base coat's
-    groove with the copper tint baked in: the dock takes the undyed tint and no dye, so baking it is the same colour
-    the tinted walls get, and it has to be baked because the leather beside it in the same face must stay untinted.
-    Everything under the walls (texels 0, 1, 13 and up) is never seen.
-
-    *No stitching.* The seam of dark holes that rang the tray, and the same seam up the walls' inner faces, went at the
-    user's request along with the leather on the walls; the lining is the floor alone now, framed by copper.
+    *No stitching and no ring.* A seam of dark holes rang the tray and ran up the walls' inner faces, and later a
+    groove ringed the floor; both went at the user's request, and the border is on the wall tops (``rim``) now.
     """
     tone = {".": HIDE["grain"], "h": HIDE["body"], "g": HIDE["shade"], "s": HIDE["light"]}
     s = Sprite()
     for y, row in enumerate(GRAIN):
         for x, mark in enumerate(row):
             s.px(x, y, tone[mark])
-    groove = copper_baked(BASE[1])
-    s.frame(2, 2, 12, 12, groove)
     return s
 
 

@@ -618,7 +618,7 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 | Iron         | `minecraft:iron_ingot`   | 1   |
 | Storage Chip | `vstorage:storage_chip`  | 1   |
 
-The materials are the recipe's: copper for the frame (the walls and floor plate, with a lit rim along every top edge), leather for the floor the pack sits on (inside a one-pixel groove, so the wall tops and the floor edge read as the base coat's border from above), and iron for the centre — the hopper head in the middle of the floor, in vanilla's hopper palette. The pack itself is rendered by `BackpackDockRenderer` at two-thirds size, standing on that connector — no texture involved.
+The materials are the recipe's: copper for the frame (the walls and floor plate, each wall top drawn as the base coat's two-pixel border — lit lip outside, groove inside), leather for the floor the pack sits on, and iron for the centre — the hopper head in the middle of the floor, in vanilla's hopper palette. The pack itself is rendered by `BackpackDockRenderer` at two-thirds size, standing on that connector — no texture involved.
 
 ---
 
