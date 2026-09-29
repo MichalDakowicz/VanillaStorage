@@ -58,12 +58,81 @@ class SalvageMathTest {
     }
 
     @Test
-    @DisplayName("§4.14's worked example: an iron pickaxe is 1 ingot whole and none half-worn")
+    @DisplayName("the loss holds in parts too: nuggets never add up to what the craft consumed")
+    void craftThenSalvageIsALossInParts() {
+        int[] partsPerUnit = {1, 2, 4, 9};
+        for (int perUnit : partsPerUnit) {
+            for (Rounding rounding : Rounding.values()) {
+                for (double efficiency : EFFICIENCIES) {
+                    for (int count = 1; count <= 64; count++) {
+                        for (int step = 0; step <= 100; step++) {
+                            float fraction = step / 100.0F;
+                            int parts = SalvageMath.partsReturn(count, fraction, efficiency, rounding, perUnit);
+
+                            assertTrue(
+                                    SalvageMath.isLoss(count, parts, perUnit),
+                                    parts + " parts of " + perUnit + " from " + count + " at " + step + "%, "
+                                            + rounding + ", efficiency " + efficiency);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a fractional cost in parts is still a loss, including thirds that do not multiply out exactly")
+    void fractionalCostInPartsIsALoss() {
+        double[] costs = {0.25, 0.5, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.5, 7.0 / 3.0, 1.0 / 9.0, 0.1, 0.7};
+        for (int perUnit : new int[] {1, 3, 4, 9}) {
+            for (Rounding rounding : Rounding.values()) {
+                for (double efficiency : EFFICIENCIES) {
+                    for (double cost : costs) {
+                        int parts = SalvageMath.partsReturn(cost, 1.0F, efficiency, rounding, perUnit);
+                        assertTrue(
+                                SalvageMath.isLoss(cost, parts, perUnit),
+                                parts + " parts of " + perUnit + " for a cost of " + cost + ", " + rounding);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("§4.14's worked example: an iron pickaxe is 2 ingots 2 nuggets whole and 1 ingot 1 nugget half-worn")
     void ironPickaxeMatchesTheSpec() {
-        // "An iron pickaxe costs 3 ingots. Undamaged it salvages for 3 x 1.0 x 0.5 = 1.5 -> 1 ingot;
-        //  half-worn, 3 x 0.5 x 0.5 = 0.75 -> 0."
-        assertEquals(1, SalvageMath.materialReturn(3, 1.0F, 0.5, Rounding.FLOOR));
-        assertEquals(0, SalvageMath.materialReturn(3, 0.5F, 0.5, Rounding.FLOOR));
+        // "An iron pickaxe costs 3 ingots = 27 nuggets. Undamaged: 27 x 1.0 x 0.75 = 20.25 -> 20 nuggets, which is
+        //  2 ingots and 2 nuggets; half-worn: 27 x 0.5 x 0.75 = 10.125 -> 10, which is 1 ingot and 1 nugget."
+        double efficiency = SalvageMath.DEFAULT_EFFICIENCY;
+        assertEquals(20, SalvageMath.partsReturn(3, 1.0F, efficiency, Rounding.FLOOR, 9));
+        assertEquals(10, SalvageMath.partsReturn(3, 0.5F, efficiency, Rounding.FLOOR, 9));
+        // And the sticks, which have no smaller unit: 2 x 0.75 = 1.5 -> 1 whole, 2 x 0.5 x 0.75 = 0.75 -> none.
+        assertEquals(1, SalvageMath.materialReturn(2, 1.0F, efficiency, Rounding.FLOOR));
+        assertEquals(0, SalvageMath.materialReturn(2, 0.5F, efficiency, Rounding.FLOOR));
+    }
+
+    @Test
+    @DisplayName("under floor rounding, counting in parts returns at least what whole items did")
+    void partsNeverReturnLessThanWholes() {
+        // Floor only, and deliberately: ceil at the whole-item level turns a hundredth of an ingot into an ingot,
+        // and ceil in nuggets turns it into a nugget. Being less generous than that is the finer unit working.
+        for (int count = 1; count <= 64; count++) {
+            for (int step = 0; step <= 100; step++) {
+                float fraction = step / 100.0F;
+                int wholes = SalvageMath.materialReturn(count, fraction, 0.75, Rounding.FLOOR);
+                int parts = SalvageMath.partsReturn(count, fraction, 0.75, Rounding.FLOOR, 9);
+                assertTrue(
+                        parts >= wholes * 9,
+                        "floor in nuggets paid " + parts + " where floor in ingots paid " + wholes);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the default returns more than a half did")
+    void theDefaultIsMoreThanAHalf() {
+        assertTrue(SalvageMath.DEFAULT_EFFICIENCY > 0.5);
+        assertTrue(SalvageMath.DEFAULT_EFFICIENCY < SalvageMath.MAX_EFFICIENCY);
     }
 
     @Test
@@ -147,6 +216,35 @@ class SalvageMathTest {
         // A quarter of a log — a plank's share — is not a loss to round up to one either.
         assertEquals(-1, SalvageMath.scrapFloorIndex(new double[] {0.25}));
         assertEquals(-1, SalvageMath.scrapFloorIndex(new double[] {}));
+    }
+
+    @Test
+    @DisplayName("with parts, the scrap floor grants a nugget before anything whole")
+    void scrapFloorPrefersTheSmallestPart() {
+        // An iron pickaxe: 3 ingots (in nuggets of nine) and 2 sticks. A nugget is a twenty-seventh of the iron;
+        // a stick is half the sticks. The nugget is the smaller thing to hand back.
+        assertEquals(0, SalvageMath.scrapFloorIndex(new double[] {3.0, 2.0}, new int[] {9, 1}));
+        // A diamond pickaxe has no nugget, so the answer is the old one: the stick, not a third of the diamonds.
+        assertEquals(1, SalvageMath.scrapFloorIndex(new double[] {3.0, 2.0}, new int[] {1, 1}));
+        // Flint and steel was refused outright; one nugget of its one ingot is a loss, so it is not any more.
+        assertEquals(0, SalvageMath.scrapFloorIndex(new double[] {1.0, 1.0}, new int[] {9, 1}));
+        // An iron sword: 2 ingots, 1 stick. The stick cannot come back, the ingot can — as a nugget.
+        assertEquals(0, SalvageMath.scrapFloorIndex(new double[] {2.0, 1.0}, new int[] {9, 1}));
+        // Missing parts mean "no smaller unit", which is the single-argument form exactly.
+        assertEquals(1, SalvageMath.scrapFloorIndex(new double[] {3.0, 2.0}, new int[] {}));
+    }
+
+    @Test
+    @DisplayName("one part from the scrap floor is still strictly less than the craft consumed")
+    void scrapFloorPartIsAlwaysALoss() {
+        for (int perUnit : new int[] {1, 4, 9}) {
+            for (double cost = 0.05; cost <= 64.0; cost += 0.05) {
+                int index = SalvageMath.scrapFloorIndex(new double[] {cost}, new int[] {perUnit});
+                if (index >= 0) {
+                    assertTrue(SalvageMath.isLoss(cost, 1, perUnit), "one part of " + perUnit + " from " + cost);
+                }
+            }
+        }
     }
 
     @Test

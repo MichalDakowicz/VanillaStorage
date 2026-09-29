@@ -64,9 +64,10 @@ give @s minecraft:chest[container=[{slot:0,item:{id:"minecraft:iron_ingot",count
 # Food and materials. Bread and torches are what the Backpack Dock's stock list asks for.
 give @s minecraft:chest[container=[{slot:0,item:{id:"minecraft:bread",count:40}},{slot:1,item:{id:"minecraft:apple",count:32}},{slot:2,item:{id:"minecraft:carrot",count:24}},{slot:3,item:{id:"minecraft:potato",count:24}},{slot:4,item:{id:"minecraft:wheat",count:48}},{slot:5,item:{id:"minecraft:torch",count:64}},{slot:6,item:{id:"minecraft:stick",count:64}},{slot:7,item:{id:"minecraft:string",count:32}},{slot:8,item:{id:"minecraft:leather",count:16}},{slot:9,item:{id:"minecraft:paper",count:32}},{slot:10,item:{id:"minecraft:book",count:8}},{slot:11,item:{id:"minecraft:feather",count:16}}]]
 
-# Ten iron pickaxes at ten different wears. Two rows depend on the exact numbers: an iron pickaxe has 250
-# durability, so damage 125 is the half-worn one the Salvage Bench must refuse (3 x 0.5 x 0.5 = 0.75, which
-# floors to nothing), and damage 25 is the barely-used one it must accept.
+# Ten iron pickaxes at ten different wears. An iron pickaxe has 250 durability and costs 27 nuggets of iron,
+# so at the default 0.75 damage 125 is the half-worn one that returns 1 ingot + 1 nugget (27 x 0.5 x 0.75 =
+# 10.125 -> 10 nuggets) and damage 25 the barely-used one that returns 2 ingots + 1 stick (27 x 0.9 x 0.75 =
+# 18.2 -> 18 nuggets; 2 x 0.9 x 0.75 = 1.35 -> 1 stick). None of the ten is refused any more (OVERVIEW 4.14).
 give @s minecraft:chest[container=[{slot:0,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":25}}},{slot:1,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":50}}},{slot:2,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":75}}},{slot:3,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":100}}},{slot:4,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":125}}},{slot:5,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":150}}},{slot:6,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":175}}},{slot:7,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":200}}},{slot:8,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":225}}},{slot:9,item:{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":240}}},{slot:10,item:{id:"minecraft:iron_axe",components:{"minecraft:damage":90}}},{slot:11,item:{id:"minecraft:iron_shovel",components:{"minecraft:damage":60}}}]]
 
 # One of every case the Salvage Bench has to answer differently. The enchanted, renamed and curse-only
