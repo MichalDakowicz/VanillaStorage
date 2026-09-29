@@ -211,6 +211,21 @@ public class TerminalMenu extends AbstractNetworkMenu {
      */
     private final boolean wireless;
 
+    /**
+     * The player-inventory index of the Wireless Terminal this screen runs on, or {@code -1} (§4.11).
+     *
+     * <p><b>That stack cannot leave its slot while the screen is open.</b> {@link #stillValid} re-reads the hand
+     * every tick, so moving the terminal used to close the screen a tick later — and the moves that got there
+     * were worse than the close: shift-click deposits into the network, so the terminal went into the very
+     * storage it was the only way into from here, and a number key could swap it into the anvil of an inline
+     * workstation page. Refusing the move is the rule a backpack's own slot follows in Sophisticated Backpacks and
+     * a wireless terminal's follows in AE2, so it is the one a player already expects.
+     *
+     * <p>{@code -1} for a block terminal, and for a wireless screen opened from a backpack strip with nothing in
+     * hand: neither has a stack whose position the screen depends on.
+     */
+    private final int heldTerminalSlot;
+
     public TerminalMenu(
             int containerId, Inventory inventory, BlockPos pos, TerminalLayout layout, boolean crafting) {
         this(containerId, inventory, pos, layout, crafting, false);
@@ -260,6 +275,8 @@ public class TerminalMenu extends AbstractNetworkMenu {
         this.wireless = wireless;
         this.layout = layout;
         this.workArea = workArea;
+        this.heldTerminalSlot = wireless ? vstorage.item.WirelessTerminalItem.heldSlot(inventory.player) : -1;
+        this.lockHeldTerminalSlot();
         // §7 — the worn gear, in a card of its own beside the pack. Added before the crafting grid, because the
         // grid captures its own slot indices from menu.slots.size() as it is built and everything after it
         // would shift if these arrived later.
@@ -325,7 +342,97 @@ public class TerminalMenu extends AbstractNetworkMenu {
             public Identifier getNoItemIcon() {
                 return InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD;
             }
+
+            // The offhand gets its lock here rather than through lockHeldTerminalSlot's replacement, because this
+            // slot is ours to write and replacing it would throw away the equip call and the shield outline above.
+            @Override
+            public boolean mayPickup(Player player) {
+                return TerminalMenu.this.heldTerminalSlot != Inventory.SLOT_OFFHAND && super.mayPickup(player);
+            }
+
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return TerminalMenu.this.heldTerminalSlot != Inventory.SLOT_OFFHAND && super.mayPlace(stack);
+            }
         });
+    }
+
+    /**
+     * Swaps the hotbar slot holding this screen's Wireless Terminal for one that refuses to give it up.
+     *
+     * <p>A replacement rather than a flag on the slot, because the slot is not ours: {@code addStandardInventorySlots}
+     * builds it in the superclass constructor, before this class's fields exist and so before anything knows the
+     * screen is wireless. Overriding {@code addSlot} to intercept it there was the alternative, and it would have
+     * had to decide the lock from a half-built menu.
+     *
+     * <p>{@link Slot#mayPickup} is the gate, and not {@link #clicked} alone, because it is the one every path
+     * already honours — vanilla's pickup, shift-click, throw, double-click gathering and bundle insertion, the
+     * client's own prediction of all of those, and the inventory mods this has to live beside, which move items
+     * through their own packets and check the same method. {@link #clicked} covers only the two paths that do not
+     * ask it (see {@link #movesHeldTerminal}).
+     */
+    private void lockHeldTerminalSlot() {
+        if (!Inventory.isHotbarSlot(this.heldTerminalSlot)) {
+            return;
+        }
+        for (int index = 0; index < this.slots.size(); index++) {
+            Slot slot = this.slots.get(index);
+            if (slot.container instanceof Inventory && slot.getContainerSlot() == this.heldTerminalSlot) {
+                Slot locked = new HeldTerminalSlot(slot);
+                // What addSlot would have written. The parallel lists vanilla keeps per index are untouched, so
+                // this is the same slot as far as syncing is concerned, and only the pickup answer changes.
+                locked.index = index;
+                this.slots.set(index, locked);
+                return;
+            }
+        }
+    }
+
+    /** A player-inventory slot whose stack stays put: nothing comes out of it and nothing goes into it. */
+    private static final class HeldTerminalSlot extends Slot {
+        private HeldTerminalSlot(Slot replaced) {
+            super(replaced.container, replaced.getContainerSlot(), replaced.x, replaced.y);
+        }
+
+        @Override
+        public boolean mayPickup(Player player) {
+            return false;
+        }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether a click would move this screen's Wireless Terminal by a route {@link Slot#mayPickup} does not guard.
+     *
+     * <p>Two routes. A number key or {@code F} names the terminal's slot as the <em>source</em> of a swap, and
+     * vanilla reads that stack straight out of the inventory without asking any slot — so hovering the dirt and
+     * pressing the terminal's hotbar number would have swapped it out. And while a workstation page is open, a
+     * click on the terminal's own slot is forwarded to the station's copy of the player inventory, whose slots are
+     * plain vanilla ones that will happily hand it over, into an anvil input or a furnace.
+     *
+     * <p>{@code CLONE} is let through: a creative middle-click copies the terminal and moves nothing.
+     */
+    private boolean movesHeldTerminal(int slot, int button, ContainerInput input) {
+        if (this.heldTerminalSlot < 0) {
+            return false;
+        }
+        if (input == ContainerInput.SWAP && button == this.heldTerminalSlot) {
+            return true;
+        }
+        if (input == ContainerInput.CLONE || slot < 0 || slot >= this.slots.size()) {
+            return false;
+        }
+        Slot target = this.slots.get(slot);
+        return target.container instanceof Inventory && target.getContainerSlot() == this.heldTerminalSlot;
+    }
+
+    /** The inventory index the open screen keeps its Wireless Terminal in, or {@code -1}. */
+    int heldTerminalSlot() {
+        return this.heldTerminalSlot;
     }
 
     /** The Crafting Terminal this menu was opened on, server side, or {@code null}. */
@@ -912,7 +1019,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
         RoutingParticles.Batch trails = new RoutingParticles.Batch();
 
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            if (keep.keepsSlot(inventory, slot)) {
+            // The held Wireless Terminal whatever the keep list says: with the hotbar toggle off, this used to
+            // deposit the terminal into the network it was open on, and the screen closed with it inside.
+            if (slot == this.heldTerminalSlot || keep.keepsSlot(inventory, slot)) {
                 continue;
             }
             ItemStack stack = inventory.getItem(slot);
@@ -1264,6 +1373,15 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 || payload.button() < 0 || payload.button() > (quickCraft ? 9 : 2)) {
             return;
         }
+        // The station's own copy of the player inventory is reachable by index from this payload too, and its
+        // slots are vanilla's — so the held terminal's is refused here as well as in clicked (§4.11).
+        if (validSlot && this.heldTerminalSlot >= 0) {
+            Slot stationSlot = this.inlineStation.slots.get(payload.slot());
+            if (stationSlot.container instanceof Inventory
+                    && stationSlot.getContainerSlot() == this.heldTerminalSlot) {
+                return;
+            }
+        }
         this.clickInline(payload.slot(), payload.button(), payload.input(), player);
     }
 
@@ -1312,6 +1430,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     @Override
     public void clicked(int slot, int button, ContainerInput input, Player player) {
+        // First, ahead of the workstation forwarding below, because that forwarding is one of the two routes
+        // this closes.
+        if (this.movesHeldTerminal(slot, button, input)) {
+            return;
+        }
         if (player instanceof ServerPlayer serverPlayer && this.inlineStation != null
                 && !this.inlineStillLinked()) {
             this.closeInlineStation(serverPlayer);
@@ -1558,7 +1681,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
     @Override
     public ItemStack quickMoveStack(Player player, int slotIndex) {
         Slot slot = this.slots.get(slotIndex);
-        if (!slot.hasItem()) {
+        // mayPickup as well as hasItem: vanilla asks it before calling this, but an inventory mod calling this
+        // directly may not, and a deposit here is the one move that puts a held Wireless Terminal in the network.
+        if (!slot.hasItem() || !slot.mayPickup(player)) {
             return ItemStack.EMPTY;
         }
 

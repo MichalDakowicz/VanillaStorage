@@ -501,7 +501,10 @@ public final class NetworkCraftingGrid {
         var inventory = this.player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (!stack.isEmpty() && resource.matches(stack)) {
+            // Never the Wireless Terminal this screen is open on (§4.11). No recipe names a linked one today, so
+            // this is a guard rather than a fix — but a pack recipe that did would pull it into the grid and close
+            // the screen it was filling, which is the same move the slot lock refuses by hand.
+            if (slot != this.menu.heldTerminalSlot() && !stack.isEmpty() && resource.matches(stack)) {
                 stack.shrink(1);
                 if (stack.isEmpty()) {
                     inventory.setItem(slot, ItemStack.EMPTY);

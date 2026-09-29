@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -99,6 +100,28 @@ public class WirelessTerminalItem extends Item {
             }
         }
         return null;
+    }
+
+    /**
+     * The player-inventory index of the stack {@link #heldBy} would find, or {@code -1}.
+     *
+     * <p>Same hands, same order, same "must be linked" rule as {@link #heldBy}, and that agreement is the point:
+     * this is the stack {@code TerminalMenu#stillValid} reads every tick, so it is the one stack the open screen
+     * locks in place. Locking the hand that was <em>used</em> instead would have needed the hand threaded through
+     * every opener — the resize, the backpack strip, the return from a workstation page — and two of those have no
+     * hand at all. Deriving it here also means the client works out the same slot from the same synced inventory,
+     * so its menu refuses the pickup before the server has to, and the terminal never flickers onto the cursor.
+     */
+    public static int heldSlot(Player player) {
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack held = player.getItemInHand(hand);
+            if (held.getItem() instanceof WirelessTerminalItem && linkOf(held) != null) {
+                return hand == InteractionHand.MAIN_HAND
+                        ? player.getInventory().getSelectedSlot()
+                        : Inventory.SLOT_OFFHAND;
+            }
+        }
+        return -1;
     }
 
     /**
