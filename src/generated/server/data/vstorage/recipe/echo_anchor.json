@@ -1,13 +1,16 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "minecraft:echo_shard",
-    "minecraft:echo_shard",
-    "minecraft:echo_shard",
-    "minecraft:echo_shard",
-    "minecraft:amethyst_block",
-    "vstorage:storage_chip"
+  "key": {
+    "A": "minecraft:amethyst_block",
+    "E": "minecraft:echo_shard",
+    "S": "vstorage:storage_chip",
+    "Z": "minecraft:netherite_ingot"
+  },
+  "pattern": [
+    "AEA",
+    "EZE",
+    "ASA"
   ],
   "result": {
     "id": "vstorage:echo_anchor"

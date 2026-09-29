@@ -1,9 +1,17 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "ingredients": [
-    "vstorage:wireless_terminal",
-    "minecraft:crafting_table"
+  "key": {
+    "D": "minecraft:diamond",
+    "P": "minecraft:ender_pearl",
+    "S": "vstorage:storage_chip",
+    "V": "vstorage:crafting_terminal",
+    "Z": "minecraft:netherite_ingot"
+  },
+  "pattern": [
+    "PZP",
+    "DVD",
+    "PSP"
   ],
   "result": {
     "id": "vstorage:wireless_crafting_terminal"

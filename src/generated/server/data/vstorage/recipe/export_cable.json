@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "M": "minecraft:dropper",
+    "R": "minecraft:redstone",
+    "S": "vstorage:storage_chip",
+    "X": "vstorage:cable"
+  },
+  "pattern": [
+    "XRX",
+    "IMI",
+    "XSX"
+  ],
+  "result": {
+    "count": 4,
+    "id": "vstorage:export_cable"
+  }
+}

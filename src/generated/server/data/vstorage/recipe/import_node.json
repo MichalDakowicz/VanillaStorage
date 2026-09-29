@@ -1,9 +1,17 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "minecraft:hopper",
-    "vstorage:storage_chip"
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "I": "minecraft:iron_ingot",
+    "M": "minecraft:hopper",
+    "R": "minecraft:redstone",
+    "S": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "CRC",
+    "IMI",
+    "CSC"
   ],
   "result": {
     "id": "vstorage:import_node"

@@ -10,7 +10,7 @@
   "ingredients": [
     "#vstorage:upgrade_base",
     "vstorage:storage_chip",
-    "minecraft:amethyst_shard"
+    "minecraft:amethyst_block"
   ],
   "result": {
     "id": "vstorage:backpack_terminal_upgrade"

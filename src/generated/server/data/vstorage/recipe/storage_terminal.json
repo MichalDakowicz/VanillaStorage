@@ -2,13 +2,16 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "C": "minecraft:chest",
-    "F": "#minecraft:planks",
-    "K": "vstorage:storage_chip"
+    "C": "minecraft:copper_ingot",
+    "H": "minecraft:chest",
+    "O": "minecraft:comparator",
+    "R": "minecraft:redstone",
+    "S": "vstorage:storage_chip"
   },
   "pattern": [
-    "FCF",
-    "FKF"
+    "CHC",
+    "RSR",
+    "COC"
   ],
   "result": {
     "id": "vstorage:storage_terminal"

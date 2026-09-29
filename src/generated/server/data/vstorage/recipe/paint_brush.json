@@ -1,10 +1,15 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "ingredients": [
-    "minecraft:stick",
-    "minecraft:copper_ingot",
-    "#minecraft:wool"
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "W": "#minecraft:wool",
+    "Z": "minecraft:stick"
+  },
+  "pattern": [
+    "  W",
+    " C ",
+    "Z  "
   ],
   "result": {
     "id": "vstorage:paint_brush"

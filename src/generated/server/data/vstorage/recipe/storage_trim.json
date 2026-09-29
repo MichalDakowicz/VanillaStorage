@@ -2,17 +2,17 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "C": "minecraft:copper_ingot",
-    "N": "minecraft:iron_nugget",
+    "C": "minecraft:copper_block",
+    "N": "minecraft:copper_nugget",
     "R": "minecraft:redstone"
   },
   "pattern": [
-    "CCC",
+    "NCN",
     "CRC",
-    "CN "
+    "NCN"
   ],
   "result": {
-    "count": 8,
+    "count": 4,
     "id": "vstorage:storage_trim"
   }
 }

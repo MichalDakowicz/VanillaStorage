@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "O": "minecraft:comparator",
+    "Q": "minecraft:redstone_block",
+    "S": "vstorage:storage_chip",
+    "V": "vstorage:export_cable",
+    "X": "vstorage:cable"
+  },
+  "pattern": [
+    "XOX",
+    "QVQ",
+    "XSX"
+  ],
+  "result": {
+    "count": 4,
+    "id": "vstorage:stock_cable"
+  }
+}

@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_cable": {
+    "has_copper_ingot": {
       "conditions": {
         "items": [
           {
-            "items": "vstorage:export_cable"
+            "items": "minecraft:copper_ingot"
           }
         ]
       },
@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "vstorage:export_node_from_cable"
+        "recipe": "vstorage:cable"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -21,12 +21,12 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_cable"
+      "has_copper_ingot"
     ]
   ],
   "rewards": {
     "recipes": [
-      "vstorage:export_node_from_cable"
+      "vstorage:cable"
     ]
   }
 }

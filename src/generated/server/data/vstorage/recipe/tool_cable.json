@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "J": "minecraft:iron_block",
+    "S": "vstorage:storage_chip",
+    "T": "minecraft:amethyst_shard",
+    "X": "vstorage:cable"
+  },
+  "pattern": [
+    "XTX",
+    "IJI",
+    "XSX"
+  ],
+  "result": {
+    "count": 4,
+    "id": "vstorage:tool_cable"
+  }
+}

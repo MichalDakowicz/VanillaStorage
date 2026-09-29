@@ -1,11 +1,17 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "vstorage:resonator",
-    "minecraft:diamond_block",
-    "minecraft:amethyst_block",
-    "minecraft:amethyst_block"
+  "key": {
+    "A": "minecraft:amethyst_block",
+    "D": "minecraft:diamond",
+    "S": "vstorage:storage_chip",
+    "Y": "vstorage:resonator",
+    "Z": "minecraft:diamond_block"
+  },
+  "pattern": [
+    "AZA",
+    "DYD",
+    "ASA"
   ],
   "result": {
     "id": "vstorage:beacon_uplink"

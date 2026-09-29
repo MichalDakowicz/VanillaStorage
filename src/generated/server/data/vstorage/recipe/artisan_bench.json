@@ -1,11 +1,17 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "vstorage:crafting_terminal",
-    "minecraft:iron_block",
-    "vstorage:storage_chip",
-    "vstorage:storage_chip"
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "J": "minecraft:iron_block",
+    "M": "minecraft:crafter",
+    "Q": "minecraft:redstone_block",
+    "S": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "CQC",
+    "SMS",
+    "CJC"
   ],
   "result": {
     "id": "vstorage:artisan_bench"

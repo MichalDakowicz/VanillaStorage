@@ -2,7 +2,8 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "vstorage:storage_chip",
-    "minecraft:lapis_lazuli"
+    "minecraft:amethyst_shard",
+    "minecraft:lapis_block"
   ],
   "result": {
     "id": "vstorage:substitution_upgrade"

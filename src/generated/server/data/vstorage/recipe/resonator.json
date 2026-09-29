@@ -1,13 +1,16 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "minecraft:amethyst_block",
-    "minecraft:copper_ingot",
-    "minecraft:copper_ingot",
-    "minecraft:copper_ingot",
-    "minecraft:copper_ingot",
-    "vstorage:storage_chip"
+  "key": {
+    "A": "minecraft:amethyst_block",
+    "C": "minecraft:copper_ingot",
+    "S": "vstorage:storage_chip",
+    "T": "minecraft:amethyst_shard"
+  },
+  "pattern": [
+    "CTC",
+    "TAT",
+    "CSC"
   ],
   "result": {
     "id": "vstorage:resonator"

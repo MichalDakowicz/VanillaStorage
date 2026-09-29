@@ -1,11 +1,17 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "minecraft:iron_block",
-    "vstorage:storage_chip",
-    "vstorage:storage_chip",
-    "minecraft:redstone_block"
+  "key": {
+    "A": "minecraft:amethyst_block",
+    "B": "minecraft:copper_block",
+    "D": "minecraft:diamond",
+    "Q": "minecraft:redstone_block",
+    "S": "vstorage:storage_chip"
+  },
+  "pattern": [
+    "SDS",
+    "QBQ",
+    "SAS"
   ],
   "result": {
     "id": "vstorage:network_hub"

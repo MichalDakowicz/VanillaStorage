@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "B": "minecraft:copper_block",
+    "H": "minecraft:chest",
+    "S": "vstorage:storage_chip",
+    "X": "vstorage:cable"
+  },
+  "pattern": [
+    "XBX",
+    "HSH",
+    "XBX"
+  ],
+  "result": {
+    "count": 8,
+    "id": "vstorage:link_cable"
+  }
+}
