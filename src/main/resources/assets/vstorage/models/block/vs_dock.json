@@ -141,7 +141,7 @@
       "to": [13.5, 2, 2.5],
       "faces": {
         "up": { "uv": [2, 0, 13, 2], "texture": "#rim", "tintindex": 0 },
-        "north": { "texture": "#copper", "tintindex": 0 },
+        "north": { "uv": [2, 0, 13, 1], "texture": "#rim", "tintindex": 0 },
         "south": { "uv": [2, 0, 13, 1], "texture": "#rim", "tintindex": 0 },
         "west": { "texture": "#copper", "tintindex": 0 },
         "east": { "texture": "#copper", "tintindex": 0 }

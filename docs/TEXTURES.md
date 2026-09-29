@@ -294,7 +294,7 @@ wall could be walked through. `noOcclusion` stays, since a tray does not fill it
 | File                        | Where                                   | Tinted | Notes                                                        |
 | --------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------ |
 | `block/base/interior.png`   | the walls' outer faces; the floor plate's edges | yes | the copper frame; the borderless field, so no stray frame lines |
-| `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's lit lip on both pixels — the light edge the lining's border turns down from |
+| `block/dock/rim.png`        | every wall top; all of the front ledge  | yes    | the base coat's lit lip on both pixels — the light edge the lining's border turns down from |
 | `block/dock/leather.png`    | the floor's top and every wall's inner face | no | **hand-drawn** — `tools/generate_dock.py` never writes it; where each face samples it is `docs/dock-leather-map.png` |
 | `block/dock/lining_back.png` | a skin over the back wall's leather    | yes    | the lining's two-pixel border along the back wall's top, turning down its exposed sides |
 | `block/dock/lining_side.png` | skins over both side walls' leather    | yes    | the border along the stepped top, round the step and down the front edge; the posts are all border |
