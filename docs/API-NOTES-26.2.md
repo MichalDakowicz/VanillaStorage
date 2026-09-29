@@ -1757,3 +1757,42 @@ whose bounds it intersects* (or one layer up if the previous element's bounds co
 either order, but a `fill` submitted after an intersecting `item` is in a higher node and draws over the icon. That
 is what makes "darken the icon of a pressed tab" one `fill` after `graphics.item`, with no `nextStratum` — which
 would lift everything submitted after it for the rest of the frame, not just the wash.
+
+## 49. Which container clicks ask `Slot.mayPickup`, and the swap that does not
+
+Checked against the 26.2 sources (`AbstractContainerMenu#doClick`, `Slot`, `Inventory`, `PlayerEquipment`,
+`GameTestHelper`). The facts the held Wireless Terminal's slot lock rests on (`TerminalMenu#movesHeldTerminal`,
+`HeldTerminalSlot`).
+
+`ContainerInput` is 26.2's name for the old `ClickType`: `PICKUP, QUICK_MOVE, SWAP, CLONE, THROW, QUICK_CRAFT,
+PICKUP_ALL`.
+
+**`mayPickup` gates almost everything.** `PICKUP` checks it before taking or swapping with the cursor;
+`QUICK_MOVE` returns before calling `quickMoveStack` when it is false; `THROW` and `PICKUP_ALL` go through
+`Slot#safeTake` → `tryRemove`, which returns empty when it is false; a bundle on the cursor takes through
+`safeTake` too. `allowModification` is `mayPickup && mayPlace(getItem())`.
+
+**`SWAP` does not ask it of the source.** A number key or `F` arrives as `SWAP` with `buttonNum` 0–8 or 40, and
+vanilla reads the source with `inventory.getItem(buttonNum)` directly — only the *hovered* slot's `mayPickup` and
+`mayPlace` are consulted. So a slot that refuses pickup is still emptied by hovering an empty slot elsewhere and
+pressing its hotbar number. Close it in `clicked`: refuse `SWAP` whose `button` is the protected inventory index.
+
+```java
+// net.minecraft.world.entity.player.Inventory
+public static final int INVENTORY_SIZE = 36;
+public static final int SLOT_OFFHAND = 40;
+public int getSelectedSlot()                 // the field is private; setSelectedSlot throws off the hotbar
+public static boolean isHotbarSlot(int slot)
+// net.minecraft.world.entity.player.PlayerEquipment — MAINHAND is inventory.getSelectedItem(), so
+// getItemInHand(MAIN_HAND) is always hotbar slot getSelectedSlot()
+```
+
+**Slots are replaceable after the fact.** `addSlot` writes `slot.index = slots.size()` and appends to three
+parallel lists (`slots`, `lastSlots`, `remoteSlots`); only `slots` holds the `Slot` object. `slots.set(i, s)` with
+`s.index = i` changes the slot's behaviour without disturbing sync — the way to lock a slot that
+`addStandardInventorySlots` built in a superclass constructor. `Slot.x`/`y` and `container` are public finals.
+
+**A mock player for driving a menu in a gametest.** `GameTestHelper#makeMockServerPlayer(GameType)` returns a
+`ServerPlayer` (typed `Player`) that is not in the player list; `makeMockServerPlayerInLevel()` is
+`@Deprecated(forRemoval = true)`. A menu can be constructed against its inventory directly and driven with
+`menu.clicked(slot, button, input, player)` — attachments (`setData`) work on it.

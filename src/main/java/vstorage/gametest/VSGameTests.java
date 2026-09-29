@@ -4,15 +4,28 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import vstorage.VanillaStorage;
+import vstorage.menu.TerminalMenu;
 import vstorage.network.NetworkGraphData;
 import vstorage.network.graph.NetworkStatus;
+import vstorage.network.payload.TerminalActionPayload;
+import vstorage.registry.VSAttachments;
 import vstorage.registry.VSBlocks;
+import vstorage.registry.VSDataComponents;
+import vstorage.registry.VSItems;
 import vstorage.routing.NetworkRouter;
+import vstorage.settings.KeepList;
+import vstorage.settings.TerminalLayout;
+import vstorage.wireless.WirelessLink;
 
 /**
  * The mod's gametests: the things that need a real world and cannot be asserted without one.
@@ -67,6 +80,7 @@ public final class VSGameTests {
         TESTS.register("extract_leaves_reserve", () -> VSGameTests::extractLeavesReserve);
         TESTS.register("cutting_a_cable_splits_the_network", () -> VSGameTests::cuttingACableSplitsTheNetwork);
         TESTS.register("tool_link_only_lists_real_station", () -> VSGameTests::toolLinkOnlyListsRealStation);
+        TESTS.register("held_wireless_terminal_stays_put", () -> VSGameTests::heldWirelessTerminalStaysPut);
     }
 
     private VSGameTests() {}
@@ -246,6 +260,97 @@ public final class VSGameTests {
             return;
         }
         helper.succeed();
+    }
+
+    /**
+     * §4.11 — the Wireless Terminal a screen is open on cannot be moved out of its slot from that screen.
+     *
+     * <p>Here rather than in JUnit because the lock is nothing but slots: which paths ask {@code mayPickup} and
+     * which read the inventory directly is vanilla's code, and only a real menu clicked through vanilla's
+     * {@code clicked} shows whether every route is closed. Five gestures a player has — pick it up, shift-click it
+     * into the network, throw it, hover something else and press its hotbar number, hover it and press the
+     * offhand key — and then Deposit All with every keep toggle off.
+     *
+     * <p><b>Deposit All is also the control.</b> It has to move the dirt, and that proves two things the
+     * refusals alone could not: that the screen's reach check passed (every action is refused on a menu that is
+     * not valid, which would make five refusals pass for the wrong reason), and that the lock takes one slot
+     * rather than the whole inventory.
+     */
+    private static void heldWirelessTerminalStaysPut(GameTestHelper helper) {
+        BlockPos chest = new BlockPos(3, 1, 2);
+        Network network = buildNetwork(helper, chest);
+        // A Resonator on the hub, so a player standing there is in reach and the menu is valid.
+        helper.setBlock(new BlockPos(1, 2, 1), VSBlocks.RESONATOR.get());
+        network.data().flushPendingUpdates();
+        reindex(helper, network);
+
+        ServerLevel level = helper.getLevel();
+        BlockPos hub = BlockPos.of(network.hubPos());
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        player.setPos(hub.getX() + 0.5, hub.getY() + 1.0, hub.getZ() + 0.5);
+
+        Inventory inventory = player.getInventory();
+        ItemStack terminal = new ItemStack(VSItems.WIRELESS_TERMINAL.get());
+        terminal.set(VSDataComponents.WIRELESS_LINK.get(), WirelessLink.of(level.dimension(), hub));
+        inventory.setSelectedSlot(0);
+        inventory.setItem(0, terminal);
+        inventory.setItem(9, new ItemStack(Items.DIRT, 16));
+        // Every keep toggle off, so Deposit All would take the hotbar — and with it the terminal.
+        player.setData(VSAttachments.KEEP_LIST.get(), new KeepList(false, false, false, java.util.Set.of()));
+
+        TerminalMenu menu = new TerminalMenu(
+                1, inventory, hub, TerminalLayout.DEFAULT, false, true, level.dimension(), false);
+        if (!menu.stillValid(player)) {
+            helper.fail("setup: a player on the hub with a Resonator is not in wireless reach");
+            return;
+        }
+
+        int terminalSlot = menuSlotOf(menu, 0);
+        int dirtSlot = menuSlotOf(menu, 9);
+        String[] gestures = {"picking it up", "shift-clicking it", "throwing it", "its hotbar key", "the offhand key"};
+        Runnable[] attempts = {
+            () -> menu.clicked(terminalSlot, 0, ContainerInput.PICKUP, player),
+            () -> menu.clicked(terminalSlot, 0, ContainerInput.QUICK_MOVE, player),
+            () -> menu.clicked(terminalSlot, 1, ContainerInput.THROW, player),
+            // Hovering the dirt and pressing 1 names the terminal as the swap's source, not its target.
+            () -> menu.clicked(dirtSlot, 0, ContainerInput.SWAP, player),
+            () -> menu.clicked(terminalSlot, Inventory.SLOT_OFFHAND, ContainerInput.SWAP, player),
+        };
+        for (int i = 0; i < attempts.length; i++) {
+            attempts[i].run();
+            if (!inventory.getItem(0).is(VSItems.WIRELESS_TERMINAL.get()) || !menu.getCarried().isEmpty()) {
+                helper.fail("the held wireless terminal moved by " + gestures[i]);
+                return;
+            }
+        }
+        if (!inventory.getItem(9).is(Items.DIRT)) {
+            helper.fail("the hotbar-key swap moved the dirt it was pressed over");
+            return;
+        }
+
+        menu.handle(new TerminalActionPayload(
+                menu.containerId, TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false));
+        if (!inventory.getItem(0).is(VSItems.WIRELESS_TERMINAL.get())) {
+            helper.fail("Deposit All took the held wireless terminal");
+            return;
+        }
+        if (!inventory.getItem(9).isEmpty() || countIn(helper, chest, Items.DIRT) != 16) {
+            helper.fail("Deposit All did not deposit the dirt, so the refusals above prove nothing: "
+                    + inventory.getItem(9).getCount() + " left in the pack, "
+                    + countIn(helper, chest, Items.DIRT) + " in the chest");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** The menu index of the slot showing one player-inventory index. */
+    private static int menuSlotOf(TerminalMenu menu, int inventorySlot) {
+        for (net.minecraft.world.inventory.Slot slot : menu.slots) {
+            if (slot.container instanceof Inventory && slot.getContainerSlot() == inventorySlot) {
+                return slot.index;
+            }
+        }
+        throw new IllegalStateException("no slot for inventory index " + inventorySlot);
     }
 
     /**
