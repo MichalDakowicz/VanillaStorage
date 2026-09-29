@@ -35,6 +35,7 @@ import vstorage.menu.TerminalMenu;
 import vstorage.network.graph.NetworkStatus;
 import vstorage.network.payload.ReserveWarningPayload;
 import vstorage.network.payload.KeepListPayload;
+import vstorage.network.payload.KeepMarkPayload;
 import vstorage.network.payload.TerminalActionPayload;
 import vstorage.network.payload.TerminalLayoutPayload;
 import vstorage.network.payload.StationInlineClickPayload;
@@ -2015,8 +2016,10 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             this.clickCell(this.visible.get(index), event.button(), event.hasShiftDown());
             return true;
         }
-        // §7 — right-clicking one of your own slots pins that item: "this always stays with me". The gesture
-        // is on the inventory rather than on the grid because a pin is a statement about your pack.
+        // §7 — shift-right-clicking one of your own slots keeps that stack: "this always stays with me". The
+        // gesture is on the inventory rather than on the grid because a pin is a statement about your pack. It
+        // sends the slot, not the item: this used to send a keep list with the item's type toggled, which kept
+        // every stack of that type — see VSDataComponents#KEPT.
         Slot slot = this.getHoveredSlot();
         // Only over your own inventory: a Crafting Terminal's nine input slots are hovered slots too (§4.5), and
         // pinning "this always stays with me" from a workbench slot means nothing while swallowing the click
@@ -2027,7 +2030,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 && event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
                 && this.minecraft != null
                 && this.minecraft.hasShiftDown()) {
-            this.sendKeepList(this.menu.keepList().togglePin(slot.getItem().getItem()));
+            ClientPacketDistributor.sendToServer(new KeepMarkPayload(this.menu.containerId, slot.index));
             return true;
         }
 

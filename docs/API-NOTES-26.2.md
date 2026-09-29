@@ -1796,3 +1796,37 @@ parallel lists (`slots`, `lastSlots`, `remoteSlots`); only `slots` holds the `Sl
 `ServerPlayer` (typed `Player`) that is not in the player list; `makeMockServerPlayerInLevel()` is
 `@Deprecated(forRemoval = true)`. A menu can be constructed against its inventory directly and driven with
 `menu.clicked(slot, button, input, player)` — attachments (`setData`) work on it.
+
+## 50. A marker component on a stack, and what syncs it
+
+Checked against the 26.2 sources (`DataComponents`, `net.minecraft.util.Unit`, `AbstractContainerMenu`,
+`GameTestHelper`) while moving the keep list's per-item pin onto the stack (`VSDataComponents#KEPT`, OVERVIEW §7).
+
+**A presence-only component is `Unit`.** Vanilla's own flags are registered exactly this way:
+
+```java
+// net.minecraft.util.Unit — an enum with one constant
+public static final Codec<Unit> CODEC = MapCodec.unitCodec(INSTANCE);
+public static final StreamCodec<ByteBuf, Unit> STREAM_CODEC = StreamCodec.unit(INSTANCE);
+// net.minecraft.core.component.DataComponents
+UNBREAKABLE = register("unbreakable", b -> b.persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC));
+GLIDER      = register("glider",      b -> b.persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC));
+CREATIVE_SLOT_LOCK = register("creative_slot_lock", b -> b.networkSynchronized(Unit.STREAM_CODEC)); // not saved
+```
+
+`StreamCodec<ByteBuf, Unit>` satisfies `networkSynchronized`'s `? super RegistryFriendlyByteBuf` bound, so the
+same two calls work from `DeferredRegister.DataComponents#registerComponentType`. Set it with
+`stack.set(type, Unit.INSTANCE)`, test with `stack.has(type)`, clear with `stack.remove(type)`.
+`ItemResource#has(DataComponentType)` exists too.
+
+**Changing a component in place is enough to sync a menu slot.** `broadcastChanges` →
+`triggerSlotListeners` compares the slot's last copy with `ItemStack.matches`, which includes components, so
+mutating the stack a slot holds (no `slot.set`) reaches the client on the next broadcast. No slot replacement is
+needed, so a locked slot (§49) is marked the same way as any other.
+
+**A mock server player has no connection.** `makeMockServerPlayer` builds a `ServerPlayer` that never went
+through `placeNewPlayer`, so `player.connection` is `null` and `PacketDistributor.sendToPlayer` throws an NPE
+inside a menu handler under test. The deprecated `makeMockServerPlayerInLevel()` wires a `Connection` over an
+`EmbeddedChannel` and places the player (always creative). The mod's answer was not to use it: a handler that
+needs to tell the client something clears the menu's "already sent" flag and lets the next `broadcastChanges`
+send it, and a gametest never broadcasts.

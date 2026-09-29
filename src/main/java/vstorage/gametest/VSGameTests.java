@@ -81,6 +81,7 @@ public final class VSGameTests {
         TESTS.register("cutting_a_cable_splits_the_network", () -> VSGameTests::cuttingACableSplitsTheNetwork);
         TESTS.register("tool_link_only_lists_real_station", () -> VSGameTests::toolLinkOnlyListsRealStation);
         TESTS.register("held_wireless_terminal_stays_put", () -> VSGameTests::heldWirelessTerminalStaysPut);
+        TESTS.register("kept_mark_keeps_one_stack", () -> VSGameTests::keptMarkKeepsOneStack);
     }
 
     private VSGameTests() {}
@@ -338,6 +339,94 @@ public final class VSGameTests {
             helper.fail("Deposit All did not deposit the dirt, so the refusals above prove nothing: "
                     + inventory.getItem(9).getCount() + " left in the pack, "
                     + countIn(helper, chest, Items.DIRT) + " in the chest");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /**
+     * §7 — the pin gesture keeps the one stack it was made on, not every stack of that item.
+     *
+     * <p>The reported bug, pinned: two identical diamond swords, one shift-right-clicked, and Deposit All took
+     * neither, because the keep list stored the type. Now it must take exactly the other one. Identical on
+     * purpose — two swords that differed in enchantments would pass under a component-matching fix too, and that
+     * fix was rejected because it forgets the item the first time it takes damage.
+     *
+     * <p>Also the conversion of a type pin from before the mark: the gesture on one of two torch stacks must
+     * leave that stack kept and let its sibling go. And the control that makes the refusals mean something:
+     * clicked again, the sword is unmarked and the next Deposit All takes it.
+     *
+     * <p>A gametest rather than JUnit because the mark is an item component, and a stack cannot carry one
+     * without the registries a live server bootstraps.
+     */
+    private static void keptMarkKeepsOneStack(GameTestHelper helper) {
+        BlockPos chest = new BlockPos(3, 1, 2);
+        Network network = buildNetwork(helper, chest);
+        // The same wireless setup as the test above: a Resonator on the hub puts a player standing there in reach.
+        helper.setBlock(new BlockPos(1, 2, 1), VSBlocks.RESONATOR.get());
+        network.data().flushPendingUpdates();
+        reindex(helper, network);
+
+        ServerLevel level = helper.getLevel();
+        BlockPos hub = BlockPos.of(network.hubPos());
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        player.setPos(hub.getX() + 0.5, hub.getY() + 1.0, hub.getZ() + 0.5);
+
+        Inventory inventory = player.getInventory();
+        ItemStack terminal = new ItemStack(VSItems.WIRELESS_TERMINAL.get());
+        terminal.set(VSDataComponents.WIRELESS_LINK.get(), WirelessLink.of(level.dimension(), hub));
+        inventory.setSelectedSlot(0);
+        inventory.setItem(0, terminal);
+        inventory.setItem(9, new ItemStack(Items.DIAMOND_SWORD));
+        inventory.setItem(10, new ItemStack(Items.DIAMOND_SWORD));
+        inventory.setItem(11, new ItemStack(Items.TORCH, 16));
+        inventory.setItem(12, new ItemStack(Items.TORCH, 16));
+        // Toggles on, so only the main inventory is in play; torches pinned the old way, by type.
+        player.setData(VSAttachments.KEEP_LIST.get(),
+                new KeepList(true, true, true, java.util.Set.of(Items.TORCH)));
+
+        TerminalMenu menu = new TerminalMenu(
+                1, inventory, hub, TerminalLayout.DEFAULT, false, true, level.dimension(), false);
+        if (!menu.stillValid(player)) {
+            helper.fail("setup: a player on the hub with a Resonator is not in wireless reach");
+            return;
+        }
+
+        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 9)));
+        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 11)));
+        if (player.getData(VSAttachments.KEEP_LIST.get()).pins().contains(Items.TORCH)) {
+            helper.fail("marking a stack of a type-pinned item left the type pin in place");
+            return;
+        }
+        menu.handle(new TerminalActionPayload(
+                menu.containerId, TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false));
+
+        if (!KeepList.marked(inventory.getItem(9))) {
+            helper.fail("the marked sword was deposited, or lost its mark");
+            return;
+        }
+        if (!inventory.getItem(10).isEmpty() || countIn(helper, chest, Items.DIAMOND_SWORD) != 1) {
+            helper.fail("the unmarked twin of a kept sword was not deposited — the lock is still by type");
+            return;
+        }
+        if (!KeepList.marked(inventory.getItem(11)) || inventory.getItem(11).getCount() != 16) {
+            helper.fail("the torch stack converted from a type pin was not kept");
+            return;
+        }
+        if (!inventory.getItem(12).isEmpty() || countIn(helper, chest, Items.TORCH) != 16) {
+            helper.fail("the other torch stack stayed: the old type pin is still keeping it");
+            return;
+        }
+
+        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 9)));
+        if (KeepList.marked(inventory.getItem(9))) {
+            helper.fail("the gesture did not take the mark back off");
+            return;
+        }
+        menu.handle(new TerminalActionPayload(
+                menu.containerId, TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false));
+        if (!inventory.getItem(9).isEmpty() || countIn(helper, chest, Items.DIAMOND_SWORD) != 2) {
+            helper.fail("an unmarked sword was still kept after the mark came off");
             return;
         }
         helper.succeed();

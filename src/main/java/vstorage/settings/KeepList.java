@@ -15,6 +15,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import vstorage.registry.VSDataComponents;
 import vstorage.registry.VSTags;
 
 /**
@@ -22,17 +23,22 @@ import vstorage.registry.VSTags;
  *
  * <p>Quick deposit is the most destructive-feeling button in the mod — one key and your inventory is gone into
  * the network — so the rule that stops it taking your pickaxe has to be something you can see and control
- * rather than a heuristic. Three toggles cover the cases everyone wants (hotbar, armour, offhand), per-item
- * pins cover "this particular thing stays with me", and {@code vstorage:never_deposit} lets a pack author add
- * items that must never move for reasons of their own.
+ * rather than a heuristic. Three toggles cover the cases everyone wants (hotbar, armour, offhand), a mark on
+ * the stack covers "this particular thing stays with me", and {@code vstorage:never_deposit} lets a pack author
+ * add items that must never move for reasons of their own.
  *
  * <p>Per player, on a data attachment, for the same reason the terminal layout is (§14 2.4): it is a statement
- * about how you play, not about a block.
+ * about how you play, not about a block. <b>The per-item half is the exception</b> — it lives on the stack as
+ * {@link VSDataComponents#KEPT}, because "this one" is a fact about an item and not about a player. See that
+ * component for the bug that moved it.
  *
  * @param keepHotbar  keep everything in the hotbar
  * @param keepOffhand keep whatever is in the offhand
  * @param keepArmour  keep worn armour
- * @param pins        item types that always stay, wherever they are
+ * @param pins        item types pinned before the mark existed. Still honoured, so nothing a player already
+ *                    protected goes into the network the day this changed; never added to any more. The pin
+ *                    gesture on a stack of a pinned type removes the type and marks that one stack, so the old
+ *                    pins drain away as they are touched — see {@code TerminalMenu#handle(KeepMarkPayload)}
  */
 public record KeepList(boolean keepHotbar, boolean keepOffhand, boolean keepArmour, Set<Item> pins) {
 
@@ -92,29 +98,33 @@ public record KeepList(boolean keepHotbar, boolean keepOffhand, boolean keepArmo
         return new KeepList(this.keepHotbar, this.keepOffhand, keep, this.pins);
     }
 
-    /** Adds or removes a pin — one gesture, one message, whichever way it goes. */
-    public KeepList togglePin(Item item) {
+    /**
+     * Drops one legacy type pin.
+     *
+     * <p>There is no way to add one any more. This used to be {@code togglePin(Item)}, which was the bug: the
+     * gesture named a stack and the list stored its type.
+     */
+    public KeepList withoutPin(Item item) {
         Set<Item> next = new LinkedHashSet<>(this.pins);
-        if (!next.remove(item)) {
-            next.add(item);
-        }
+        next.remove(item);
         return new KeepList(this.keepHotbar, this.keepOffhand, this.keepArmour, next);
     }
 
-    public boolean isPinned(Item item) {
-        return this.pins.contains(item);
+    /** Whether this one stack carries the keep mark (§7). Says nothing about the toggles or the tag. */
+    public static boolean marked(ItemStack stack) {
+        return stack.has(VSDataComponents.KEPT.get());
     }
 
     /**
      * Whether one stack stays with the player.
      *
-     * <p>The tag is checked here rather than at the call site so every path that deposits in bulk — the
-     * terminal's quick deposit now, the backpack strip later (§9.1) — obeys the same rule without having to
-     * remember to.
+     * <p>The mark and the tag are checked here rather than at the call site so every path that deposits in bulk
+     * — the terminal's quick deposit, the station panel's, the backpack strip's (§9.1) — obeys the same rule
+     * without having to remember to.
      */
     public boolean keeps(ItemStack stack) {
         return !stack.isEmpty()
-                && (this.pins.contains(stack.getItem()) || stack.is(VSTags.Items.NEVER_DEPOSIT));
+                && (marked(stack) || this.pins.contains(stack.getItem()) || stack.is(VSTags.Items.NEVER_DEPOSIT));
     }
 
     /**
@@ -145,6 +155,8 @@ public record KeepList(boolean keepHotbar, boolean keepOffhand, boolean keepArmo
     }
 
     public boolean keeps(ItemResource resource) {
-        return this.pins.contains(resource.getItem()) || resource.is(VSTags.Items.NEVER_DEPOSIT);
+        return resource.has(VSDataComponents.KEPT.get())
+                || this.pins.contains(resource.getItem())
+                || resource.is(VSTags.Items.NEVER_DEPOSIT);
     }
 }

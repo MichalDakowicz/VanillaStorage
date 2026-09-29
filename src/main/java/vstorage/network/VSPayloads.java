@@ -28,6 +28,7 @@ import vstorage.network.payload.GroupEditPayload;
 import vstorage.network.payload.CosmeticSyncPayload;
 import vstorage.network.payload.HubSyncPayload;
 import vstorage.network.payload.KeepListPayload;
+import vstorage.network.payload.KeepMarkPayload;
 import vstorage.network.payload.NetworkItemListPayload;
 import vstorage.network.payload.NetworkItemQueryPayload;
 import vstorage.network.payload.NodeSettingsPayload;
@@ -182,6 +183,12 @@ public final class VSPayloads {
                         .ifPresent(menu -> menu.handle(payload)),
                 (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applyKeepList(payload.keepList())));
+        // One way only: the answer to a mark is the slot's own stack changing, which the menu already syncs.
+        registrar.playToServer(
+                KeepMarkPayload.TYPE,
+                KeepMarkPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.handle(payload)));
         registrar.playToClient(
                 TerminalSyncPayload.TYPE,
                 TerminalSyncPayload.STREAM_CODEC,

@@ -502,7 +502,8 @@ The bench can also act as a network node, for players who want a mob-farm loot p
 - Requires a filter — an empty filter salvages nothing, ever.
 - Durability threshold slider ("only below 10% remaining").
 - Hard refusals no filter can override: enchanted, renamed, trimmed, damage-0 items, anything in the
-  unsalvageable tag, anything pinned by your keep list (§7), and any backpack (§4.15 is manual-only).
+  unsalvageable tag, any stack carrying your keep list's mark or in `vstorage:never_deposit` (§7), and any
+  backpack (§4.15 is manual-only).
 - Redstone modes and a per-block on/off switch.
 
 ### 4.15 Uncrafting by tier — backpacks and other upgrade chains
@@ -941,8 +942,13 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 - **Quick deposit** (`Space`): dumps your inventory into the network through the routing rules —
   and respects a **Keep List** you control:
   - Always-keep toggles: hotbar, offhand, armour, and anything in `vstorage:never_deposit`.
-  - Per-item pins: right-click an inventory slot in the terminal to pin/unpin ("always stays with
-    me"), stored per player, shown with a small lock icon.
+  - Per-stack pins: shift-right-click a stack in your inventory in the terminal to keep/release it
+    ("always stays with me"), shown with a small lock corner and a line in the item's tooltip.
+    **The mark is on the stack** (`vstorage:kept`), not a list of item types on the player: pinning
+    one enchanted sword used to keep every diamond sword. The mark follows that one stack anywhere and
+    survives wear; the cost is that a kept stack no longer stacks with unkept copies, and it keeps its
+    mark if you move it into a chest or the network by hand. Type pins saved before the change are still
+    honoured; the gesture on one converts it into a mark on that stack and releases the rest.
   - **From a backpack:** deposits everything *except* what the backpack's own memory slots claim,
     so an adventuring loadout refills itself and the loot goes to the network. Works from the
     Sophisticated backpack UI too (§9).
