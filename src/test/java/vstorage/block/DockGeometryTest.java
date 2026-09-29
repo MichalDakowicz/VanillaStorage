@@ -36,18 +36,23 @@ class DockGeometryTest {
                 double[] box = new double[6];
                 String[] from = matcher.group(1).split(",");
                 String[] to = matcher.group(2).split(",");
+                boolean flat = false;
                 for (int i = 0; i < 3; i++) {
                     box[i] = Double.parseDouble(from[i].trim());
                     box[i + 3] = Double.parseDouble(to[i].trim());
+                    flat |= box[i] == box[i + 3];
                 }
-                boxes.add(box);
+                // The lining's border skins are planes: something to draw on, not something to bump into.
+                if (!flat) {
+                    boxes.add(box);
+                }
             }
             return boxes;
         }
     }
 
     @Test
-    void everyModelElementIsACollisionBoxAndNothingElseIs() throws IOException {
+    void everySolidModelElementIsACollisionBoxAndNothingElseIs() throws IOException {
         List<double[]> model = modelBoxes();
         assertEquals(model.size(), DockGeometry.BOXES.length);
         for (int i = 0; i < model.size(); i++) {

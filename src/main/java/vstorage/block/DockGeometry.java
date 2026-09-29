@@ -3,12 +3,15 @@ package vstorage.block;
 /**
  * The Backpack Dock's boxes, in sixteenths, facing north (OVERVIEW §4.9).
  *
- * <p><b>These are the model's elements, one for one</b> — {@code models/block/vs_dock.json}, written by
+ * <p><b>These are the model's solid elements, one for one</b> — {@code models/block/vs_dock.json}, written by
  * {@code tools/generate_dock.py} from the user's Blockbench file, which prints this list. {@code DockGeometryTest}
  * reads the model back and fails if the two disagree. That test is the point of the class: the dock's shape used to
  * be written by hand for the first bracket model (a full sixteen-pixel plate three pixels deep, two arms and a shelf)
  * and was never rewritten when the model was, so the outline stood on the wrong side, was the wrong size, and the
  * real back wall could be walked through.
+ *
+ * <p>The model also carries flat skins in front of the leather, which hold the lining's copper border; they have no
+ * volume, the test skips them, and they are not here.
  *
  * <p>Model space is {@code FACING=NORTH}: the opening, with its low ledge, is at −Z towards the player who placed it,
  * and the tall back wall is at +Z against the wall behind. The blockstate turns it for the other facings.

@@ -591,13 +591,13 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 > §4.9 — one container item, on the network, and visibly in it.
 
-|               |                                                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Chips**     | 1                                                                                                               |
-| **Model**     | `vs_dock` — a tray: floor, three walls, a low front ledge, an iron connector                                    |
-| **Overlay**   | _none_ — the pack stands on the connector                                                                       |
-| **Textures**  | `block/base/interior.png` + `block/dock/rim.png` (tinted), `block/dock/leather.png`, `block/dock/connector.png` |
-| **Slim form** | none                                                                                                            |
+|               |                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chips**     | 1                                                                                                                                           |
+| **Model**     | `vs_dock` — a tray: floor, three walls, a low front ledge, an iron connector                                                                |
+| **Overlay**   | _none_ — the pack stands on the connector                                                                                                   |
+| **Textures**  | `block/base/interior.png` + `block/dock/rim.png` + `block/dock/lining_*.png` (tinted), `block/dock/leather.png`, `block/dock/connector.png` |
+| **Slim form** | none                                                                                                                                        |
 
 **Shaped** · `recipe/backpack_dock.json`
 

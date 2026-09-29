@@ -15,13 +15,13 @@ join itself (§8.6):
 
 |                | Round 3 | After §8.2 | After §8.1 | **Now** |
 | -------------- | ------- | ---------- | ---------- | -------------- |
-| Block textures | 405     | 27         | 17         | **36**         |
+| Block textures | 405     | 27         | 17         | **38**         |
 | Block models   | 255     | 17         | 23         | **34 generated + 1 cable item** |
 | Templates      | 3       | 3          | 8          | **10**         |
 | Recipes        | ~90     | 30         | 43         | **45**         |
 
-The 36 block textures are five connected base-coat tiles, six copper building tiles,
-a narrow Rack frame, the cable collar, five cable role bands, three Backpack Dock parts, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
+The 38 block textures are five connected base-coat tiles, six copper building tiles,
+a narrow Rack frame, the cable collar, five cable role bands, five Backpack Dock parts, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
 and joins adjacent full blocks and double slabs into one outline. Half slabs and Stairs use the matching borderless center field
 on vanilla geometry. They carry no network state.
 
@@ -296,6 +296,8 @@ wall could be walked through. `noOcclusion` stays, since a tray does not fill it
 | `block/base/interior.png`   | the walls' outer faces; the floor plate's edges | yes | the copper frame; the borderless field, so no stray frame lines |
 | `block/dock/rim.png`        | the top of every wall piece             | yes    | the base coat's two-pixel border: lit lip on a wall's outer pixel, dark groove on its inner one |
 | `block/dock/leather.png`    | the floor's top and every wall's inner face | no | **hand-drawn** — `tools/generate_dock.py` never writes it; where each face samples it is `docs/dock-leather-map.png` |
+| `block/dock/lining_back.png` | a skin over the back wall's leather    | yes    | the lining's two-pixel border along the back wall's top, turning down its exposed sides |
+| `block/dock/lining_side.png` | skins over both side walls' leather    | yes    | the border along the stepped top, round the step and down the front edge; the posts are all border |
 | `block/dock/connector.png`  | the raised square in the floor          | no     | a hopper head in vanilla's hopper palette; the pack stands on it |
 
 **Seen from above, the tray is a base-coat face**: every wall is two pixels thick, and its top is the base coat's
@@ -303,6 +305,13 @@ two-pixel border — lit lip outside, dark groove inside — with the leather wh
 and the leather faces are the only ones with UVs of their own, shifted half a texel along their horizontal axis: the
 dock is built on half pixels, and position-derived sampling would have drawn each one-pixel line, and each hand-drawn
 leather pixel, as two half-pixel smears. Everything else samples its texture at its own position.
+
+**The leather is framed by a border of its own on every wall** — lip at the edge, groove inside, then leather,
+the base coat's rule (a Chebyshev-distance band, so inside corners mitre) applied to each wall's inner silhouette.
+It follows every edge that meets air: the top, the side walls' step, and their front edge; the floor and the back
+wall are not edges. It is drawn on zero-thickness skins 0.03 in front of the leather, cutout and tinted, so the
+leather under it stays the user's untouched sprite. The one-pixel front ledge has no skin: its inner face is the
+rim's lip, because it samples the same row of any back sprite as the foot of the back wall does.
 
 **The leather is the user's to draw.** It is sampled the way a full block's faces would be — on a wall's inner face
 the top of the sprite is the top of the wall — so the parts overlap on the sprite, and `docs/dock-leather-map.png`
