@@ -1,6 +1,9 @@
 {
   "values": [
     "vstorage:storage_trim",
+    "vstorage:base_coat_block",
+    "vstorage:base_coat_slab",
+    "vstorage:base_coat_stairs",
     "vstorage:storage_link",
     "vstorage:network_hub",
     "vstorage:import_node",

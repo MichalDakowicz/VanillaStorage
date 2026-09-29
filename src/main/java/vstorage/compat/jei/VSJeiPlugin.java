@@ -90,14 +90,14 @@ public class VSJeiPlugin implements IModPlugin {
     /**
      * Tells JEI what the terminal is showing where.
      *
-     * <p>{@code getGuiExtraAreas} is empty because the terminal draws nothing outside its own panel; if the
-     * resizable layout of Phase 2 (§14, 2.4) ever puts a control outside the frame, it goes here so JEI's
-     * overlay moves out of its way instead of overlapping it.
+     * <p>{@code getGuiExtraAreas} is the one thing the terminal draws outside its own frame: the second column of
+     * workstation tabs (§4.10), which only appears once the first is full and so cannot be part of a width the
+     * menu fixes before the station list has arrived. Without it JEI's ingredient list draws over those tabs.
      */
     private static final class TerminalGuiHandler implements IGuiContainerHandler<TerminalScreen> {
         @Override
         public List<Rect2i> getGuiExtraAreas(TerminalScreen screen) {
-            return List.of();
+            return screen.sideTabOverflowAreas();
         }
 
         @Override

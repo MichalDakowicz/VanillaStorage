@@ -17,8 +17,9 @@ import vstorage.VanillaStorage;
  * @param points   experience banked, in points rather than levels — a bank of 1,395 is levels 0 to 30
  * @param full     whether the bank has reached the configured cap, which is a different sentence on screen:
  *                 §4.10 promises "XP bank full — claim it first" rather than a number quietly stopping
+ * @param active   false clears a previous station's claim button when switching to a station without XP
  */
-public record StationBankPayload(int points, boolean full) implements CustomPacketPayload {
+public record StationBankPayload(int points, boolean full, boolean active) implements CustomPacketPayload {
 
     public static final Type<StationBankPayload> TYPE = new Type<>(VanillaStorage.id("station_bank"));
 
@@ -28,6 +29,8 @@ public record StationBankPayload(int points, boolean full) implements CustomPack
                     StationBankPayload::points,
                     ByteBufCodecs.BOOL,
                     StationBankPayload::full,
+                    ByteBufCodecs.BOOL,
+                    StationBankPayload::active,
                     StationBankPayload::new);
 
     @Override

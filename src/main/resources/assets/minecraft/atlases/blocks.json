@@ -4,6 +4,11 @@
       "type": "minecraft:directory",
       "source": "block/base",
       "prefix": "block/base/"
+    },
+    {
+      "type": "minecraft:directory",
+      "source": "block/base_building",
+      "prefix": "block/base_building/"
     }
   ]
 }

@@ -298,9 +298,15 @@ modded workstation that opens a screen**, with no compatibility patch from us. A
 so it cannot be linked and cannot be opened; if a mod gives campfires a screen, it starts working
 automatically. The `vstorage:unlinkable_stations` tag exists for pack authors who want exceptions.
 
-- Any terminal (including wireless) lists linked stations in a **Workstations** tab. Click one and
-  its real vanilla menu opens, backed by the real block at its real position — so the enchanting
-  table still counts its bookshelves and the anvil still costs levels.
+- Any terminal (including wireless) lists linked stations **inside its item grid**. Inventory slots remain
+  usable while the list is open. Choosing a vanilla station places its native controls in the crafting section
+  between the network item grid and a separate player inventory card. The TerminalMenu remains open and delegates
+  slot operations to the real vanilla menu backed by the linked block, so the enchanting table still counts its
+  bookshelves and the anvil still costs levels. Native controls draw inside a scrollable workstation section;
+  player inventory clicks reach the delegated menu. Modded screens retain the native-menu side-pane composite.
+  The Tool Link rail draws only loaded, linked stations. Network item clicks withdraw onto the cursor. Vanilla
+  page switches preserve cursor position, held stack, item search and scroll. If a modded screen fills both side
+  margins, its pane collapses to an Items letter at the screen edge until clicked.
 - Furnace-likes gain network feeding: pull input and fuel from the network, push output back, with
   a filter. This is the one place the mod touches a machine, and only because you asked for it — **a
   Tool Link with no feed filter does nothing at all**, the same asymmetry an Export Node has (§4.7).
@@ -312,7 +318,7 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   its input is.
 - **XP-producing stations claim, they do not drop.** A remote grindstone (or furnace) cannot throw
   orbs at a player who is 400 blocks away, so the Tool Link banks the XP and the station's screen
-  grows a **Claim XP** button showing the stored amount. Disenchanting for XP is therefore a
+  grows a **Collect XP** button showing the stored amount. Disenchanting for XP is therefore a
   grindstone operation, exactly as in vanilla — the Salvage Bench never converts enchantments (§4.14).
 - **Banked XP cap: 1,395 points** (`toolLink.xpBankCap`) — exactly the experience of levels 0→30, so
   a full enchantment's worth always fits and you are never punished for disenchanting one good item
@@ -330,13 +336,10 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
     no set of recipes to write: a material-per-station recipe can only exist for stations somebody has enumerated,
     which is the design this section exists to reject. One recipe, and the gate is the amethyst block and the
     per-network cap.
-- **Reach is 64 blocks, same dimension** — an implementation limit, recorded here because it is the one
-  place the block falls short of "from anywhere" above. Every vanilla workstation menu closes itself when
-  the player is out of `block_interaction_range` of its block, and that check is not interceptable without a
-  mixin: it ends at `Player#isWithinBlockInteractionRange`. So opening a station raises that attribute for
-  as long as the menu is open, and the attribute is capped at 64. A Resonator's 32-block radius fits inside
-  it; an uplinked network spanning a dimension does not, and a row further off than that says "too far to
-  operate from here" rather than opening a screen that would shut itself.
+- **Native modded menus have a 64-block reach limit**. Their active menu still checks
+  `block_interaction_range`, so the composite grants temporary reach and refuses more than 64 blocks. Vanilla
+  pages stay inside TerminalMenu and do not need that reach grant. The linked station still has to be in a loaded
+  chunk and on the terminal's network.
 - Remote use requires the station's chunk to be loaded. With `network.forceLoadChunks` on (the
   default) a linked station on the network is held loaded like everything else; with it off, offline
   stations grey out with "chunk not loaded".
@@ -619,6 +622,26 @@ non-goals in §1 stand untouched.
   answer and it costs about 23,000 extra blockstates across the six forms, because our blocks already carry a dye
   and the automation cables a six-way facing on top of it — close to doubling the whole game's blockstate count
   for something no rule ever reads (§10).
+- **What each side draws is decided by what is next to it** *(the user's Blockbench models, `models/pipe_*`)*:
+  - **an arm into another cable is plain**, and the two arms meet at the block boundary with no frame line, so a
+    run of cables reads as one continuous line — every face samples the borderless base-coat field at its own
+    position, and the field tiles;
+  - **an arm into anything else gets a collar** (`pipe_arm`): a raised rim 1.25 pixels deep and seven across,
+    standing where that block's border would be, with a **dark mouth on its open face** — the side pressed
+    against the block. A cable wearing a facade counts as anything else, since it is drawn as a full block;
+  - **a cable with a role shows it on the arm's last two pixels before the collar**: a band of the role's colour
+    (amethyst Link, brass Tool, green Import, amber Export, blue Stock). A Link or Tool Cable has one at every
+    collar; an Import, Export or Stock Cable only at its front, where it reaches its container, so the band also
+    says which way it points. **The band is the whole of a cable's identity**: the core used to wear each block
+    form's role mark as well, and the user had it removed so every cable "matches visually" — on an automation
+    cable it sat on the face its own arm covers anyway. The inventory icons are a length of pipe between two
+    collars, wearing the band inside both;
+  - **a side with no arm is the core's plain face.** *(The first build put the dark mouth there instead — on every
+    face the pipe ran into and stopped — which was the wrong reading of "on the empty side make a dark entrance
+    point": the empty side was the collar's open face.)*
+
+  All of it is one model per cable form carrying every variant, filtered at mesh time exactly like the arms
+  (`cosmetic.CableLook`); nothing is on the blockstate.
 - **The arm is a hint, not the wiring.** It reaches our own blocks and anything in
   `vstorage:cluster_members`, because that is what can be answered from a blockstate on a mesh thread. Cluster
   membership in code is more generous than that — "anything exposing an item handler, unless blacklisted" (§4.2)
@@ -838,17 +861,34 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 - **Two cards, not one slab.** One panel meant one width governed both halves — a nine-wide grid gave the
   inventory a strip with fourteen pixels of nothing in it, a sixteen-wide grid gave it a hundred and forty.
   The inventory card is nine slots wide whatever the grid does.
-- **The icon rail** carries help, sort, craft mode, Workstations and quick deposit. Every one of them already
-  existed; all five were crowded into the panel's top row, competing with the title and the search box, and
-  quick deposit was a keybind with nothing on screen saying so. *(The reference layout has seven tiles. A
-  settings tile and a jobs tile are deliberately not built: the settings are client config with no screen of
-  ours to open, and craft mode already opens the planner.)*
+- **The icon rail** carries help, sort, craft mode and quick deposit. Every one of them already existed; they
+  were crowded into the panel's top row, competing with the title and the search box, and quick deposit was a
+  keybind with nothing on screen saying so. *(The reference layout has seven tiles. A settings tile and a jobs
+  tile are deliberately not built: the settings are client config with no screen of ours to open, and craft
+  mode already opens the planner. A Workstations tile was built and then removed at the user's request, once the
+  stations became side tabs of their own — a rail tile opening a list of the same stations was a second road to
+  a place already one click away.)* The rail's tiles are drawn as the same bevelled tiles as the side tabs rather
+  than as vanilla buttons, and craft mode shows as its tile **pressed in**.
 - **The scrollbar is its own card**, outside the grid's well, so the well contains exactly the list.
-- **A tile per workstation** (§4.10), up to four, under the scrollbar. The rail's Workstations tile still opens
-  the full list, which is also where an empty or unloaded link is explained — a tile is a shortcut, and a
-  shortcut to nothing is worse than no shortcut.
-- **The keep-list letters moved into the Inventory card's header.** Three letters beside your own items say
-  "these stay with me"; the same three letters in the corner of a panel about the network said nothing.
+- **Side tabs for Crafting and Tool Link workstations** (§4.10), under the scrollbar. A Crafting Terminal keeps
+  its 3×3 as the selected first tab. Linked-station tabs fill the column down to the Inventory card, then a
+  **second column** beside it *(user's call: "that will be enough for most users")*; only when both are full
+  does the last slot become an overflow tile that pages through the rest, and the mouse wheel scrolls them too.
+  The second column stands outside the width the menu fixes before the station list arrives, so the screen
+  tells JEI about it and JEI's list moves out of its way. A plain terminal with Tool Links has a Terminal return
+  tab; one without Tool Links keeps its compact layout. The terminal asks for the list once when it opens, so
+  the shortcuts appear at once. *(The Workstations list view, which also showed empty and unloaded links, had
+  only the rail tile to open it; with the tile gone it is unreachable, and whether to delete it or hang it on the
+  overflow tile is open.)* Player inventory remains clickable. Clicking a linked vanilla station opens its
+  inline page; its native title, frame and duplicate player inventory are clipped so the station controls
+  occupy the crafting well. Modded stations use the composite side pane (§4.10). Clicking the first tab returns to crafting
+  or the plain terminal's workstation chooser.
+- **Keep-list icons sit flush beside the Inventory card.** A gold helmet keeps worn armour, a diamond pickaxe
+  keeps the hotbar, and a torch keeps the offhand during quick deposit. **A chosen tile is pressed in** — a
+  darker face with its shadow on the top and left, and its icon darkened with it — here and on every side tab.
+  It replaced a blue edge on the chosen tile and a dimmed icon on the unchosen one; the user found the blue
+  edges did not match the rest of the screen, and the dimming read the other way round from "pressed means on".
+  Plain terminals offset Tool Link shortcuts one column to clear these controls.
 - **A status strip** under the grid: how many of the network's item types you are looking at, and chips for the
   conditions that change what the grid means — a filter is on, part of the network is unreachable, a bench is
   present.
@@ -882,7 +922,8 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
     which is a real reason to want it off. *(Added in round 4; the auto-focus toggle had been described here
     since the first draft and never built.)*
 - Sort by Name / Count / Mod, direction toggle, persisted. The direction is what gives a-z and z-a, and the
-  arrow is on the button so it can be found.
+  arrow is on the button so it can be found. **Descending shows ▲ and ascending ▼** — the arrow points at
+  where the biggest value sits. It was the other way round until the user reported the arrows as backwards.
   - *Recently added and Durability were in this list and are gone (round 4, at the user's request).* Recently
     added could only ever mean "recent as far as this screen has seen" — the ordinals came from the deltas the
     open terminal watched arrive — so a terminal you just opened put everything in one bucket, and it was
@@ -945,8 +986,8 @@ It is now two layers, composited by the model:
 
 A decorated face gets two quads at the same coordinates rather than one: the base coat, then the overlay a hair
 proud of it. Vanilla does exactly this for a lit furnace's front. It costs one extra quad per decorated face,
-which is nothing against a chunk mesh, and it takes the mod from 405 block textures to **seventeen** — one base
-coat and sixteen role overlays — with a new block costing **one** file instead of thirty.
+which is nothing against a chunk mesh, and it replaces 405 block textures with one shared base coat and small
+role overlays. A new network block costs **one** overlay file instead of thirty.
 
 Three things fall out of the split that could not be done before it:
 
@@ -1078,7 +1119,13 @@ so a run of six chests reads as one shape.
 No emissive textures, no animated GUI, vanilla wood/metal palette, 16×16, silhouettes readable from 8 blocks. No
 hardcoded colours; all sprites in standard paths for resource packs. **The base coat is drawn undyed** — it
 carries the tint index and the dye is multiplied over it at render time, so a saturated base coat cannot be dyed
-convincingly. **The overlays carry no tint index at all**, which is the point of the split: a dyed terminal tints
+convincingly. **Undyed is copper**, and that is a tint too: an undyed block multiplies the same near-grey texture
+by `TrimColor.UNDYED_TINT` rather than drawing it unchanged. Copper drawn into the texture was the alternative, and
+it loses because a multiply only darkens — blue over copper is a near-black purple. It also makes White a real
+dye (pale steel) instead of one that looked like no dye at all. Block item icons and the Backpack Dock carry the same
+constant, so nothing undyed is ever the grey texture itself — except the **Armory Rack**, which uses vanilla oak
+planks under a thin spruce rim and is never tinted (§4.13 furniture, not wiring). **The overlays carry no tint
+index at all**, which is the point of the split: a dyed terminal tints
 its frame and keeps its screen the colour it was drawn. See `docs/TEXTURES.md` for the full inventory and the
 per-face detail.
 
@@ -1159,13 +1206,25 @@ components on every merge, so the id is not stable enough to key a mesh on.
 
 #### Where the art stands
 
-`block/base` is still the placeholder inherited from `storage_trim.png` — a one-pixel border on a flat fill — and
-the other four are **derived from it mechanically** by `docs/dev/gen-base-coat-tiles.ps1`, the same way the role
-overlays in `docs/TEXTURES.md` were. That is deliberate: four hand-drawn variants of a placeholder is four things
-to redraw twice. The generator works only while the base coat is a flat fill inside a uniform inset band; the
-moment somebody draws a real base coat per §8.5, all five have to be drawn as a set and the script goes.
+All five tiles are drawn, as a set, by `tools/generate_base_coat.py`: a 2-pixel bevelled frame round a seamless
+brushed field, with every tile cropped out of one render of a small wall so that no quadrant can disagree with its
+neighbour. `docs/TEXTURES.md` §2.1 and §6 say how, and why the reference's diagonal "strike" was taken out. The
+PowerShell deriver that stripped edges off the old flat placeholder is deleted.
 
 ---
+
+### 8.7 Decorative base coat forms
+
+Players can craft the default copper base material as a Base Coat Block, then craft matching slabs and stairs.
+These three are ordinary building blocks: they have no wiring, dye or paint state and do not join the network.
+An isolated full block keeps the base-coat border; adjacent full blocks and double slabs join their frame into one outline.
+Slabs and stairs use the borderless center field, so their exposed surfaces meet without extra frame lines.
+All six copper tiles derive from the same brushed field as §8.6.
+Functional blocks keep the framed connected coat.
+
+All cables keep branching world models (§4.16); their inventory models show straight segments because
+there are no neighbours in an inventory. Tool Links receive the same block tint source as other dyeable nodes,
+so their exposed base coat draws copper by default and the chosen dye when painted.
 
 ## 9. Sophisticated integration
 
@@ -1362,7 +1421,7 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | Resonator | amethyst block + 4 copper ingots + chip |
 | **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
 | **Echo Anchor** | 4 echo shards + amethyst block + chip |
-| **Backpack Dock** | chest + chip + 2 leather + 3 planks |
+| **Backpack Dock** | iron ingot + chip + 3 leather + 4 copper — the materials the tray is drawn in (§4.9) |
 | Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
 | **Cables** (§4.16) | one for one from the block they are the thin form of, and back again — Trim, Link, Tool Link and the three nodes |
 
@@ -1404,7 +1463,7 @@ lost the extra plank it only ever needed for that disambiguation.
 11. **Reserve vs crafting job** → allowed, with an explicit confirmation on the Craft button; automated
     stock jobs never get it (§5.3).
 12. **Armory Rack capacity** → **54 slots**, a double chest in one block (§4.13).
-13. **XP** → grindstone operation only, with a **Claim XP** button on remote stations. The Salvage
+13. **XP** → grindstone operation only, with a **Collect XP** button on remote stations. The Salvage
     Bench has no XP mechanic (§4.10, §4.14).
 14. **Trims and tier materials on salvage** → decoration trim material always returned in full; tier
     material (netherite or modded equivalent) always returned in full; only ordinary materials scale

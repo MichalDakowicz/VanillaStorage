@@ -102,7 +102,7 @@ asks for a diamond block and some amethyst. Anyone reading the recipe alone will
 
 ### 7.1 Block textures — 17 files, every one a placeholder
 
-There is **one base coat plus sixteen role overlays**, and a new block costs exactly one new file. `base.png` is
+There is **one base coat plus fifteen role overlays**, and a new network block costs one new file. `base.png` is
 the old `storage_trim.png` unchanged; each overlay is the pixels of an old decorated face minus that block's own
 plain side. That derivation is why the opacity column is the useful signal: **an overlay that came out nearly
 opaque is not a decoration, it is the old texture with a hole punched in it.**
@@ -122,7 +122,6 @@ opaque is not a decoration, it is the old texture with a hole punched in it.**
 | `overlay/import.png` | Import Node, Import Cable | front — **any of six** | 44% | seen from directly above and below |
 | `overlay/export.png` | Export Node, Export Cable | front — **any of six** | 44% | same |
 | `overlay/stock.png` | Stock Node, Stock Cable | front — **any of six** | 44% | same |
-| `overlay/dock.png` | Backpack Dock | the plate's inner face | 41% | a backpack renders in front of it |
 | `overlay/rack.png` | Armory Rack | front | 33% | |
 | `overlay/link.png` | Storage Link, Link Cable | all six | 14% | the thinnest, and correctly so |
 | `block/base.png` | **every block in the mod** | all six, tinted `tintindex: 0` | — | **last, once the recipes settle** — it is the whole set at once, and redrawing it redraws everything |

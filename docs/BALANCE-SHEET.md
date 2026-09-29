@@ -557,31 +557,31 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 > §4.13 — dense storage for the non-stackables.
 
-|               |                                                |
-| ------------- | ---------------------------------------------- |
-| **Chips**     | **0** — the user's call; see §5                |
-| **Model**     | `vs_cube_faced` — full cube, oriented          |
-| **Overlay**   | `overlay/rack.png`, **front only**             |
-| **Textures**  | `block/base.png` (tinted) + `overlay/rack.png` |
-| **Slim form** | none                                           |
+|               |                                                     |
+| ------------- | --------------------------------------------------- |
+| **Chips**     | **0** — the user's call; see §5                     |
+| **Model**     | `vs_cube_faced` — full cube, oriented               |
+| **Overlay**   | `overlay/rack.png`, **front only**                  |
+| **Textures**  | `block/rack_base.png` (tinted) + `overlay/rack.png` |
+| **Slim form** | none                                                |
 
 **Shaped** · `recipe/armory_rack.json`
 
 ```text
 ┌───────────────┬───────────────┬───────────────┐
-│    Copper     │     Iron      │    Copper     │
+│    #planks    │     Iron      │    #planks    │
 ├───────────────┼───────────────┼───────────────┤
 │     Iron      │     Chest     │     Iron      │
 ├───────────────┼───────────────┼───────────────┤
-│    Copper     │     Iron      │    Copper     │
+│    #planks    │     Iron      │    #planks    │
 └───────────────┴───────────────┴───────────────┘
 ```
 
-| Legend | Item                     | ×   |
-| ------ | ------------------------ | --- |
-| Copper | `minecraft:copper_ingot` | 4   |
-| Iron   | `minecraft:iron_ingot`   | 4   |
-| Chest  | `#chest`                 | 1   |
+| Legend  | Item                   | ×   |
+| ------- | ---------------------- | --- |
+| #planks | `#planks`              | 4   |
+| Iron    | `minecraft:iron_ingot` | 4   |
+| Chest   | `#chest`               | 1   |
 
 **No chip, deliberately — the rack is a better chest before it is a network block.** It is the only block in the mod you can craft and place with nothing else built, and the argument for it is the one that makes a chest a chest: the rack's own job is holding non-stackables densely, and the network is what makes that job _reachable_ rather than what makes it work. Four copper, four iron and a chest buys the furniture; a Storage Link touching it buys the indexing. See §5 — this reverses the verdict that section used to carry.
 
@@ -591,13 +591,13 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 
 > §4.9 — one container item, on the network, and visibly in it.
 
-|               |                                                  |
-| ------------- | ------------------------------------------------ |
-| **Chips**     | 1                                                |
-| **Model**     | `vs_dock` — bracket: back plate, two arms, shelf |
-| **Overlay**   | `overlay/dock.png`, **the plate's inner face**   |
-| **Textures**  | `block/base.png` (tinted) + `overlay/dock.png`   |
-| **Slim form** | none                                             |
+|               |                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chips**     | 1                                                                                                                                           |
+| **Model**     | `vs_dock` — a tray: floor, three walls, a low front ledge, an iron connector                                                                |
+| **Overlay**   | _none_ — the pack stands on the connector                                                                                                   |
+| **Textures**  | `block/base/interior.png` + `block/dock/rim.png` + `block/dock/lining_*.png` (tinted), `block/dock/leather.png`, `block/dock/connector.png` |
+| **Slim form** | none                                                                                                                                        |
 
 **Shaped** · `recipe/backpack_dock.json`
 
@@ -605,7 +605,7 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 ┌───────────────┬───────────────┬───────────────┐
 │    Copper     │    Leather    │    Copper     │
 ├───────────────┼───────────────┼───────────────┤
-│    Leather    │     Chest     │    Leather    │
+│    Leather    │     Iron      │    Leather    │
 ├───────────────┼───────────────┼───────────────┤
 │    Copper     │ Storage Chip  │    Copper     │
 └───────────────┴───────────────┴───────────────┘
@@ -615,10 +615,10 @@ One recipe, not one per station — §4.10 exists to reject an enumerated statio
 | ------------ | ------------------------ | --- |
 | Copper       | `minecraft:copper_ingot` | 4   |
 | Leather      | `minecraft:leather`      | 3   |
-| Chest        | `#chest`                 | 1   |
+| Iron         | `minecraft:iron_ingot`   | 1   |
 | Storage Chip | `vstorage:storage_chip`  | 1   |
 
-The pack itself is rendered by `BackpackDockRenderer` at two-thirds size, three pixels into the bracket — no texture involved. `overlay/dock.png` is what you see _behind_ it through the gap, so it must read with a backpack sitting in front of it.
+The materials are the recipe's: copper for the frame (the walls and floor plate, a lit rim along every wall top that turns down into a two-pixel copper border round the lining), leather for the inside of the tray (the floor and the walls' inner faces), and iron for the centre — the hopper head in the middle of the floor, in vanilla's hopper palette. The pack itself is rendered by `BackpackDockRenderer` at two-thirds size, standing on that connector — no texture involved.
 
 ---
 
@@ -769,12 +769,12 @@ stand at or look at; a cable is something a run passes through.
 > coat, and since neither carries a chip there is nothing to convert between them. It is also the primitive the
 > other five cables are crafted out of.
 
-|              |                                                        |
-| ------------ | ------------------------------------------------------ |
-| **Chips**    | 0 — and no Storage Trim needed either                  |
-| **Model**    | `vs_cable` — six-pixel core, an arm per connected face |
-| **Overlay**  | _none_                                                 |
-| **Textures** | `block/base.png` (tinted)                              |
+|              |                                                                                   |
+| ------------ | --------------------------------------------------------------------------------- |
+| **Chips**    | 0 — and no Storage Trim needed either                                             |
+| **Model**    | `vs_cable` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_                                                                            |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted)                     |
 
 **Shaped** · yields **16** · `recipe/cable.json`
 
@@ -811,12 +811,12 @@ that it is also the corner material for the other five now, so halving it raises
 
 > The slim form of the **Storage Link**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                                  |
-| ------------ | ---------------------------------------------------------------- |
-| **Chips**    | **⅛** — one chip makes eight of these, against two Storage Links |
-| **Model**    | `vs_cable_faced_all` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/link.png`, all six of the core                          |
-| **Textures** | `block/base.png` (tinted) + `overlay/link.png`                   |
+|              |                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| **Chips**    | **⅛** — one chip makes eight of these, against two Storage Links                            |
+| **Model**    | `vs_cable_faced_all` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/link.png` beside every collar                                    |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)         |
 
 **Shaped** · yields **8** · the Storage Link recipe, with Cables in the corners · `recipe/link_cable.json`
 
@@ -845,12 +845,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Tool Link**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                                  |
-| ------------ | ---------------------------------------------------------------- |
-| **Chips**    | **¼** — one chip, four cables                                    |
-| **Model**    | `vs_cable_faced_all` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/tool_link.png`, all six of the core                     |
-| **Textures** | `block/base.png` (tinted) + `overlay/tool_link.png`              |
+|              |                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| **Chips**    | **¼** — one chip, four cables                                                               |
+| **Model**    | `vs_cable_faced_all` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/tool_link.png` beside every collar                               |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)         |
 
 **Shaped** · yields **4** · the Tool Link recipe, with Cables in the corners · `recipe/tool_cable.json`
 
@@ -878,12 +878,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Import Node**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                              |
-| ------------ | ------------------------------------------------------------ |
-| **Chips**    | **¼** — one chip, four cables                                |
-| **Model**    | `vs_cable_faced` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/import.png`, the core's front                       |
-| **Textures** | `block/base.png` (tinted) + `overlay/import.png`             |
+|              |                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------- |
+| **Chips**    | **¼** — one chip, four cables                                                           |
+| **Model**    | `vs_cable_faced` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/import.png` beside the front collar                          |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)     |
 
 **Shaped** · yields **4** · the Import Node recipe, with Cables in the corners · `recipe/import_cable.json`
 
@@ -913,12 +913,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Export Node**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                              |
-| ------------ | ------------------------------------------------------------ |
-| **Chips**    | **¼** — one chip, four cables                                |
-| **Model**    | `vs_cable_faced` — six-pixel core, an arm per connected face |
-| **Overlay**  | `overlay/export.png`, the core's front                       |
-| **Textures** | `block/base.png` (tinted) + `overlay/export.png`             |
+|              |                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------- |
+| **Chips**    | **¼** — one chip, four cables                                                           |
+| **Model**    | `vs_cable_faced` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/export.png` beside the front collar                          |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)     |
 
 **Shaped** · yields **4** · the Export Node recipe, with Cables in the corners · `recipe/export_cable.json`
 
@@ -946,12 +946,12 @@ The Storage Link yields two, so its cable form yields eight — the only one of 
 
 > The slim form of the **Stock Node**. Same strength, same sound, same tool — only the shape differs.
 
-|              |                                                                          |
-| ------------ | ------------------------------------------------------------------------ |
-| **Chips**    | **⅓** — its own chip plus the quarter inside the Export Cable, over four |
-| **Model**    | `vs_cable_faced` — six-pixel core, an arm per connected face             |
-| **Overlay**  | `overlay/stock.png`, the core's front                                    |
-| **Textures** | `block/base.png` (tinted) + `overlay/stock.png`                          |
+|              |                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------- |
+| **Chips**    | **⅓** — its own chip plus the quarter inside the Export Cable, over four                |
+| **Model**    | `vs_cable_faced` — core, an arm per connected face, a collar where an arm meets a block |
+| **Overlay**  | _none_ — `block/cable/band/stock.png` beside the front collar                           |
+| **Textures** | `block/base/interior.png` + `block/cable/collar.png` (tinted) + the band (untinted)     |
 
 **Shaped** · yields **4** · the Stock Node recipe, with Cables in the corners · `recipe/stock_cable.json`
 
@@ -1503,7 +1503,7 @@ Paste over §12's table. Everything here is what the grids above say; nothing is
 | Tool Link                      | iron block + 2 iron + amethyst shard + chip + 4 copper (one recipe — see §4.10 on why not per station)                                                                   |
 | Storage Monitor                | item frame + comparator + 2 glass panes + chip + 4 copper                                                                                                                |
 | Armory Rack                    | chest + 4 iron + 4 copper — **no chip**                                                                                                                                  |
-| Backpack Dock                  | chest + 3 leather + chip + 4 copper                                                                                                                                      |
+| Backpack Dock                  | iron ingot + 3 leather + chip + 4 copper                                                                                                                                 |
 | Import / Export Node           | hopper / dropper + 2 iron + redstone + chip + 4 copper                                                                                                                   |
 | Stock Node                     | Export Node + comparator + 2 redstone blocks + chip + 4 copper                                                                                                           |
 | Tuner                          | amethyst shard + iron ingot + stick, on a diagonal                                                                                                                       |
@@ -1547,7 +1547,7 @@ bookshelf, beacon). A chip is one amethyst + one copper + one redstone on top of
 | Substitution upgrade       | 9 lapis + 1 amethyst                                                                         | 1              |
 | Speed upgrade              | 9 redstone + 1 amethyst                                                                      | 1 (**×3**)     |
 | Workstation upgrade        | 9 iron + 1 amethyst                                                                          | 1              |
-| Backpack Dock              | 4 copper + 8 planks + 3 leather                                                              | 1              |
+| Backpack Dock              | 4 copper + 3 leather + 1 iron                                                                | 1              |
 | Storage Monitor            | 4 copper + 2 glass panes + 1 comparator + 1 item frame                                       | 1              |
 | Export Node                | 4 copper + 2 iron + 1 redstone + 1 dropper                                                   | 1              |
 | Storage Terminal           | 4 copper + 8 planks + 2 redstone + 1 comparator                                              | 1              |
@@ -1644,12 +1644,11 @@ opaque is not a decoration, it is the old texture with a hole punched in it.**
 | `overlay/terminal.png`  | Storage Terminal           | front                          | 55%      | one of the four that share a base coat exactly                                                                        |
 | `overlay/crafting.png`  | Crafting Terminal          | front                          | 55%      | same four                                                                                                             |
 | `overlay/salvage.png`   | Salvage Bench              | front                          | 45%      | same four                                                                                                             |
-| `overlay/import.png`    | Import Node, Import Cable  | front — **any of six**         | 44%      | seen from directly above and below                                                                                    |
-| `overlay/export.png`    | Export Node, Export Cable  | front — **any of six**         | 44%      | same                                                                                                                  |
-| `overlay/stock.png`     | Stock Node, Stock Cable    | front — **any of six**         | 44%      | same                                                                                                                  |
-| `overlay/dock.png`      | Backpack Dock              | the plate's inner face         | 41%      | a backpack renders in front of it                                                                                     |
+| `overlay/import.png`    | Import Node                | front — **any of six**         | 44%      | seen from directly above and below                                                                                    |
+| `overlay/export.png`    | Export Node                | front — **any of six**         | 44%      | same                                                                                                                  |
+| `overlay/stock.png`     | Stock Node                 | front — **any of six**         | 44%      | same                                                                                                                  |
 | `overlay/rack.png`      | Armory Rack                | front                          | 33%      |                                                                                                                       |
-| `overlay/link.png`      | Storage Link, Link Cable   | all six                        | 14%      | the thinnest, and correctly so                                                                                        |
+| `overlay/link.png`      | Storage Link               | all six                        | 14%      | the thinnest, and correctly so                                                                                        |
 | `block/base.png`        | **every block in the mod** | all six, tinted `tintindex: 0` | —        | **last, once the recipes settle** — it is the whole set at once, and redrawing it redraws everything                  |
 
 ### 7.2 Rules that constrain the art

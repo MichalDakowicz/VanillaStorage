@@ -1,6 +1,12 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vstorage:block/network_hub"
+    "model": "vstorage:block/network_hub",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -25998
+      }
+    ]
   }
 }

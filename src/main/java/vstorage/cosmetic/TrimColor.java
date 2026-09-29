@@ -12,8 +12,9 @@ import org.jspecify.annotations.Nullable;
  * an undyed trim connects to everything, so switching the toggle on does not silently cut a base in half
  * (§13, Q4). You segregate by dyeing the runs you want separated, not by dyeing everything else.
  *
- * <p>The tint itself is a client-side colour multiplied over the frame texture, which is why the sprites are
- * greyscale-friendly flat panels: one texture set, sixteen colours, no extra art.
+ * <p>The tint itself is a client-side colour multiplied over the frame texture, which is why the base coat is drawn
+ * near-grey: one texture set, seventeen looks, no extra art. <b>Undyed is not "the texture unchanged" but copper</b>
+ * — see {@link #UNDYED_TINT}.
  */
 public enum TrimColor implements StringRepresentable {
     NONE("none", null),
@@ -56,9 +57,24 @@ public enum TrimColor implements StringRepresentable {
         return this.dye;
     }
 
-    /** The colour the frame texture is multiplied by. Undyed is white, i.e. the texture unchanged. */
+    /**
+     * What an undyed block's base coat is multiplied by: copper.
+     *
+     * <p>The user chose copper as the mod's undyed look (chosen alongside the generated base coat). There were two ways
+     * to get it, and the one that lost is worth writing down because it is the obvious one: <b>draw copper into
+     * the texture</b>. Every dye is multiplied over the base coat (§8.5), and a multiply can only darken — blue over
+     * copper comes out a near-black purple, lime comes out olive. So the texture stays near-grey, every dye gets a
+     * clean colour, and undyed is simply one more multiply. It also makes White a real choice, pale steel, instead
+     * of a dye that looked exactly like no dye.
+     *
+     * <p>Pitched so that the base coat's field (~#bdb9b3) lands on vanilla copper_block's middle tone. Keep
+     * {@code tools/generate_texture_preview.py}'s {@code "undyed"} equal to it, or the preview sheet lies.
+     */
+    public static final int UNDYED_TINT = 0xFFFF9A72;
+
+    /** The colour the base coat is multiplied by: the dye's, or {@link #UNDYED_TINT}. */
     public int tint() {
-        return this.dye == null ? 0xFFFFFFFF : 0xFF000000 | this.dye.getTextureDiffuseColor() & 0x00FFFFFF;
+        return this.dye == null ? UNDYED_TINT : 0xFF000000 | this.dye.getTextureDiffuseColor() & 0x00FFFFFF;
     }
 
     public static TrimColor of(DyeColor dye) {

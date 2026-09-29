@@ -5,13 +5,15 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import vstorage.block.CableBlock;
+import vstorage.cosmetic.CableLook;
 
 /**
- * Draws a cable with only the arms it actually reaches on (OVERVIEW §4.16).
+ * Draws a cable with only the arms it actually reaches on, and a collar or a port where each belongs (OVERVIEW
+ * §4.16, {@link CableLook}).
  *
- * <p>Six lines on top of {@link PaintedBlockModel}, and that is the point: a cable is painted, facaded and
+ * <p>A few lines on top of {@link PaintedBlockModel}, and that is the point: a cable is painted, facaded and
  * dyed by exactly the same code as its full-block form, because it <em>is</em> its full-block form with a
- * different shape. The only two things it answers differently are which arms are drawn and what a facade does to
+ * different shape. The only things it answers differently are what each side draws and what a facade does to
  * its overlay.
  *
  * <p><b>The arms are computed here rather than kept on the blockstate.</b> Six connection booleans would have been
@@ -26,8 +28,13 @@ public class CableModel extends PaintedBlockModel {
     }
 
     @Override
-    protected int armMask(BlockAndTintGetter level, BlockPos pos, BlockState state) {
-        return CableBlock.arms(level, pos, state);
+    protected int cableLook(BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        return CableBlock.look(level, pos, state);
+    }
+
+    @Override
+    protected int contextFreeCableLook() {
+        return CableLook.lone();
     }
 
     @Override

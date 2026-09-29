@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import vstorage.block.NetworkNodeBlock;
+import vstorage.cosmetic.TrimColor;
 import vstorage.registry.VSBlocks;
 
 /**
@@ -26,9 +27,12 @@ import vstorage.registry.VSBlocks;
  * of the crafting terminal, the two benches, the resonator and the monitor. The rule now is: if the block has
  * {@link NetworkNodeBlock#COLOR}, it is in the list below.
  *
- * <p>The Armory Rack and the Backpack Dock are the deliberate omissions. Their base coats carry a tint index
- * because they share the templates, but neither is a {@link NetworkNodeBlock} and neither has a {@code color}
- * property at all: they are furniture for a gear room rather than wiring.
+ * <p>The Armory Rack and the Backpack Dock take no dye: neither is a {@link NetworkNodeBlock} and neither has a
+ * {@code color} property at all, because they are furniture for a gear room rather than wiring. The dock still gets
+ * a tint source, a constant one: since undyed became copper ({@link TrimColor#UNDYED_TINT}), a block with no source
+ * draws the near-grey base coat itself, and the dock would have been the one grey block in a copper room. <b>The
+ * rack deliberately has no source</b>: its base uses vanilla oak planks (§4.13 — it is made of planks),
+ * and no source is exactly "draw the texture unchanged".
  *
  * <p>Client only, and deliberately so: the dye is a blockstate the server owns, and this is only how it is
  * drawn. A dedicated server never runs a line of it.
@@ -59,6 +63,7 @@ public final class VSColors {
                 List.of(dye),
                 VSBlocks.STORAGE_TRIM.get(),
                 VSBlocks.STORAGE_LINK.get(),
+                VSBlocks.TOOL_LINK.get(),
                 VSBlocks.NETWORK_HUB.get(),
                 VSBlocks.STORAGE_TERMINAL.get(),
                 VSBlocks.CRAFTING_TERMINAL.get(),
@@ -81,5 +86,8 @@ public final class VSColors {
                 VSBlocks.IMPORT_CABLE.get(),
                 VSBlocks.EXPORT_CABLE.get(),
                 VSBlocks.STOCK_CABLE.get());
+
+        BlockTintSource undyed = state -> TrimColor.UNDYED_TINT;
+        event.register(List.of(undyed), VSBlocks.BACKPACK_DOCK.get());
     }
 }

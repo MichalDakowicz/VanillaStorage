@@ -228,7 +228,8 @@ public class WirelessTerminalItem extends Item {
         MenuProvider provider = new SimpleMenuProvider(
                 (containerId, inventory, viewer) ->
                         new TerminalMenu(
-                                containerId, inventory, anchor, layout, crafting, true, link.dimension()),
+                                containerId, inventory, anchor, layout, crafting, true, link.dimension(),
+                                crafting || stationArea(player, link, anchor)),
                 Component.translatable(
                         crafting
                                 ? "item.vstorage.wireless_crafting_terminal"
@@ -239,8 +240,14 @@ public class WirelessTerminalItem extends Item {
             TerminalLayout.STREAM_CODEC.encode(buffer, layout);
             buffer.writeBoolean(crafting);
             buffer.writeBoolean(true);
+            buffer.writeBoolean(crafting || stationArea(player, link, anchor));
         });
         player.sendSystemMessage(Component.translatable(tier.translationKey()), true);
+    }
+
+    private static boolean stationArea(ServerPlayer player, WirelessLink link, BlockPos anchor) {
+        ServerLevel level = player.level().getServer().getLevel(link.dimension());
+        return level != null && TerminalMenu.stationAreaFor(level, anchor);
     }
 
     private static void hint(ServerPlayer player, String key) {

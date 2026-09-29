@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import vstorage.cosmetic.CableLook;
 import vstorage.cosmetic.FaceMask;
 import vstorage.cosmetic.FaceOverlay;
 import vstorage.network.CableCutView;
@@ -69,6 +70,35 @@ public interface CableBlock {
             mask = FaceMask.with(mask, face);
         }
         return mask;
+    }
+
+    /**
+     * What the cable at {@code pos} draws on each side: its arms, and which of them end in a collar (§4.16).
+     *
+     * <p>Drawing only, which is why it is a separate question from {@link #arms} rather than folded into it: the
+     * collision shape asks for the arms alone, per collision check, and has no use for the second loop.
+     *
+     * <p>An arm into another cable is plain, so a run reads as one continuous line with no frame at the block
+     * boundary. An arm into anything else gets the collar, which is the raised rim where that block's border would
+     * be. <b>A facaded cable counts as anything else</b>, because it is drawn as the donor's full block (§4.16: "a
+     * cable you hid is hidden") — a plain arm running into what looks like an oak plank would read as a pipe
+     * pushed through the wood rather than as one fastened to it.
+     */
+    static int look(BlockGetter level, BlockPos pos, BlockState state) {
+        int arms = arms(level, pos, state);
+        int collars = FaceMask.NONE;
+        BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
+        for (Direction direction : Direction.values()) {
+            int face = FaceOverlay.index(direction);
+            if (!FaceMask.shows(arms, face)) {
+                continue;
+            }
+            neighbor.setWithOffset(pos, direction);
+            if (!(level.getBlockState(neighbor).getBlock() instanceof CableBlock) || facaded(level, neighbor)) {
+                collars = FaceMask.with(collars, face);
+            }
+        }
+        return CableLook.of(arms, collars);
     }
 
     /**

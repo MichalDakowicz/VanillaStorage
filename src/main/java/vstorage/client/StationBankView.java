@@ -11,11 +11,10 @@ import vstorage.network.payload.StationBankPayload;
 import vstorage.network.payload.StationClaimPayload;
 
 /**
- * The Claim XP button, grown on a remote workstation's own screen (OVERVIEW §4.10).
+ * Bank state and Claim XP button for remote workstation pages (OVERVIEW §4.10).
  *
- * <p><b>The screen is not ours.</b> A remote furnace opens vanilla's furnace screen — that is the whole point of
- * §4.10, since a copy of it would stop being the real thing the moment a mod changed the block — so the button is
- * added from the outside, on {@code ScreenEvent.Init.Post}, to whatever container screen the server just opened.
+ * <p>Integrated vanilla pages draw their button in TerminalScreen. Modded native screens get a button through
+ * {@code ScreenEvent.Init.Post}.
  * Nothing here knows which station it is decorating; the server told it a number, and the claim it sends names
  * nothing, so there is no state to keep in step.
  *
@@ -54,6 +53,10 @@ public final class StationBankView {
 
     /** The server's answer. Arming happens here, so a screen opened for anything else never grows a button. */
     public static void apply(StationBankPayload payload) {
+        if (!payload.active()) {
+            clear();
+            return;
+        }
         active = true;
         points = payload.points();
         full = payload.full();
@@ -75,6 +78,10 @@ public final class StationBankView {
         button = null;
     }
 
+    public static boolean active() { return active; }
+
+    public static Component currentLabel() { return label(); }
+
     /**
      * Ends the session when the screen that carried the button closes — and only then.
      *
@@ -84,16 +91,35 @@ public final class StationBankView {
      */
     private static void onScreenClosing(ScreenEvent.Closing event) {
         if (button != null && event.getScreen() instanceof AbstractContainerScreen<?>) {
-            clear();
+            if (StationPanelView.isSwitchPending()) {
+                button = null;
+            } else {
+                clear();
+            }
         }
     }
 
     private static void onScreenInit(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
+        if (net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof vstorage.client.screen.TerminalScreen) {
+            // Nested vanilla station screen belongs to the terminal page; terminal owns its Claim XP control.
+            return;
+        }
         if (!active || !(screen instanceof AbstractContainerScreen<?> container)) {
             return;
         }
+        if (container.getMenu() instanceof vstorage.menu.AbstractNetworkMenu) {
+            clear();
+            return;
+        }
 
+        int inlineHeight = StationPanelView.inlineStationHeight(screen);
+        int buttonX = inlineHeight > 0
+                ? container.getLeftPos() + container.getImageWidth() - WIDTH - 4
+                : container.getLeftPos();
+        int buttonY = inlineHeight > 0
+                ? container.getTopPos() + inlineHeight - HEIGHT - 3
+                : container.getTopPos() + OFFSET_Y;
         Button claim = Button.builder(label(), pressed -> {
                     ClientPacketDistributor.sendToServer(new StationClaimPayload());
                     // Optimistic only in the label: the server sends the real number back, and if it refuses
@@ -102,7 +128,7 @@ public final class StationBankView {
                     full = false;
                     pressed.setMessage(label());
                 })
-                .bounds(container.getLeftPos(), container.getTopPos() + OFFSET_Y, WIDTH, HEIGHT)
+                .bounds(buttonX, buttonY, WIDTH, HEIGHT)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                         Component.translatable("gui.vstorage.stations.claim.tooltip")))
                 .build();

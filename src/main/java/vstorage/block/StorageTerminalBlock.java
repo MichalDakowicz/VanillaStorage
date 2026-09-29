@@ -108,6 +108,8 @@ public class StorageTerminalBlock extends NetworkNodeBlock implements EntityBloc
             // §4.11 — not wireless. The flag is on the wire rather than derived, because the client builds the
             // menu from this buffer and has no way to tell a hub anchor from a terminal one.
             buffer.writeBoolean(false);
+            buffer.writeBoolean(terminal.hasCraftingGrid()
+                    || vstorage.menu.TerminalMenu.stationAreaFor((ServerLevel) player.level(), pos));
         });
     }
 

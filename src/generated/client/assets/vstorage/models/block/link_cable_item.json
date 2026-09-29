@@ -1,0 +1,7 @@
+{
+  "parent": "vstorage:block/vs_cable_item_faced",
+  "textures": {
+    "band": "vstorage:block/cable/band/link",
+    "base": "vstorage:block/base"
+  }
+}

@@ -186,7 +186,7 @@ public final class VSPayloads {
                 TerminalSyncPayload.TYPE,
                 TerminalSyncPayload.STREAM_CODEC,
                 VSPayloads::terminalSync);
-        // §4.10 — remote workstations: one request payload for "list them" and "open that one", and one answer.
+        // §4.10 — remote workstations: list, open, and return-to-crafting requests share one payload.
         // Both directions go through the open terminal like every other request in this file.
         registrar.playToServer(
                 vstorage.network.payload.StationActionPayload.TYPE,
@@ -198,10 +198,46 @@ public final class VSPayloads {
                 vstorage.network.payload.StationListPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applyStations(payload.stations())));
+        registrar.playToClient(
+                vstorage.network.payload.StationInlineSyncPayload.TYPE,
+                vstorage.network.payload.StationInlineSyncPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.applyInlineStation(payload)));
+        registrar.playToClient(
+                vstorage.network.payload.StationInlineDeltaPayload.TYPE,
+                vstorage.network.payload.StationInlineDeltaPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.applyInlineDelta(payload)));
+        registrar.playToServer(
+                vstorage.network.payload.StationInlineClickPayload.TYPE,
+                vstorage.network.payload.StationInlineClickPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.handle(payload)));
+        registrar.playToServer(
+                vstorage.network.payload.StationInlineRenamePayload.TYPE,
+                vstorage.network.payload.StationInlineRenamePayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.handle(payload)));
+        registrar.playToServer(
+                vstorage.network.payload.StationInlineBeaconPayload.TYPE,
+                vstorage.network.payload.StationInlineBeaconPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.handle(payload)));
+        registrar.playToServer(
+                vstorage.network.payload.StationPanelActionPayload.TYPE,
+                vstorage.network.payload.StationPanelActionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        vstorage.station.StationPanel.handle(player, payload);
+                    }
+                });
+        registrar.playToClient(
+                vstorage.network.payload.StationPanelSyncPayload.TYPE,
+                vstorage.network.payload.StationPanelSyncPayload.STREAM_CODEC,
+                (payload, context) -> vstorage.client.StationPanelView.apply(payload));
 
-        // §4.10 — the XP bank. Neither of these can go through the menu lookup above: the screen they belong to
-        // is a *vanilla* station's, so there is no menu of ours to name and no container id worth checking. The
-        // claim names nothing at all — which Tool Link is meant is the session the server itself recorded.
+        // §4.10 — XP claims also work on modded native screens, which have no terminal menu to name.
+        // The server's session identifies the Tool Link in either screen mode.
         registrar.playToServer(
                 vstorage.network.payload.StationClaimPayload.TYPE,
                 vstorage.network.payload.StationClaimPayload.STREAM_CODEC,

@@ -1,6 +1,7 @@
 package vstorage.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,37 @@ class TerminalGeometryTest {
 
     private static final int MIN_ROWS = TerminalLayout.MIN_ROWS;
     private static final int MAX_ROWS = TerminalLayout.MAX_ROWS;
+
+    @Test
+    void stationTabsThatFitAreAllDrawnWithNoOverflowTile() {
+        // Two columns of five on a Crafting Terminal: the Crafting tab, then nine stations exactly.
+        assertEquals(9, TerminalGeometry.visibleStationTabs(10, 1, 9));
+        assertFalse(TerminalGeometry.hasOverflowTile(10, 1, 9));
+        assertEquals(3, TerminalGeometry.visibleStationTabs(10, 1, 3));
+        assertFalse(TerminalGeometry.hasOverflowTile(10, 1, 3));
+    }
+
+    @Test
+    void oneStationTooManyGivesUpTheLastSlotToTheOverflowTile() {
+        assertEquals(8, TerminalGeometry.visibleStationTabs(10, 1, 10));
+        assertTrue(TerminalGeometry.hasOverflowTile(10, 1, 10));
+        assertEquals(8, TerminalGeometry.visibleStationTabs(10, 1, 40));
+        assertTrue(TerminalGeometry.hasOverflowTile(10, 1, 40));
+    }
+
+    @Test
+    void aSingleFreeSlotShowsAStationRatherThanAnOverflowTileThatPagesNothing() {
+        assertEquals(1, TerminalGeometry.visibleStationTabs(2, 1, 5));
+        assertFalse(TerminalGeometry.hasOverflowTile(2, 1, 5));
+    }
+
+    @Test
+    void noRoomAtAllDrawsNoStationTabs() {
+        assertEquals(0, TerminalGeometry.visibleStationTabs(1, 1, 5));
+        assertFalse(TerminalGeometry.hasOverflowTile(1, 1, 5));
+        assertEquals(0, TerminalGeometry.visibleStationTabs(0, 1, 5));
+        assertFalse(TerminalGeometry.hasOverflowTile(0, 1, 5));
+    }
 
     @Test
     void heightGrowsByOneCellPerRow() {
@@ -49,15 +81,21 @@ class TerminalGeometryTest {
         assertTrue(TerminalGeometry.panelWidth(TerminalLayout.MAX_COLUMNS) > TerminalGeometry.MIN_PANEL_WIDTH);
     }
 
-    /** The side columns are outside the card, and the whole composition is wider than the card alone. */
+    /** The scrollbar, station tabs, and keep controls stay in separate columns outside the card. */
     @Test
     void theRailAndTheScrollColumnAreOutsideTheCard() {
         for (int columns = TerminalLayout.MIN_COLUMNS; columns <= TerminalLayout.MAX_COLUMNS; columns++) {
             assertTrue(TerminalGeometry.rightLeft(columns) >= TerminalGeometry.PANEL_LEFT
                     + TerminalGeometry.panelWidth(columns));
-            assertEquals(
-                    TerminalGeometry.rightLeft(columns) + TerminalGeometry.TILE,
-                    TerminalGeometry.width(columns));
+            int keep = TerminalGeometry.keepRailLeft(columns);
+            int station = TerminalGeometry.rightLeft(columns);
+            assertEquals(TerminalGeometry.PANEL_LEFT + TerminalGeometry.inventoryCardWidth()
+                    + TerminalGeometry.GAP, keep);
+            assertTrue(TerminalGeometry.stationTabsLeft(columns, false) >= keep + TerminalGeometry.TILE);
+            assertEquals(station, TerminalGeometry.stationTabsLeft(columns, true));
+            assertTrue(TerminalGeometry.width(columns) >= keep + TerminalGeometry.TILE);
+            assertTrue(TerminalGeometry.width(columns) >= station + TerminalGeometry.TILE);
+            assertTrue(TerminalGeometry.width(columns, true) >= keep + TerminalGeometry.TILE);
         }
     }
 

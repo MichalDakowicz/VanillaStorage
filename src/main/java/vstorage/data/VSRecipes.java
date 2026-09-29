@@ -149,6 +149,28 @@ public class VSRecipes extends RecipeProvider {
                 .unlockedBy("has_copper", this.has(Items.COPPER_INGOT))
                 .save(this.output);
 
+        // Decorative base material shares the copper finish but carries no network connection.
+        this.shaped(RecipeCategory.BUILDING_BLOCKS, VSBlocks.BASE_COAT_BLOCK.get(), 8)
+                .define('C', Items.COPPER_INGOT)
+                .define('S', Items.SMOOTH_STONE)
+                .pattern("CSC")
+                .pattern("SSS")
+                .pattern("CSC")
+                .unlockedBy("has_copper", this.has(Items.COPPER_INGOT))
+                .save(this.output);
+        this.shaped(RecipeCategory.BUILDING_BLOCKS, VSBlocks.BASE_COAT_SLAB.get(), 6)
+                .define('B', VSBlocks.BASE_COAT_BLOCK.get())
+                .pattern("BBB")
+                .unlockedBy("has_base_coat", this.has(VSBlocks.BASE_COAT_BLOCK.get()))
+                .save(this.output);
+        this.shaped(RecipeCategory.BUILDING_BLOCKS, VSBlocks.BASE_COAT_STAIRS.get(), 4)
+                .define('B', VSBlocks.BASE_COAT_BLOCK.get())
+                .pattern("B  ")
+                .pattern("BB ")
+                .pattern("BBB")
+                .unlockedBy("has_base_coat", this.has(VSBlocks.BASE_COAT_BLOCK.get()))
+                .save(this.output);
+
         // §4.16 — the six cable forms, each convertible with the block it is the thin form of.
         this.cableForm(VSBlocks.STORAGE_TRIM.get(), VSBlocks.CABLE.get());
         this.cableForm(VSBlocks.STORAGE_LINK.get(), VSBlocks.LINK_CABLE.get());
@@ -382,19 +404,25 @@ public class VSRecipes extends RecipeProvider {
     /**
      * The Backpack Dock (§4.9, §12).
      *
-     * <p>Leather and a chest, because that is what a dock is: a hook for somebody's bag and a way to reach into
-     * it. The chip is what puts it on the network — unlike the rack, a dock with no network is a shelf with one
-     * backpack on it, so the chip is honestly part of the price.
+     * <p>What the model is made of, in the house grid (docs/BALANCE-SHEET.md): copper at the corners for the
+     * frame, leather either side for the lining the pack sits in, and <b>iron in the centre</b> — the slot that
+     * names what a block is — because the dock is its iron connector, the hopper head in the middle of the tray
+     * that reaches into the pack. The chip is what puts it on the network; unlike the rack, a dock with no network
+     * is a shelf with one backpack on it, so the chip is honestly part of the price.
+     *
+     * <p>It was leather, planks and a chest until the user repriced it on the balance sheet. The chest was the
+     * weaker reading of the same idea — "a way to reach into a bag" — and it priced a one-item block like a
+     * container; the planks matched nothing on the model, which has not been wood since it was redrawn.
      */
     private void backpackDock() {
         this.shaped(RecipeCategory.DECORATIONS, VSBlocks.BACKPACK_DOCK.get())
-                .define('F', FRAME)
+                .define('C', Items.COPPER_INGOT)
                 .define('L', Items.LEATHER)
-                .define('C', Items.CHEST)
+                .define('I', Items.IRON_INGOT)
                 .define('K', VSItems.STORAGE_CHIP.get())
-                .pattern("LFL")
-                .pattern("FCF")
-                .pattern(" K ")
+                .pattern("CLC")
+                .pattern("LIL")
+                .pattern("CKC")
                 .unlockedBy("has_chip", this.has(VSItems.STORAGE_CHIP.get()))
                 .save(this.output);
     }

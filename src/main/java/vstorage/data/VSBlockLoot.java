@@ -24,6 +24,8 @@ import vstorage.registry.VSBlocks;
 public class VSBlockLoot extends BlockLootSubProvider {
     private static final List<Block> BLOCKS = List.of(
             VSBlocks.STORAGE_TRIM.get(),
+            VSBlocks.BASE_COAT_BLOCK.get(),
+            VSBlocks.BASE_COAT_STAIRS.get(),
             VSBlocks.STORAGE_LINK.get(),
             VSBlocks.NETWORK_HUB.get(),
             VSBlocks.STORAGE_TERMINAL.get(),
@@ -73,6 +75,7 @@ public class VSBlockLoot extends BlockLootSubProvider {
     @Override
     protected void generate() {
         BLOCKS.forEach(this::dropSelfKeepingVariant);
+        this.add(VSBlocks.BASE_COAT_SLAB.get(), this.createSlabItemTable(VSBlocks.BASE_COAT_SLAB.get()));
     }
 
     private void dropSelfKeepingVariant(Block block) {
@@ -88,7 +91,7 @@ public class VSBlockLoot extends BlockLootSubProvider {
 
     @Override
     protected Iterable<Block> getKnownBlocks() {
-        return BLOCKS;
+        return Stream.concat(BLOCKS.stream(), Stream.of(VSBlocks.BASE_COAT_SLAB.get())).toList();
     }
 
     static Stream<Block> blocks() {

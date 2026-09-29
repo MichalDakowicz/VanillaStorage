@@ -5,7 +5,7 @@ package vstorage.settings;
  *
  * <p><b>A terminal is several detached tiles, not one slab.</b> The mod's own card, the player's inventory
  * card, an icon rail down the left with the equipment card under it, the scrollbar in a card of its own and the
- * workstation tiles beside it each carry their own frame, and each ends where its own content ends. Drawing them as one panel meant one width
+ * side tabs beside it each carry their own frame, and each ends where its own content ends. Drawing them as one panel meant one width
  * governed both halves — a nine-wide grid gave the inventory a 176-pixel strip with 14 pixels of nothing in it,
  * and a sixteen-wide grid gave it 302 with 140 — which is what made the old screen read as a chest with a grid
  * stuck to the bottom of it. Two cards cannot disagree about a width they no longer share.
@@ -120,6 +120,7 @@ public final class TerminalGeometry {
      * float between the item grid and the inventory with nothing saying where one ended and the next began —
      * three rows of slots that looked like a short shelf of the network rather than like a workbench.
      */
+    // Same compact three-row well serves crafting and vanilla workstation pages. Taller native pages scroll.
     public static final int CRAFT_BLOCK_HEIGHT = LINE + WELL_PAD * 2 + 3 * CELL + 2;
 
     // ---------------------------------------------------------------- the inventory card
@@ -188,14 +189,62 @@ public final class TerminalGeometry {
         return pad + WELL_PAD;
     }
 
-    /** The right-hand column: the scrollbar's card, and the workstation tiles under it. */
+    /** The right-hand column: the scrollbar's card, then Crafting and workstation side tabs. */
     public static int rightLeft(int columns) {
         return PANEL_LEFT + panelWidth(columns) + GAP;
     }
 
-    /** The whole composition, rail to workstation tiles. */
+    /** Keep-list icons sit one card gap from the player's inventory at every grid size. */
+    public static int keepRailLeft(int columns) {
+        return PANEL_LEFT + inventoryCardWidth() + GAP;
+    }
+
+    /** Plain terminals offset station tabs so they cannot cover the keep icons beside inventory. */
+    public static int stationTabsLeft(int columns, boolean crafting) {
+        return rightLeft(columns) + (crafting ? 0 : TILE + GAP);
+    }
+
+    /**
+     * How many columns of workstation tabs there may be before the overflow tile appears (§4.10).
+     *
+     * <p>Two. The overflow tile used to take the last slot of the first column, which on a Crafting Terminal
+     * meant a player with four furnaces was already paging. The user's call was that a second column "will be
+     * enough for most users", with the overflow tile kept for the ones it is not enough for. The second column
+     * stands outside {@link #width}, which is fixed by the menu before the station list has arrived; the screen
+     * tells JEI about it instead, so the recipe list moves out of its way.
+     */
+    public static final int STATION_TAB_COLUMNS = 2;
+
+    /**
+     * How many station tabs are drawn in {@code slots} tile slots, after {@code leading} slots taken by tabs of
+     * the terminal's own (the Crafting tab).
+     *
+     * <p>All of them when they fit. When they do not, one fewer than fits, because the last slot becomes the
+     * overflow tile — a tab that pages to the rest — rather than a tab for a station. Except with a single free
+     * slot: giving that one to the overflow tile would leave a tile that pages through zero stations at a time,
+     * so it shows a station and the mouse wheel does the paging.
+     */
+    public static int visibleStationTabs(int slots, int leading, int stations) {
+        int room = Math.max(0, slots - leading);
+        if (stations <= room) {
+            return stations;
+        }
+        return room >= 2 ? room - 1 : room;
+    }
+
+    /** Whether {@link #visibleStationTabs} left the slot after the last station tab for the overflow tile. */
+    public static boolean hasOverflowTile(int slots, int leading, int stations) {
+        int visible = visibleStationTabs(slots, leading, stations);
+        return visible < stations && leading + visible < slots;
+    }
+
+    /** The whole composition, left rail to keep-list icon column. */
     public static int width(int columns) {
-        return rightLeft(columns) + TILE;
+        return width(columns, false);
+    }
+
+    public static int width(int columns, boolean crafting) {
+        return Math.max(stationTabsLeft(columns, crafting), keepRailLeft(columns)) + TILE;
     }
 
     /** Where the search box starts: past the title, hard against the card's right margin. */

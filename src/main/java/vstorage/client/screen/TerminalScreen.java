@@ -9,12 +9,21 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.level.block.entity.BeaconBlockEntity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
@@ -28,9 +37,11 @@ import vstorage.network.payload.ReserveWarningPayload;
 import vstorage.network.payload.KeepListPayload;
 import vstorage.network.payload.TerminalActionPayload;
 import vstorage.network.payload.TerminalLayoutPayload;
+import vstorage.network.payload.StationInlineClickPayload;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import vstorage.network.sync.NetworkItemEntry;
+import vstorage.network.sync.StationEntry;
 import vstorage.settings.KeepList;
 import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
@@ -63,20 +74,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      */
     private static final int SEARCH_WIDTH = 100;
 
-    /**
-     * How many workstations get a tile of their own before the list is the answer (§4.10).
-     *
-     * <p>Four is what fits beside a default grid without the column outgrowing the card next to it. The rail's
-     * Workstations tile still opens all of them, so a network with ten Tool Links has four shortcuts and a
-     * list rather than a column nobody can reach the bottom of.
-     */
-    private static final int MAX_STATION_TILES = 4;
-
     private EditBox search;
     private Button sortButton;
-    private @Nullable Button hotbarToggle;
-    private @Nullable Button offhandToggle;
-    private @Nullable Button armourToggle;
 
     private TerminalView.Sort sort = TerminalView.Sort.NAME;
     private boolean descending;
@@ -156,13 +155,26 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     /** §4.10 — the Workstations view, drawn over the grid when it is open. */
     private @Nullable StationOverlay stations;
 
-    /** §4.10 — the button that opens it, present only while the network carries a Tool Link. */
-    private @Nullable Button stationButton;
+    /** A Tool Link list is now asked for once when side tabs become relevant, rather than only after opening W. */
+    private boolean stationListRequested;
+    private int stationTabOffset;
 
     /** Whether clicking a grid item asks the planner about it instead of withdrawing it. */
     private boolean craftMode;
 
     private @Nullable Button craftButton;
+    private @Nullable Button craftRefillButton;
+    private @Nullable Button craftClearButton;
+    private @Nullable Button claimXpButton;
+    private @Nullable Screen inlineScreen;
+    private @Nullable AbstractContainerMenu drawnInlineMenu;
+    private int inlineScroll;
+    private @Nullable Holder<MobEffect> inlineBeaconPrimary;
+    private @Nullable Holder<MobEffect> inlineBeaconSecondary;
+    private int pendingInlineSlot = -1;
+    private int pendingInlineButton;
+    private int lastDraggedInlineSlot = -1;
+    private boolean draggingInlineStack;
 
     @Override
     protected void init() {
@@ -170,15 +182,20 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         this.planner = new PlannerOverlay(this.menu, this.font);
         this.stations = new StationOverlay(this.menu, this.font);
 
-        // §7 — the icon rail: help, sort, craft mode, workstations, quick deposit. Every control on it is a
-        // feature that already existed and was crowded into the panel's top row, where it competed with the
-        // title and the search box for the one row that has neither to spare. A column beside the grid is space
-        // nothing else wanted.
+        // §7 — the icon rail: help, sort, craft mode, quick deposit. Every control on it is a feature that
+        // already existed and was crowded into the panel's top row, where it competed with the title and the
+        // search box for the one row that has neither to spare. A column beside the grid is space nothing else
+        // wanted.
         //
-        // Five tiles, not the reference's seven. The two that are missing are a settings tile — the three
+        // Four tiles, not the reference's seven. The two that were never here are a settings tile — the three
         // settings it would open are client config with no screen of ours to open them in — and a jobs tile,
-        // since craft mode already opens the planner by clicking the item you want. The reference asks which
-        // two to cut; these are the two with nothing behind them.
+        // since craft mode already opens the planner by clicking the item you want. The third to go was
+        // Workstations: its stations are tabs on the right-hand side now (drawStationTiles), so a rail tile that
+        // opened a list of the same stations was a second way to a place already one click away, and the user
+        // asked for it gone.
+        //
+        // Every tile is VSPanel.tile rather than a vanilla button, so the rail is drawn as the same bevelled
+        // object as the cards and the side tabs beside it, and a tile that is on is pressed in.
         //
         // §11 — "every screen has a '?' that opens the relevant page" is the first tile, because the manual is
         // what a player looks for when nothing else on the screen has helped.
@@ -233,67 +250,40 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
         this.addRenderableWidget(this.search);
 
-        // §7's keep-list toggles: hotbar, offhand, armour. Three letters rather than three words, and now in
-        // the Inventory card's own header row. Three letters beside your own items say "these stay with me";
-        // the same three letters in the corner of a panel about the network said nothing, which is what the
-        // reference layout is right about.
-        int toggleY = this.topPos + this.menu.inventoryCardTop() + TerminalGeometry.CARD_PAD - 2;
-        int toggleX = this.leftPos
-                + TerminalGeometry.PANEL_LEFT
-                + TerminalGeometry.inventoryCardWidth()
-                - TerminalGeometry.CARD_PAD
-                - 3 * 14;
-        this.hotbarToggle = this.keepToggle(
-                "gui.vstorage.keep.hotbar", toggleX, toggleY, keep -> keep.withHotbar(!keep.keepHotbar()));
-        this.offhandToggle = this.keepToggle(
-                "gui.vstorage.keep.offhand", toggleX + 14, toggleY, keep -> keep.withOffhand(!keep.keepOffhand()));
-        this.armourToggle = this.keepToggle(
-                "gui.vstorage.keep.armour", toggleX + 28, toggleY, keep -> keep.withArmour(!keep.keepArmour()));
-
         // Rail tile 2 — sort. A tile is eighteen pixels, so the label is the sort's initial and its direction
         // arrow rather than its name; the tooltip carries the name and the shift gesture, which is where the
         // second axis lived before there was a rail to put it on.
-        this.sortButton = Button.builder(this.sortTile(), button -> this.cycleSort())
-                .bounds(this.railX(), this.railY(1), TerminalGeometry.TILE, TerminalGeometry.TILE)
-                .build();
+        this.sortButton = VSPanel.tile(this.sortTile(), button -> this.cycleSort(),
+                this.railX(), this.railY(1), TerminalGeometry.TILE, null, () -> false);
         this.refreshSortTile();
         this.addRenderableWidget(this.sortButton);
 
-        // §4.6 — rail tile 3, the Craft toggle.
-        this.craftButton = Button.builder(
-                        Component.translatable("gui.vstorage.craft.toggle.short"),
-                        button -> this.toggleCraftMode())
-                .bounds(this.railX(), this.railY(2), TerminalGeometry.TILE, TerminalGeometry.TILE)
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
-                        Component.translatable("gui.vstorage.craft.toggle")))
-                .build();
+        // §4.6 — rail tile 3, the Craft toggle. Pressed in while craft mode is on, which is the one tile on the
+        // rail with a state to show.
+        this.craftButton = VSPanel.tile(
+                Component.translatable("gui.vstorage.craft.toggle.short"),
+                button -> this.toggleCraftMode(),
+                this.railX(),
+                this.railY(2),
+                TerminalGeometry.TILE,
+                net.minecraft.client.gui.components.Tooltip.create(Component.translatable("gui.vstorage.craft.toggle")),
+                () -> this.craftMode);
         this.craftButton.visible = this.menu.canCraft();
         this.addRenderableWidget(this.craftButton);
 
-        // §4.10 — rail tile 4, Workstations. Hidden the same way it always was: a network with no Tool Link has
-        // nothing to list, and a button that opens an empty panel is a worse promise than no button.
-        this.stationButton = Button.builder(
-                        Component.translatable("gui.vstorage.stations.toggle.short"),
-                        button -> this.openStations())
-                .bounds(this.railX(), this.railY(3), TerminalGeometry.TILE, TerminalGeometry.TILE)
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
-                        Component.translatable("gui.vstorage.stations.toggle")))
-                .build();
-        this.stationButton.visible = this.menu.hasStations();
-        this.addRenderableWidget(this.stationButton);
-
-        // §7 — rail tile 5, quick deposit. It has been a keybind since the first round and nothing on the
+        // §7 — rail tile 4, quick deposit. It has been a keybind since the first round and nothing on the
         // screen said so, which is the same shape of problem as the sort direction: a feature behind a gesture
         // nobody was told about. The tooltip names the key, so the tile teaches the keybind rather than
         // replacing it.
-        this.addRenderableWidget(Button.builder(
-                        Component.translatable("gui.vstorage.deposit.short"),
-                        button -> this.send(
-                                TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false))
-                .bounds(this.railX(), this.railY(4), TerminalGeometry.TILE, TerminalGeometry.TILE)
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
-                        Component.translatable("gui.vstorage.deposit.tooltip")))
-                .build());
+        this.addRenderableWidget(VSPanel.tile(
+                Component.translatable("gui.vstorage.deposit.short"),
+                button -> this.send(TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false),
+                this.railX(),
+                this.railY(3),
+                TerminalGeometry.TILE,
+                net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.deposit.tooltip")),
+                () -> false));
 
         // §4.5 — Refill and Clear, stacked between the 3x3 and the long arrow. Both are gestures nobody would
         // guess: Clear exists because the grid persists across a close, and Refill because a recipe laid out
@@ -301,7 +291,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         if (this.menu.hasCraftingGrid()) {
             int buttonsX = this.leftPos + TerminalMenu.GRID_LEFT + NetworkCraftingGrid.GRID_BUTTONS_OFFSET_X;
             int buttonsY = this.topPos + this.menu.craftingTop() + 9;
-            this.addRenderableWidget(Button.builder(
+            this.craftRefillButton = this.addRenderableWidget(Button.builder(
                             Component.literal("\u2193"),
                             button -> this.send(
                                     TerminalActionPayload.Action.REFILL_GRID, ItemResource.EMPTY, 0, false))
@@ -309,7 +299,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                     .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                             Component.translatable("gui.vstorage.craft.refill")))
                     .build());
-            this.addRenderableWidget(Button.builder(
+            this.craftClearButton = this.addRenderableWidget(Button.builder(
                             Component.literal("x"),
                             button -> this.send(
                                     TerminalActionPayload.Action.CLEAR_GRID, ItemResource.EMPTY, 0, false))
@@ -317,6 +307,19 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                     .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                             Component.translatable("gui.vstorage.craft.clear")))
                     .build());
+        }
+        if (this.menu.hasWorkArea()) {
+            this.claimXpButton = this.addRenderableWidget(Button.builder(
+                            Component.translatable("gui.vstorage.stations.claim", 0),
+                            button -> ClientPacketDistributor.sendToServer(
+                                    new vstorage.network.payload.StationClaimPayload()))
+                    .bounds(this.leftPos + TerminalGeometry.PANEL_LEFT + this.menu.panelWidth() - 91,
+                            this.topPos + TerminalGeometry.craftingHeaderY(this.menu.gridRows()) - 3,
+                            87, 16)
+                    .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                            Component.translatable("gui.vstorage.stations.claim.tooltip")))
+                    .build());
+            this.claimXpButton.visible = false;
         }
 
         this.clampToWindow();
@@ -341,7 +344,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      * loop: the size it asks for fits by construction, so the {@code init} that follows finds nothing to do.
      */
     private void clampToWindow() {
-        int fits = TerminalGeometry.rowsThatFit(this.height, this.menu.hasCraftingGrid());
+        int fits = TerminalGeometry.rowsThatFit(this.height, this.menu.hasWorkArea());
         if (fits >= this.menu.gridRows()) {
             return;
         }
@@ -380,39 +383,6 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
     }
 
-    /**
-     * Opens the Workstations view (§4.10).
-     *
-     * <p>Closes the planner on the way: two overlays over one grid would be two panels drawn on top of each
-     * other, and the click handling would belong to whichever was checked first rather than to what the player
-     * can see.
-     */
-    private void openStations() {
-        if (this.stations == null) {
-            return;
-        }
-        if (this.planner != null) {
-            this.planner.close();
-        }
-        if (this.stations.isOpen()) {
-            this.stations.close();
-        } else {
-            this.stations.open();
-        }
-    }
-
-    /** One keep-list toggle: a letter that is bright when the thing it names is being kept. */
-    private Button keepToggle(String key, int x, int y, java.util.function.UnaryOperator<KeepList> edit) {
-        Button button = Button.builder(
-                        Component.translatable(key + ".short"),
-                        pressed -> this.sendKeepList(edit.apply(this.menu.keepList())))
-                .bounds(x, y, 16, 16)
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(key)))
-                .build();
-        this.addRenderableWidget(button);
-        return button;
-    }
-
     private void sendKeepList(KeepList keepList) {
         ClientPacketDistributor.sendToServer(new KeepListPayload(this.menu.containerId, keepList));
     }
@@ -421,7 +391,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         return Component.translatable(
                 "gui.vstorage.sort",
                 Component.translatable(this.sort.translationKey()),
-                Component.literal(this.descending ? "▼" : "▲"));
+                Component.literal(this.descending ? "\u25b2" : "\u25bc"));
     }
 
     /**
@@ -459,30 +429,42 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
+        this.refreshInlineScreen();
+        if (this.inlineScreen != null) {
+            this.inlineScreen.tick();
+        }
+        boolean stationPage = this.menu.inlineStation() != null;
+        if (this.craftRefillButton != null) this.craftRefillButton.visible = !stationPage;
+        if (this.craftClearButton != null) this.craftClearButton.visible = !stationPage;
+        if (this.claimXpButton != null) {
+            this.claimXpButton.visible = stationPage && vstorage.client.StationBankView.active();
+            this.claimXpButton.setMessage(vstorage.client.StationBankView.currentLabel());
+        }
         this.requestSyncIfStranded();
         this.syncSearchFromBridge();
         this.refreshView();
-        this.refreshKeepToggles();
+        // §7's visible station shortcuts need the list before the Workstations overlay has ever been opened.
+        // Asking once on the transition avoids reading every Tool Link on each inventory-index update (§10).
+        // The overlay still asks afresh whenever opened, because a workstation may have changed in the world.
+        if (!this.menu.hasStations()) {
+            this.stationListRequested = false;
+        } else if (!this.stationListRequested) {
+            this.stationListRequested = true;
+            ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                    this.menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.LIST,
+                    0L));
+        }
         if (this.planner != null) {
             this.planner.tick();
         }
         if (this.stations != null) {
             this.stations.tick();
         }
-        if (this.stationButton != null) {
-            // Appears when a Tool Link joins the network and goes when the last one leaves, exactly as the
-            // Craft button tracks the bench. The open view closes with it, because it would be a list of
-            // something the network no longer has.
-            this.stationButton.visible = this.menu.hasStations();
-            if (!this.menu.hasStations() && this.stations != null && this.stations.isOpen()) {
-                this.stations.close();
-            }
-        }
         if (this.craftButton != null) {
             // The button appears the moment a bench joins the network and goes when it leaves; the mode goes
             // with it, so a network that stopped being able to craft cannot leave the grid in planning mode.
             this.craftButton.visible = this.menu.canCraft();
-            this.craftButton.setMessage(toggleLabel("gui.vstorage.craft.toggle.short", this.craftMode));
             if (!this.menu.canCraft() && this.craftMode) {
                 this.craftMode = false;
                 if (this.planner != null) {
@@ -490,6 +472,336 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 }
             }
         }
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void refreshInlineScreen() {
+        AbstractContainerMenu stationMenu = this.menu.inlineStation();
+        if (stationMenu == this.drawnInlineMenu) {
+            return;
+        }
+        this.drawnInlineMenu = stationMenu;
+        this.inlineScreen = null;
+        this.inlineScroll = 0;
+        this.inlineBeaconPrimary = null;
+        this.inlineBeaconSecondary = null;
+        this.pendingInlineSlot = -1;
+        this.draggingInlineStack = false;
+        if (stationMenu == null || this.minecraft == null) {
+            return;
+        }
+        MenuType type = stationMenu.getType();
+        var factory = MenuScreens.getScreenFactory(type);
+        if (factory.isEmpty()) {
+            return;
+        }
+        Screen screen = (Screen) ((MenuScreens.ScreenConstructor) factory.get()).create(
+                stationMenu, this.minecraft.player.getInventory(),
+                Component.literal(this.menu.inlineStationTitle()));
+        this.inlineScreen = screen;
+        this.positionInlineScreen();
+        if (stationMenu instanceof net.minecraft.world.inventory.BeaconMenu beacon) {
+            this.inlineBeaconPrimary = beacon.getPrimaryEffect();
+            this.inlineBeaconSecondary = beacon.getSecondaryEffect();
+        }
+    }
+
+    private void positionInlineScreen() {
+        if (this.inlineScreen == null) {
+            return;
+        }
+        // Native menu lives at local origin. Terminal draws it through a scaled, scrollable viewport.
+        this.inlineScreen.init(this.inlineNativeWidth(), this.inlineNativeHeight());
+    }
+
+    private int inlineNativeWidth() {
+        return this.inlineScreen instanceof AbstractContainerScreen<?> container
+                ? container.getImageWidth() : 192;
+    }
+
+    private int inlineNativeHeight() {
+        return this.inlineScreen instanceof AbstractContainerScreen<?> container
+                ? container.getImageHeight() : 216;
+    }
+
+    private int inlineContentTop() {
+        // Native title and upper frame end at y=14. Terminal draws its own page title above the well.
+        return this.inlineScreen instanceof AbstractContainerScreen<?> container
+                ? container.getTopPos() + 15 : 0;
+    }
+
+    private int inlineContentBottom() {
+        if (this.inlineScreen == null) {
+            return 0;
+        }
+        if (!(this.inlineScreen instanceof AbstractContainerScreen<?> container)) {
+            return this.inlineNativeHeight();
+        }
+        int firstInventory = Integer.MAX_VALUE;
+        for (Slot slot : this.menu.inlineStation().slots) {
+            if (slot.container instanceof Inventory) {
+                firstInventory = Math.min(firstInventory, slot.y);
+            }
+        }
+        if (firstInventory == Integer.MAX_VALUE) {
+            return this.inlineNativeHeight();
+        }
+        // Player-inventory label starts about 12 px before its first slot. Keep native station controls,
+        // including buttons at the bottom of unusual pages such as Beacon, but stop before inventory slots.
+        int bottom = firstInventory + container.getTopPos() - 12;
+        for (var child : this.inlineScreen.children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget
+                    && widget.getY() < firstInventory + container.getTopPos()) {
+                bottom = Math.max(bottom, Math.min(firstInventory + container.getTopPos(),
+                        widget.getY() + widget.getHeight()));
+            }
+        }
+        return Math.max(this.inlineContentTop() + 16, bottom);
+    }
+
+    private int inlineContentHeight() {
+        return this.inlineContentBottom() - this.inlineContentTop();
+    }
+
+    private int inlineContentLeft() {
+        return this.inlineScreen instanceof AbstractContainerScreen<?> container
+                ? container.getLeftPos() + 5 : 0;
+    }
+
+    private int inlineContentWidth() {
+        return this.inlineScreen instanceof AbstractContainerScreen<?>
+                ? this.inlineNativeWidth() - 10 : this.inlineNativeWidth();
+    }
+
+    private int inlineViewX() {
+        return this.leftPos + TerminalGeometry.PANEL_LEFT
+                + TerminalGeometry.CARD_PAD + TerminalGeometry.WELL_PAD;
+    }
+
+    private int inlineViewWidth() {
+        return this.menu.panelWidth() - 2 * (TerminalGeometry.CARD_PAD + TerminalGeometry.WELL_PAD);
+    }
+
+    private int inlineViewY() {
+        return this.topPos + TerminalGeometry.craftingWellTop(this.menu.gridRows());
+    }
+
+    private int inlineViewHeight() {
+        return TerminalGeometry.CRAFT_BLOCK_HEIGHT - TerminalGeometry.LINE - 2;
+    }
+
+    private float inlineScale() {
+        return this.inlineScreen == null ? 1.0F : Math.min(1.0F,
+                (float) this.inlineViewWidth() / this.inlineContentWidth());
+    }
+
+    private float inlineDrawX() {
+        return this.inlineViewX()
+                + (this.inlineViewWidth() - this.inlineContentWidth() * this.inlineScale()) / 2.0F
+                - this.inlineContentLeft() * this.inlineScale();
+    }
+
+    private int inlineVisibleHeight() {
+        return Math.min(this.inlineViewHeight(), Math.round(this.inlineContentHeight() * this.inlineScale()));
+    }
+
+    private int inlineContentY() {
+        return this.inlineViewY() + (this.inlineViewHeight() - this.inlineVisibleHeight()) / 2;
+    }
+
+    private int inlineScrollMax() {
+        return Math.max(0, Math.round(this.inlineContentHeight() * this.inlineScale())
+                - this.inlineViewHeight());
+    }
+
+    private boolean overInlineView(double x, double y) {
+        return this.inlineScreen != null && x >= this.inlineViewX()
+                && x < this.inlineViewX() + this.inlineViewWidth()
+                && y >= this.inlineContentY() && y < this.inlineContentY() + this.inlineVisibleHeight();
+    }
+
+    private double inlineLocalX(double x) {
+        return (x - this.inlineDrawX()) / this.inlineScale();
+    }
+
+    private double inlineLocalY(double y) {
+        return (y - this.inlineContentY() + this.inlineScroll) / this.inlineScale()
+                + this.inlineContentTop();
+    }
+
+    private void drawInlineStation(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+        this.refreshInlineScreen();
+        if (this.inlineScreen == null) {
+            return;
+        }
+        this.inlineScroll = Math.min(this.inlineScroll, this.inlineScrollMax());
+        int x = this.inlineViewX();
+        int y = this.inlineContentY();
+        graphics.enableScissor(x, y, x + this.inlineViewWidth(), y + this.inlineVisibleHeight());
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(this.inlineDrawX(),
+                y - this.inlineScroll - this.inlineContentTop() * this.inlineScale());
+        graphics.pose().scale(this.inlineScale(), this.inlineScale());
+        int localX = (int) this.inlineLocalX(mouseX);
+        int localY = (int) this.inlineLocalY(mouseY);
+        this.inlineScreen.extractBackground(graphics, localX, localY, partial);
+        if (this.inlineScreen instanceof AbstractContainerScreen<?> container) {
+            container.extractContents(graphics, localX, localY, partial);
+            if (this.inlineScreen instanceof net.minecraft.client.gui.screens.inventory.BeaconScreen) {
+                // Beacon confirm controls overlap the native inventory-label row. Hide only that label.
+                graphics.fill(container.getLeftPos() + 7, container.getTopPos() + 125,
+                        container.getLeftPos() + 83, container.getTopPos() + 135, VSPanel.BACKGROUND);
+            }
+        } else {
+            this.inlineScreen.extractRenderState(graphics, localX, localY, partial);
+        }
+        graphics.pose().popMatrix();
+        graphics.disableScissor();
+    }
+
+    private boolean clickInlineStation(MouseButtonEvent event, boolean doubleClick) {
+        this.refreshInlineScreen();
+        if (!this.overInlineView(event.x(), event.y())) {
+            return false;
+        }
+        double localX = this.inlineLocalX(event.x());
+        double localY = this.inlineLocalY(event.y());
+        if (localY < this.inlineContentTop() || localY >= this.inlineContentBottom()) {
+            return true;
+        }
+        if (this.inlineScreen instanceof AbstractContainerScreen<?> container) {
+            for (Slot slot : container.getMenu().slots) {
+                if (slot.container instanceof Inventory || !slot.isActive()) {
+                    continue;
+                }
+                int x = container.getLeftPos() + slot.x;
+                int y = container.getTopPos() + slot.y;
+                if (localX >= x && localX < x + 16 && localY >= y && localY < y + 16) {
+                    ContainerInput input = event.hasShiftDown() ? ContainerInput.QUICK_MOVE
+                            : event.button() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE ? ContainerInput.CLONE
+                            : ContainerInput.PICKUP;
+                    if (input == ContainerInput.PICKUP && !this.menu.getCarried().isEmpty()
+                            && (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT
+                                    || event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT)) {
+                        this.pendingInlineSlot = slot.index;
+                        this.pendingInlineButton = event.button();
+                        this.lastDraggedInlineSlot = -1;
+                        this.draggingInlineStack = false;
+                    } else {
+                        this.sendInlineClick(slot.index, event.button(), input);
+                    }
+                    return true;
+                }
+            }
+        }
+        if (this.inlineScreen instanceof net.minecraft.client.gui.screens.inventory.BeaconScreen
+                && this.clickInlineBeacon(localX, localY)) {
+            return true;
+        }
+        if (this.inlineScreen instanceof net.minecraft.client.gui.screens.inventory.LecternScreen) {
+            for (var child : this.inlineScreen.children()) {
+                if (child instanceof Button button && button.isMouseOver(localX, localY)
+                        && button.getMessage().equals(net.minecraft.network.chat.CommonComponents.GUI_DONE)) {
+                    ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                            this.menu.containerId,
+                            vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0L));
+                    return true;
+                }
+            }
+        }
+        // Native container's empty-space handler would send a drop click to TerminalMenu. Only native
+        // controls should receive a click here; station slots were handled above.
+        for (var child : this.inlineScreen.children()) {
+            if (child.isMouseOver(localX, localY)) {
+                this.inlineScreen.mouseClicked(new MouseButtonEvent(localX, localY, event.buttonInfo()), doubleClick);
+                break;
+            }
+        }
+        return true;
+    }
+
+    private int inlineSlotAt(double mouseX, double mouseY) {
+        if (!this.overInlineView(mouseX, mouseY)
+                || this.inlineLocalY(mouseY) < this.inlineContentTop()
+                || this.inlineLocalY(mouseY) >= this.inlineContentBottom()
+                || !(this.inlineScreen instanceof AbstractContainerScreen<?> container)) return -1;
+        double x = this.inlineLocalX(mouseX);
+        double y = this.inlineLocalY(mouseY);
+        for (Slot slot : container.getMenu().slots) {
+            if (!(slot.container instanceof Inventory) && slot.isActive()
+                    && x >= container.getLeftPos() + slot.x && x < container.getLeftPos() + slot.x + 16
+                    && y >= container.getTopPos() + slot.y && y < container.getTopPos() + slot.y + 16) {
+                return slot.index;
+            }
+        }
+        return -1;
+    }
+
+    private void sendInlineClick(int slot, int button, ContainerInput input) {
+        this.menu.clickInline(slot, button, input, this.minecraft.player);
+        ClientPacketDistributor.sendToServer(new StationInlineClickPayload(
+                this.menu.containerId, this.menu.inlineStationPos(), slot, button, input));
+    }
+
+    private boolean clickInlineBeacon(double x, double y) {
+        if (!(this.menu.inlineStation() instanceof net.minecraft.world.inventory.BeaconMenu beacon)) {
+            return false;
+        }
+        if (x >= 190 && x < 212 && y >= 107 && y < 129) {
+            ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                    this.menu.containerId, vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0L));
+            return true;
+        }
+        if (x >= 164 && x < 186 && y >= 107 && y < 129) {
+            int primary = this.beaconEffectIndex(this.inlineBeaconPrimary);
+            if (beacon.hasPayment() && primary >= 0) {
+                ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationInlineBeaconPayload(
+                        this.menu.containerId, this.menu.inlineStationPos(), primary,
+                        this.beaconEffectIndex(this.inlineBeaconSecondary)));
+            }
+            return true;
+        }
+        for (int tier = 0; tier < 3; tier++) {
+            List<Holder<MobEffect>> effects = BeaconBlockEntity.BEACON_EFFECTS.get(tier);
+            int totalWidth = effects.size() * 22 + (effects.size() - 1) * 2;
+            for (int index = 0; index < effects.size(); index++) {
+                int left = 76 + index * 24 - totalWidth / 2;
+                int top = 22 + tier * 25;
+                if (x >= left && x < left + 22 && y >= top && y < top + 22) {
+                    if (tier < beacon.getLevels()) {
+                        Holder<MobEffect> selected = effects.get(index);
+                        this.inlineBeaconPrimary = selected;
+                        if (this.inlineBeaconSecondary != selected) this.inlineBeaconSecondary = null;
+                    }
+                    return false;
+                }
+            }
+        }
+        List<Holder<MobEffect>> secondary = BeaconBlockEntity.BEACON_EFFECTS.get(3);
+        int totalWidth = (secondary.size() + 1) * 22 + secondary.size() * 2;
+        for (int index = 0; index <= secondary.size(); index++) {
+            int left = 167 + index * 24 - totalWidth / 2;
+            if (x >= left && x < left + 22 && y >= 47 && y < 69) {
+                if (beacon.getLevels() >= 4) {
+                    this.inlineBeaconSecondary = index == secondary.size()
+                            ? this.inlineBeaconPrimary : secondary.get(index);
+                }
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private int beaconEffectIndex(@Nullable Holder<MobEffect> effect) {
+        if (effect == null) return -1;
+        int index = 0;
+        for (List<Holder<MobEffect>> tier : BeaconBlockEntity.BEACON_EFFECTS) {
+            for (Holder<MobEffect> candidate : tier) {
+                if (candidate.equals(effect)) return index;
+                index++;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -515,21 +827,6 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
         this.resyncRequests++;
         this.send(TerminalActionPayload.Action.RESYNC, ItemResource.EMPTY, 0, false);
-    }
-
-    /** Keeps the three toggles reading what the server stored, not what was clicked. */
-    private void refreshKeepToggles() {
-        KeepList keep = this.menu.keepList();
-        if (this.hotbarToggle != null) {
-            this.hotbarToggle.setMessage(toggleLabel("gui.vstorage.keep.hotbar.short", keep.keepHotbar()));
-            this.offhandToggle.setMessage(toggleLabel("gui.vstorage.keep.offhand.short", keep.keepOffhand()));
-            this.armourToggle.setMessage(toggleLabel("gui.vstorage.keep.armour.short", keep.keepArmour()));
-        }
-    }
-
-    private static Component toggleLabel(String key, boolean on) {
-        return Component.translatable(key)
-                .withStyle(on ? net.minecraft.ChatFormatting.WHITE : net.minecraft.ChatFormatting.DARK_GRAY);
     }
 
     /** The terminal's half of the sync: our query goes out to the recipe viewer as it is typed. */
@@ -699,21 +996,24 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             }
         }
 
-        if (this.menu.hasCraftingGrid()) {
+        if (this.menu.hasWorkArea()) {
             this.drawCraftingSection(graphics, panelLeft, panelWidth, rows);
+            if (this.menu.inlineStation() != null) {
+                this.drawInlineStation(graphics, mouseX, mouseY, partial);
+            }
         }
 
         this.drawInventoryCard(graphics);
+        this.drawKeepTiles(graphics, mouseX, mouseY);
         this.drawEquipmentCard(graphics);
         this.drawScrollCard(graphics);
         this.drawStationTiles(graphics, mouseX, mouseY);
         this.drawGrip(graphics);
 
-        for (int i = 0; i < this.menu.slots.size(); i++) {
-            VSPanel.slot(
-                    graphics,
-                    this.leftPos + this.menu.slots.get(i).x,
-                    this.topPos + this.menu.slots.get(i).y);
+        for (Slot slot : this.menu.slots) {
+            if (slot.isActive()) {
+                VSPanel.slot(graphics, this.leftPos + slot.x, this.topPos + slot.y);
+            }
         }
     }
 
@@ -727,12 +1027,17 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     private void drawCraftingSection(GuiGraphicsExtractor graphics, int panelLeft, int panelWidth, int rows) {
         int wellTop = this.topPos + TerminalGeometry.craftingWellTop(rows);
         int wellLeft = panelLeft + TerminalGeometry.CARD_PAD;
-        VSPanel.inset(
-                graphics,
-                wellLeft,
-                wellTop,
+        if (this.menu.inlineStation() != null) {
+            // Native workstation texture supplies its own well. A second inset made a double frame.
+            return;
+        }
+        VSPanel.inset(graphics, wellLeft, wellTop,
                 panelWidth - TerminalGeometry.CARD_PAD * 2,
                 3 * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+
+        if (!this.menu.hasCraftingGrid()) {
+            return;
+        }
 
         // The arrow is what makes the gap between the nine and the result mean "and this comes out" rather
         // than "and here is another grid".
@@ -750,7 +1055,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     }
 
     /**
-     * The player's own card: a header row with the keep-list letters, and two wells of slots.
+     * The player's own card: a header row and two wells of slots, with keep-list icons beside it.
      *
      * <p>Nine slots wide whatever the grid is doing, which is the whole point of it being a second card.
      */
@@ -778,6 +1083,59 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 firstRow + 56,
                 wellWidth,
                 TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
+    }
+
+    /** Helmet, pickaxe, torch: armour, hotbar, offhand kept during quick deposit. */
+    private void drawKeepTiles(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        KeepList keep = this.menu.keepList();
+        boolean[] selected = {keep.keepArmour(), keep.keepHotbar(), keep.keepOffhand()};
+        ItemStack[] icons = {
+            new ItemStack(Items.GOLDEN_HELMET),
+            new ItemStack(Items.DIAMOND_PICKAXE),
+            new ItemStack(Items.TORCH)
+        };
+        int x = this.leftPos + TerminalGeometry.keepRailLeft(this.menu.gridColumns());
+        for (int index = 0; index < icons.length; index++) {
+            // Kept is pressed in, and that is the whole of the state now. A tile that was not kept used to be
+            // dimmed instead, which is the opposite reading — the darker tile was the one that was off — and it
+            // stopped being possible to keep both once "chosen" became the pressed, darker tile everywhere else.
+            int y = this.keepTileTop(index);
+            VSPanel.sideTab(graphics, x, y, TerminalGeometry.TILE, icons[index], selected[index],
+                    this.keepTileAt(mouseX, mouseY) == index);
+        }
+    }
+
+    private int keepTileTop(int index) {
+        return this.topPos + this.menu.inventoryCardTop() + TerminalGeometry.CARD_PAD
+                + index * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+    }
+
+    private int keepTileAt(double mouseX, double mouseY) {
+        int x = this.leftPos + TerminalGeometry.keepRailLeft(this.menu.gridColumns());
+        if (mouseX < x || mouseX >= x + TerminalGeometry.TILE) {
+            return -1;
+        }
+        for (int index = 0; index < 3; index++) {
+            int y = this.keepTileTop(index);
+            if (mouseY >= y && mouseY < y + TerminalGeometry.TILE) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private boolean clickKeepTile(double mouseX, double mouseY) {
+        int index = this.keepTileAt(mouseX, mouseY);
+        if (index < 0) {
+            return false;
+        }
+        KeepList keep = this.menu.keepList();
+        this.sendKeepList(switch (index) {
+            case 0 -> keep.withArmour(!keep.keepArmour());
+            case 1 -> keep.withHotbar(!keep.keepHotbar());
+            default -> keep.withOffhand(!keep.keepOffhand());
+        });
+        return true;
     }
 
     /**
@@ -835,43 +1193,139 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     }
 
     /**
-     * A tile per adopted Tool Link, under the scrollbar's card (§4.10).
+     * Crafting first, then adopted Tool Link stations, under the scrollbar's card (§4.10).
      *
      * <p>Workstations were behind a button that opened a list, which is one click too many for the thing they
-     * exist to be: a furnace you can reach from where you are standing. The first four get a tile; the button
-     * is still there for the rest, and for the ones a tile cannot explain — an empty link, an unloaded one.
+     * exist to be: a furnace you can reach from where you are standing. Tiles fill the height beside the work
+     * area, then a second column beside the first ({@link TerminalGeometry#STATION_TAB_COLUMNS}); only past that
+     * does the last slot become a page tile, and the mouse wheel pages too.
      *
      * <p>Drawn rather than built as buttons because a tile's face is the station's own item icon, and because
      * the list they come from arrives after {@code init} has run.
      */
     private void drawStationTiles(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        List<vstorage.network.sync.StationEntry> rows = this.menu.stations();
-        if (rows == null || rows.isEmpty()) {
+        if (this.menu.hasWorkArea()) {
+            VSPanel.sideTab(graphics, this.sideSlotX(0), this.sideSlotY(0), TerminalGeometry.TILE,
+                    new ItemStack(this.menu.hasCraftingGrid()
+                            ? net.minecraft.world.item.Items.CRAFTING_TABLE
+                            : vstorage.registry.VSBlocks.STORAGE_TERMINAL.get().asItem()),
+                    this.menu.inlineStation() == null, this.overSideSlot(mouseX, mouseY, 0));
+        }
+        List<StationEntry> rows = this.linkedStationTabs();
+        if (rows.isEmpty()) {
             return;
         }
-        int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
-        int top = this.stationTilesTop();
-        int drawn = 0;
-        for (vstorage.network.sync.StationEntry row : rows) {
-            if (drawn >= MAX_STATION_TILES) {
-                return;
+        int visible = this.visibleStationTabCount(rows.size());
+        this.stationTabOffset = Math.clamp(this.stationTabOffset, 0, Math.max(0, rows.size() - visible));
+        for (int drawn = 0; drawn < visible; drawn++) {
+            StationEntry row = rows.get(this.stationTabOffset + drawn);
+            int slot = drawn + this.craftingTabOffset();
+            int x = this.sideSlotX(slot);
+            int y = this.sideSlotY(slot);
+            VSPanel.sideTab(graphics, x, y, TerminalGeometry.TILE, row.icon().toStack(1),
+                    row.stationPos() == this.menu.inlineStationPos(), this.overSideSlot(mouseX, mouseY, slot));
+            if (!StationOverlay.withinReach(row, this.menu)) {
+                graphics.fill(x + 1, y + 1, x + TerminalGeometry.TILE - 1, y + TerminalGeometry.TILE - 1,
+                        0x66000000);
             }
-            if (!row.linked() || !row.loaded()) {
-                // A tile is a shortcut, and a shortcut to nothing is worse than no shortcut. The list says why.
-                continue;
-            }
-            int y = top + drawn * (TerminalGeometry.TILE + TerminalGeometry.GAP);
-            VSPanel.panel(graphics, left, y, TerminalGeometry.TILE, TerminalGeometry.TILE);
-            if (mouseX >= left
-                    && mouseX < left + TerminalGeometry.TILE
-                    && mouseY >= y
-                    && mouseY < y + TerminalGeometry.TILE) {
-                graphics.fill(left + 1, y + 1, left + TerminalGeometry.TILE - 1, y + TerminalGeometry.TILE - 1,
-                        VSPanel.HOVER);
-            }
-            graphics.item(row.icon().toStack(1), left + 1, y + 1);
-            drawn++;
         }
+        if (this.hasMoreStationTab(rows.size())) {
+            int slot = this.moreStationSlot(visible);
+            int x = this.sideSlotX(slot);
+            int y = this.sideSlotY(slot);
+            VSPanel.sideTab(graphics, x, y, TerminalGeometry.TILE, false, this.overSideSlot(mouseX, mouseY, slot));
+            graphics.text(this.font, Component.literal("..."), x + 2, y + 5, VSPanel.LABEL, false);
+        }
+    }
+
+    private int craftingTabOffset() {
+        return this.menu.hasWorkArea() ? 1 : 0;
+    }
+
+    /** How many tiles fit in one column, between the scrollbar's card and the inventory card. */
+    private int stationTabsPerColumn() {
+        int available = this.topPos + this.menu.inventoryCardTop()
+                - this.stationTilesTop() - TerminalGeometry.GAP;
+        return Math.max(1, 1 + (available - TerminalGeometry.TILE)
+                / (TerminalGeometry.TILE + TerminalGeometry.GAP));
+    }
+
+    /** Every tile slot beside the work area: both columns, the Crafting tab's included. */
+    private int sideSlotCount() {
+        return this.stationTabsPerColumn() * TerminalGeometry.STATION_TAB_COLUMNS;
+    }
+
+    /** Slots fill the first column top to bottom, then the second. */
+    private int sideSlotX(int slot) {
+        return this.stationTabsLeft()
+                + slot / this.stationTabsPerColumn() * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+    }
+
+    private int sideSlotY(int slot) {
+        return this.stationTilesTop()
+                + slot % this.stationTabsPerColumn() * (TerminalGeometry.TILE + TerminalGeometry.GAP);
+    }
+
+    private List<StationEntry> linkedStationTabs() {
+        if (!this.menu.hasStations() || this.menu.stations() == null) {
+            return List.of();
+        }
+        return this.menu.stations().stream().filter(row -> row.linked() && row.loaded()).toList();
+    }
+
+    private int visibleStationTabCount(int linkedCount) {
+        return TerminalGeometry.visibleStationTabs(this.sideSlotCount(), this.craftingTabOffset(), linkedCount);
+    }
+
+    private boolean hasMoreStationTab(int linkedCount) {
+        return TerminalGeometry.hasOverflowTile(this.sideSlotCount(), this.craftingTabOffset(), linkedCount);
+    }
+
+    private int moreStationSlot(int visible) {
+        return visible + this.craftingTabOffset();
+    }
+
+    private boolean clickMoreStationTab(double mouseX, double mouseY) {
+        List<StationEntry> rows = this.linkedStationTabs();
+        int visible = this.visibleStationTabCount(rows.size());
+        if (!this.hasMoreStationTab(rows.size())
+                || !this.overSideSlot(mouseX, mouseY, this.moreStationSlot(visible))) {
+            return false;
+        }
+        this.stationTabOffset = this.stationTabOffset + visible >= rows.size()
+                ? 0 : Math.min(this.stationTabOffset + visible, rows.size() - visible);
+        return true;
+    }
+
+    private boolean overSideSlot(double mouseX, double mouseY, int slot) {
+        int x = this.sideSlotX(slot);
+        int y = this.sideSlotY(slot);
+        return mouseX >= x && mouseX < x + TerminalGeometry.TILE
+                && mouseY >= y && mouseY < y + TerminalGeometry.TILE;
+    }
+
+    /**
+     * Whether any tile stands in the second column, which is outside {@link TerminalMenu#imageWidth} — the width
+     * is fixed by the menu before the station list arrives. The JEI handler reads this so the recipe list moves
+     * out of the column's way rather than covering it.
+     */
+    public List<net.minecraft.client.renderer.Rect2i> sideTabOverflowAreas() {
+        int used = this.craftingTabOffset() + this.visibleStationTabCount(this.linkedStationTabs().size())
+                + (this.hasMoreStationTab(this.linkedStationTabs().size()) ? 1 : 0);
+        int perColumn = this.stationTabsPerColumn();
+        if (used <= perColumn) {
+            return List.of();
+        }
+        int x = this.sideSlotX(perColumn);
+        int y = this.stationTilesTop();
+        int rows = Math.min(perColumn, used - perColumn);
+        return List.of(new net.minecraft.client.renderer.Rect2i(x, y, TerminalGeometry.TILE,
+                rows * (TerminalGeometry.TILE + TerminalGeometry.GAP) - TerminalGeometry.GAP));
+    }
+
+    private int stationTabsLeft() {
+        return this.leftPos + TerminalGeometry.stationTabsLeft(
+                this.menu.gridColumns(), this.menu.hasWorkArea());
     }
 
     /** Where the workstation tiles start: under the scrollbar's card, in the same column. */
@@ -895,10 +1349,16 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 + index * (TerminalGeometry.TILE + TerminalGeometry.GAP);
     }
 
-    /** The sort tile's face: the sort's initial and the direction arrow, which is all eighteen pixels hold. */
+    /**
+     * The sort tile's face: the sort's initial and the direction arrow, which is all eighteen pixels hold.
+     *
+     * <p>Descending points up and ascending down. It was the other way round, and the user's report was that the
+     * arrows were the wrong way: the arrow is read as where the biggest value sits — a descending list has it at
+     * the top — rather than as which way the values run as you read down. {@link #sortLabel} uses the same pair.
+     */
     private Component sortTile() {
         return Component.translatable(this.sort.translationKey() + ".short")
-                .append(Component.literal(this.descending ? "\u25bc" : "\u25b2"));
+                .append(Component.literal(this.descending ? "\u25b2" : "\u25bc"));
     }
 
     /**
@@ -1003,8 +1463,15 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 VSPanel.LABEL,
                 false);
         this.drawStatusStrip(graphics);
-        if (this.menu.hasCraftingGrid()) {
+        if (this.menu.hasWorkArea()) {
             this.drawCraftingHeader(graphics);
+            if (!this.menu.hasCraftingGrid() && this.menu.inlineStation() == null) {
+                graphics.centeredText(this.font,
+                        Component.translatable("gui.vstorage.stations.choose"),
+                        TerminalGeometry.PANEL_LEFT + this.menu.panelWidth() / 2,
+                        TerminalGeometry.craftingWellTop(this.menu.gridRows()) + 39,
+                        VSPanel.TEXT_DIM);
+            }
         }
 
         if (!this.menu.hasSynced()) {
@@ -1147,10 +1614,15 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         VSPanel.header(
                 graphics,
                 this.font,
-                Component.translatable("gui.vstorage.craft.section"),
+                this.menu.inlineStation() == null
+                        ? Component.translatable(this.menu.hasCraftingGrid()
+                                ? "gui.vstorage.craft.section" : "gui.vstorage.stations.title")
+                        : Component.literal(this.menu.inlineStationTitle()),
                 TerminalMenu.GRID_LEFT,
                 TerminalGeometry.craftingHeaderY(this.menu.gridRows()),
-                this.menu.gridColumns() * TerminalMenu.CELL);
+                this.menu.inlineStation() != null && vstorage.client.StationBankView.active()
+                        ? this.menu.panelWidth() - 98
+                        : this.menu.gridColumns() * TerminalMenu.CELL);
     }
 
     /** §7 — an empty screen says what to do about it rather than just being empty. */
@@ -1191,7 +1663,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         // §4.10 — the Workstations view, drawn here for the same reason and above the planner in the same way
         // the planner is above the grid: whatever is open owns the frame.
         if (this.stations != null && this.stations.isOpen()) {
-            this.stations.draw(graphics, mouseX, mouseY, this.leftPos, this.topPos, this.menu.imageWidth());
+            this.stations.draw(graphics, mouseX, mouseY, this.leftPos, this.topPos);
             return;
         }
 
@@ -1210,6 +1682,73 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                         mouseY);
             }
             return;
+        }
+
+        int keepTile = this.keepTileAt(mouseX, mouseY);
+        if (keepTile >= 0) {
+            KeepList keep = this.menu.keepList();
+            boolean selected = switch (keepTile) {
+                case 0 -> keep.keepArmour();
+                case 1 -> keep.keepHotbar();
+                default -> keep.keepOffhand();
+            };
+            String key = switch (keepTile) {
+                case 0 -> "gui.vstorage.keep.armour";
+                case 1 -> "gui.vstorage.keep.hotbar";
+                default -> "gui.vstorage.keep.offhand";
+            };
+            graphics.setTooltipForNextFrame(
+                    this.font,
+                    List.of(Component.translatable(key),
+                            Component.translatable(selected ? "gui.vstorage.keep.on" : "gui.vstorage.keep.off")
+                                    .withStyle(net.minecraft.ChatFormatting.GRAY)),
+                    Optional.empty(), mouseX, mouseY);
+            return;
+        }
+
+        if (this.menu.hasWorkArea() && this.overSideSlot(mouseX, mouseY, 0)) {
+            graphics.setTooltipForNextFrame(
+                    this.font,
+                    List.of(Component.translatable(this.menu.hasCraftingGrid()
+                            ? "gui.vstorage.craft.tab.tooltip" : "gui.vstorage.stations.home.tooltip")),
+                    Optional.empty(),
+                    mouseX,
+                    mouseY);
+            return;
+        }
+        List<StationEntry> linkedTabs = this.linkedStationTabs();
+        int visibleTabs = this.visibleStationTabCount(linkedTabs.size());
+        if (this.hasMoreStationTab(linkedTabs.size())
+                && this.overSideSlot(mouseX, mouseY, this.moreStationSlot(visibleTabs))) {
+            graphics.setTooltipForNextFrame(this.font,
+                    List.of(Component.translatable("gui.vstorage.stations.more")),
+                    Optional.empty(), mouseX, mouseY);
+            return;
+        }
+        StationEntry station = this.stationTileAt(mouseX, mouseY);
+        if (station != null) {
+            net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.of(station.stationPos());
+            List<Component> lines = new ArrayList<>();
+            lines.add(station.icon().toStack(1).getHoverName());
+            lines.add(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ())
+                    .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            if (!StationOverlay.withinReach(station, this.menu)) {
+                lines.add(Component.translatable("gui.vstorage.stations.tab.too_far")
+                        .withStyle(net.minecraft.ChatFormatting.RED));
+            }
+            graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+            return;
+        }
+
+        int inlineSlot = this.inlineSlotAt(mouseX, mouseY);
+        if (inlineSlot >= 0 && this.menu.inlineStation() != null && this.menu.getCarried().isEmpty()) {
+            ItemStack stack = this.menu.inlineStation().getSlot(inlineSlot).getItem();
+            if (!stack.isEmpty()) {
+                graphics.setTooltipForNextFrame(this.font, getTooltipFromItem(this.minecraft, stack),
+                        stack.getTooltipImage(), stack, mouseX, mouseY,
+                        stack.get(net.minecraft.core.component.DataComponents.TOOLTIP_STYLE));
+                return;
+            }
         }
 
         int index = this.cellAt(mouseX, mouseY);
@@ -1297,11 +1836,28 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (this.stations != null && this.stations.isOpen()) {
+        if (this.stations != null && this.stations.isOpen()
+                && this.stations.contains(mouseX, mouseY, this.leftPos, this.topPos)) {
             return this.stations.scroll(scrollY);
         }
         if (this.planner != null && this.planner.isOpen()) {
             return this.planner.scroll(scrollY);
+        }
+        if (scrollY != 0 && mouseX >= this.stationTabsLeft()
+                && mouseX < this.stationTabsLeft() + TerminalGeometry.STATION_TAB_COLUMNS
+                        * (TerminalGeometry.TILE + TerminalGeometry.GAP) - TerminalGeometry.GAP
+                && mouseY >= this.stationTilesTop()
+                && mouseY < this.topPos + this.menu.inventoryCardTop()) {
+            List<StationEntry> rows = this.linkedStationTabs();
+            int visible = this.visibleStationTabCount(rows.size());
+            this.stationTabOffset = Math.clamp(this.stationTabOffset - (int) Math.signum(scrollY),
+                    0, Math.max(0, rows.size() - visible));
+            return true;
+        }
+        if (scrollY != 0 && this.overInlineView(mouseX, mouseY)) {
+            this.inlineScroll = Math.clamp(this.inlineScroll - (int) Math.signum(scrollY) * 18,
+                    0, this.inlineScrollMax());
+            return true;
         }
         if (scrollY != 0.0 && this.cellAtOrGrid(mouseX, mouseY)) {
             this.scrollRow = Math.clamp(this.scrollRow - (int) Math.signum(scrollY), 0, this.maxScrollRow());
@@ -1316,35 +1872,55 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      * <p>The server re-checks that the station really is on this network before it opens anything, so this is a
      * request rather than a decision — the same arrangement the Workstations list has used since §4.10 shipped.
      */
+    private @Nullable StationEntry stationTileAt(double mouseX, double mouseY) {
+        List<StationEntry> rows = this.linkedStationTabs();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        int visible = this.visibleStationTabCount(rows.size());
+        this.stationTabOffset = Math.clamp(this.stationTabOffset, 0, Math.max(0, rows.size() - visible));
+        for (int drawn = 0; drawn < visible; drawn++) {
+            if (this.overSideSlot(mouseX, mouseY, drawn + this.craftingTabOffset())) {
+                return rows.get(this.stationTabOffset + drawn);
+            }
+        }
+        return null;
+    }
+
     private boolean clickStationTile(double mouseX, double mouseY) {
-        List<vstorage.network.sync.StationEntry> rows = this.menu.stations();
-        if (rows == null || rows.isEmpty()) {
+        StationEntry row = this.stationTileAt(mouseX, mouseY);
+        if (row == null) {
             return false;
         }
-        int left = this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns());
-        if (mouseX < left || mouseX >= left + TerminalGeometry.TILE) {
+        if (StationOverlay.withinReach(row, this.menu)) {
+            vstorage.client.StationPanelView.beginStationPage();
+            ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                    this.menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.OPEN,
+                    row.stationPos()));
+        }
+        return true;
+    }
+
+    /** The selected Crafting tab returns from a planner or station list to the 3×3 section. */
+    private boolean clickCraftingTab(double mouseX, double mouseY) {
+        if (!this.menu.hasWorkArea() || !this.overSideSlot(mouseX, mouseY, 0)) {
             return false;
         }
-        int top = this.stationTilesTop();
-        int drawn = 0;
-        for (vstorage.network.sync.StationEntry row : rows) {
-            if (drawn >= MAX_STATION_TILES) {
-                return false;
-            }
-            if (!row.linked() || !row.loaded()) {
-                continue;
-            }
-            int y = top + drawn * (TerminalGeometry.TILE + TerminalGeometry.GAP);
-            if (mouseY >= y && mouseY < y + TerminalGeometry.TILE) {
-                ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
-                        this.menu.containerId,
-                        vstorage.network.payload.StationActionPayload.Action.OPEN,
-                        row.stationPos()));
-                return true;
-            }
-            drawn++;
+        this.craftMode = false;
+        if (this.planner != null) {
+            this.planner.close();
         }
-        return false;
+        if (this.stations != null) {
+            this.stations.close();
+        }
+        if (this.menu.inlineStation() != null) {
+            ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationActionPayload(
+                    this.menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.CRAFTING,
+                    0L));
+        }
+        return true;
     }
 
     /** Whether the position is anywhere over the grid's well, including its empty cells. */
@@ -1405,16 +1981,28 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             this.menu.setPendingReserveWarning(null);
             return true;
         }
+        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && this.clickKeepTile(event.x(), event.y())) {
+            return true;
+        }
+        if (this.clickCraftingTab(event.x(), event.y())) {
+            return true;
+        }
+        if (this.clickMoreStationTab(event.x(), event.y())) {
+            return true;
+        }
+        if (this.clickStationTile(event.x(), event.y())) {
+            return true;
+        }
         if (this.stations != null && this.stations.isOpen()) {
-            return this.stations.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
+            if (this.stations.click(event.x(), event.y(), this.leftPos, this.topPos)) {
+                return true;
+            }
         }
         if (this.planner != null && this.planner.isOpen()) {
             return this.planner.click(event.x(), event.y(), this.leftPos, this.topPos, this.menu.imageWidth());
         }
 
-        // §4.10 — a workstation tile opens that station straight away. Checked before the grid, though the two
-        // cannot overlap, because a tile is a smaller target and a near miss should not withdraw an item.
-        if (this.clickStationTile(event.x(), event.y())) {
+        if (this.menu.inlineStation() != null && this.clickInlineStation(event, doubleClick)) {
             return true;
         }
 
@@ -1454,6 +2042,26 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (this.pendingInlineSlot >= 0 && event.button() == this.pendingInlineButton) {
+            if (!this.draggingInlineStack) {
+                this.draggingInlineStack = true;
+                this.sendInlineClick(-999,
+                        AbstractContainerMenu.getQuickcraftMask(0, this.pendingInlineButton),
+                        ContainerInput.QUICK_CRAFT);
+                this.sendInlineClick(this.pendingInlineSlot,
+                        AbstractContainerMenu.getQuickcraftMask(1, this.pendingInlineButton),
+                        ContainerInput.QUICK_CRAFT);
+                this.lastDraggedInlineSlot = this.pendingInlineSlot;
+            }
+            int slot = this.inlineSlotAt(event.x(), event.y());
+            if (slot >= 0 && slot != this.lastDraggedInlineSlot) {
+                this.sendInlineClick(slot,
+                        AbstractContainerMenu.getQuickcraftMask(1, this.pendingInlineButton),
+                        ContainerInput.QUICK_CRAFT);
+                this.lastDraggedInlineSlot = slot;
+            }
+            return true;
+        }
         if (this.dragLayout != null) {
             this.dragLayout = this.layoutForDrag(event.x(), event.y());
             return true;
@@ -1470,6 +2078,18 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
      */
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (this.pendingInlineSlot >= 0) {
+            if (this.draggingInlineStack) {
+                this.sendInlineClick(-999,
+                        AbstractContainerMenu.getQuickcraftMask(2, this.pendingInlineButton),
+                        ContainerInput.QUICK_CRAFT);
+            } else {
+                this.sendInlineClick(this.pendingInlineSlot, this.pendingInlineButton, ContainerInput.PICKUP);
+            }
+            this.pendingInlineSlot = -1;
+            this.draggingInlineStack = false;
+            return true;
+        }
         TerminalLayout requested = this.dragLayout;
         this.dragLayout = null;
         if (requested == null) {
@@ -1534,7 +2154,26 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 && this.planner.charTyped((char) event.codepoint())) {
             return true;
         }
+        if (this.inlineScreen instanceof net.minecraft.client.gui.screens.inventory.AnvilScreen
+                && (this.search == null || !this.search.isFocused())
+                && this.inlineScreen.charTyped(event)) {
+            this.sendInlineAnvilName();
+            return true;
+        }
         return super.charTyped(event);
+    }
+
+    private void sendInlineAnvilName() {
+        if (this.inlineScreen == null) {
+            return;
+        }
+        for (var child : this.inlineScreen.children()) {
+            if (child instanceof EditBox name) {
+                ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationInlineRenamePayload(
+                        this.menu.containerId, this.menu.inlineStationPos(), name.getValue()));
+                return;
+            }
+        }
     }
 
     @Override
@@ -1543,6 +2182,14 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         // backspace and every other key, so that space does not quick-deposit an inventory into the network
         // while somebody is typing a number.
         if (this.planner != null && this.planner.isOpen() && this.planner.keyPressed(event.key())) {
+            return true;
+        }
+
+        if (event.key() != GLFW.GLFW_KEY_ESCAPE
+                && this.inlineScreen instanceof net.minecraft.client.gui.screens.inventory.AnvilScreen
+                && (this.search == null || !this.search.isFocused())
+                && this.inlineScreen.keyPressed(event)) {
+            this.sendInlineAnvilName();
             return true;
         }
 

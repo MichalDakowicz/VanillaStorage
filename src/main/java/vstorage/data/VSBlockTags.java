@@ -64,6 +64,9 @@ public class VSBlockTags extends BlockTagsProvider {
         this.tag(BlockTags.MINEABLE_WITH_PICKAXE)
                 .add(
                         key(VSBlocks.STORAGE_TRIM.get()),
+                        key(VSBlocks.BASE_COAT_BLOCK.get()),
+                        key(VSBlocks.BASE_COAT_SLAB.get()),
+                        key(VSBlocks.BASE_COAT_STAIRS.get()),
                         key(VSBlocks.STORAGE_LINK.get()),
                         key(VSBlocks.NETWORK_HUB.get()),
                         key(VSBlocks.IMPORT_NODE.get()),

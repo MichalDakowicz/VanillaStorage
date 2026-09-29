@@ -20,9 +20,10 @@ import vstorage.cosmetic.BaseCoatTile;
 /**
  * One baked part with its base-coat quads re-tiled so the frame continues across a join (OVERVIEW §8.6).
  *
- * <p>The block was baked with {@code block/base}, which is the frame with all four edges — the picture a block
- * standing on its own should show. This class replaces that picture, per face and where necessary per quarter of
- * a face, with whichever of §8.6's five tiles the neighbours call for. <b>Overlay quads are never touched</b>: a
+ * <p>The block was baked with a frame on all four edges — the picture a block standing on its own should show.
+ * This class replaces that picture, per face and where necessary per quarter of a face, with whichever connected
+ * tile set the neighbours call for. Functional blocks use {@code block/base/}; building blocks use the copper-baked
+ * {@code block/base_building/} set. <b>Overlay quads are never touched</b>: a
  * role decoration is the block's identity (§8.1) and has nothing to do with what its frame is doing.
  *
  * <p><b>Everything is derived from the quad rather than assumed about the model.</b> Which world direction is
@@ -55,12 +56,18 @@ public final class ConnectedBasePart implements BlockStateModelPart {
     private static final float EPSILON = 1.0E-5F;
 
     private final BlockStateModelPart original;
+    private final String tilePrefix;
     private final List<BakedQuad>[] byDirection;
     private final List<BakedQuad> unculled;
 
-    @SuppressWarnings("unchecked")
     public ConnectedBasePart(BlockStateModelPart original, int neighbourhood) {
+        this(original, neighbourhood, "block/base/");
+    }
+
+    @SuppressWarnings("unchecked")
+    public ConnectedBasePart(BlockStateModelPart original, int neighbourhood, String tilePrefix) {
         this.original = original;
+        this.tilePrefix = tilePrefix;
         this.byDirection = new List[Direction.values().length];
         for (Direction direction : Direction.values()) {
             this.byDirection[direction.get3DDataValue()] = retile(original.getQuads(direction), neighbourhood);
@@ -68,7 +75,7 @@ public final class ConnectedBasePart implements BlockStateModelPart {
         this.unculled = retile(original.getQuads(null), neighbourhood);
     }
 
-    private static List<BakedQuad> retile(List<BakedQuad> quads, int neighbourhood) {
+    private List<BakedQuad> retile(List<BakedQuad> quads, int neighbourhood) {
         // Sized for the common case rather than the worst one: most faces answer with a single tile.
         List<BakedQuad> out = new ArrayList<>(quads.size());
         for (BakedQuad quad : quads) {
@@ -77,7 +84,7 @@ public final class ConnectedBasePart implements BlockStateModelPart {
         return List.copyOf(out);
     }
 
-    private static void retileOne(BakedQuad quad, int neighbourhood, List<BakedQuad> out) {
+    private void retileOne(BakedQuad quad, int neighbourhood, List<BakedQuad> out) {
         if (FaceOverlayPart.isOverlay(quad) || quad.direction() == null) {
             out.add(quad);
             return;
@@ -134,7 +141,7 @@ public final class ConnectedBasePart implements BlockStateModelPart {
      * wrong one, whereas a hardcoded atlas id silently breaks the day a resource pack or a loader change moves
      * block textures somewhere else.
      */
-    private static @Nullable TextureAtlasSprite sprite(int tile, TextureAtlasSprite baked) {
+    private @Nullable TextureAtlasSprite sprite(int tile, TextureAtlasSprite baked) {
         String name = TILE_TEXTURE[tile];
         if (name == null) {
             return null;
@@ -144,7 +151,7 @@ public final class ConnectedBasePart implements BlockStateModelPart {
         // be the one thing in the chain still holding sprites from the previous atlas.
         return Minecraft.getInstance()
                 .getAtlasManager()
-                .get(new SpriteId(baked.atlasLocation(), VanillaStorage.id("block/base/" + name)));
+                .get(new SpriteId(baked.atlasLocation(), VanillaStorage.id(this.tilePrefix + name)));
     }
 
     /**
@@ -154,7 +161,7 @@ public final class ConnectedBasePart implements BlockStateModelPart {
      * are in space, what UV to give them — is an interpolation between these four, and interpolation is exact
      * because a cube face's map from UV to position is affine.
      *
-     * @param sprite the sprite the quad was baked with, which is {@code block/base}
+     * @param sprite the sprite the quad was baked with, either {@code block/base} or the framed building tile
      * @param position the four vertex positions, indexed by {@link #corner}
      * @param order which original vertex sits at each corner, so the rebuilt quad keeps the original winding
      */

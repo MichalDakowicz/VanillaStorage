@@ -54,11 +54,12 @@ public final class VSNetworkEvents {
         }
 
         vstorage.station.StationSession.Owner owner =
-                vstorage.station.StationSession.owningOrbAt(orb.position());
+                vstorage.station.StationSession.owningOrbAt(level.dimension(), orb.position());
         if (owner == null) {
             return;
         }
-        if (!(level.getPlayerByUUID(owner.player()) instanceof ServerPlayer player)) {
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(owner.player());
+        if (player == null) {
             return;
         }
         if (vstorage.station.StationXp.capture(level, player, owner.open(), orb.getValue())) {
@@ -98,7 +99,7 @@ public final class VSNetworkEvents {
         // is open, and that menu is vanilla's, so every real end of a session still arrives here. Closing a
         // terminal without having opened anything revokes nothing, because nothing was granted.
         if (!(event.getContainer() instanceof vstorage.menu.AbstractNetworkMenu)) {
-            vstorage.station.StationSession.revoke(player);
+            vstorage.station.StationSession.onMenuClosed(player);
         }
 
         // §9.1 — and the grant that keeps a strip-opened terminal alive, but only when it is *that* menu

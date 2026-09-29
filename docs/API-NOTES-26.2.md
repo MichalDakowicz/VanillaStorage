@@ -1671,3 +1671,89 @@ Two things in a Blockbench export do not survive the trip, both silent:
 - **`"texture_size": [32, 32]`** rescales the UVs Blockbench writes. Vanilla ignores the field and reads the
   UVs as 16x16, so every UV is out by the ratio — and an export can also emit *negative* UVs, which lands back
   on the bake failure above.
+
+## 45. Decorative slab and stair registration and datagen in 26.2
+
+Checked against `mergeWithSources_*_output.jar` before adding Base Coat building forms. `StairBlock` takes
+`(BlockState baseState, BlockBehaviour.Properties properties)`; `SlabBlock` takes only
+`(BlockBehaviour.Properties properties)`. The model generators expose
+`BlockModelGenerators.createStairs(Block, MultiVariant inner, MultiVariant straight, MultiVariant outer)`
+and `createSlab(Block, MultiVariant bottom, MultiVariant top, MultiVariant full)`. Their model templates are
+`ModelTemplates.STAIRS_INNER`, `STAIRS_STRAIGHT`, `STAIRS_OUTER`, `SLAB_BOTTOM`, and `SLAB_TOP`.
+`BlockLootSubProvider.createSlabItemTable(Block)` handles double slabs dropping two items.
+
+## 46. Native modded workstation screens inside the Tool Link composite
+
+Checked against local Minecraft 26.2 and NeoForge 26.2.0.63 source jars. `ServerPlayer.openMenu(MenuProvider)`
+returns `OptionalInt` containing the new container id; each native or modded workstation retains its own menu.
+`AbstractContainerScreen#getMenu`, `getLeftPos`, `getTopPos`, `getImageWidth`, and `getImageHeight` are public,
+so a side pane can measure unused screen margin without moving station slots. Current screen is
+`Minecraft.getInstance().gui.screen()` in 26.2, not `Minecraft.screen`.
+
+NeoForge `ScreenEvent.Render.Post`, `ScreenEvent.MouseButtonPressed.Pre`, and
+`ScreenEvent.MouseScrolled.Pre` expose the native screen and GUI coordinates. Input `Pre` events are cancellable,
+so pane clicks can be consumed before a modded screen receives them. `ScreenEvent.Opening` exposes old and new
+screens; its transition clears a previous pane session. `GuiGraphicsExtractor#itemDecorations` accepts an
+explicit count string for compact network totals.
+
+`ScreenEvent.Render.Pre` runs before native screen render. Many screens place background textures from
+`(height - imageHeight) / 2`, so changing `topPos` alone misaligns textures and slots. `Screen#resize` updates
+layout height and rebuilds widgets, moving native station controls into the former crafting section. The physical
+height still comes from `Window#getGuiScaledHeight` when computing the page's layout. Vanilla `Slot#container`
+and `Slot#getContainerSlot` identify player inventory slots. `ScreenEvent.MouseButtonPressed.Pre`,
+`MouseDragged.Pre`, and `MouseButtonReleased.Pre` can cancel physical events at their re-drawn positions;
+passing a `MouseButtonEvent` with native slot coordinates to the native screen preserves its drag and click
+rules without replacing the station menu.
+`Gui#setScreen` calls `MouseHandler#releaseMouse`, whose cursor reset runs only when mouse was grabbed; page
+switches still save and restore GLFW cursor coordinates to avoid a visible jump.
+`AbstractContainerMenu#broadcastChanges` calls `synchronizeCarriedToRemote`, so setting the carried stack
+on the server after a pane withdrawal sends the new cursor stack to the client.
+`ServerPlayer#openMenu` closes the previous menu first; `AbstractContainerMenu#removed` otherwise returns its
+carried stack to inventory. Clear the old cursor before a page switch, then set it on the new menu after open.
+
+## 47. Vanilla workstation pages delegated inside TerminalMenu
+
+Checked against local Minecraft 26.2 source jar. `MenuProvider#createMenu` builds the linked block's real
+`AbstractContainerMenu` without calling `ServerPlayer#openMenu`; TerminalMenu remains the player's active menu.
+`AbstractContainerMenu#clicked` and `clickMenuButton` are public, so the terminal can delegate station input and
+inventory clicks. `ContainerSynchronizer` can send initial slot/data state and later deltas through custom
+payloads. `MenuType#create` builds the matching client menu. `MenuScreens#getScreenFactory` exposes a screen
+constructor; calling its `create` directly makes a native screen without changing the active screen.
+
+`Screen#init` and `extractBackground` are public. `AbstractContainerScreen#extractContents` is public, so the
+terminal can render native controls through `GuiGraphicsExtractor#enableScissor` and a scaled pose within its work
+area. `Screen#extractRenderState` covers non-container screens such as Lectern. The terminal maps station slot
+clicks into the embedded menu and keeps its own inventory slots and carried stack synchronized. Anvil rename and
+beacon power selection need custom payloads because their vanilla packets inspect the active menu type.
+
+## 48. A custom-drawn `Button`, and the order overlapping GUI submissions draw in
+
+Checked against the 26.2 sources (`Button`, `AbstractButton`, `AbstractWidget`, `GuiRenderState`,
+`GuiRenderer`). Two facts the terminal's rail tiles and pressed side tabs rest on (`VSPanel.tile`,
+`VSPanel.sideTab`).
+
+**Subclassing `Button` keeps the builder.** `Button` is abstract in 26.2; `Button.builder(…).build()` makes a
+`Button.Plain`. For a button that draws itself:
+
+```java
+// net.minecraft.client.gui.components.Button
+protected Button(Builder builder)                                   // NeoForge patch: also applies builder.tooltip
+public Button build(java.util.function.Function<Builder, Button> factory)  // on Button.Builder
+// net.minecraft.client.gui.components.AbstractButton
+protected abstract void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float a);
+protected final void extractWidgetRenderState(...)  // final: calls extractContents, then handleCursor
+```
+
+So `Button.builder(label, onPress).bounds(…).tooltip(t).build(b -> new MyButton(b))` with `MyButton(Builder b) {
+super(b); }` keeps the tooltip, click sound, narration and focus handling, and `extractContents` is the whole of
+the drawing. `Button.Plain#extractContents` is `extractDefaultSprite` + `extractDefaultLabel` — the vanilla look
+is two calls you simply do not make. Use `isHovered()` rather than `isHoveredOrFocused()` for a hover highlight:
+a mouse click leaves focus on the clicked widget, so a focus-lit tile stays lit after it is clicked.
+
+**Overlapping submissions stack in submission order, whatever the pipeline.** Every `GuiGraphicsExtractor` call
+goes through `GuiRenderState#findAppropriateNode`, which places the new element *above the highest earlier element
+whose bounds it intersects* (or one layer up if the previous element's bounds contain it). Within one node
+`GuiRenderer` sorts by scissor, then pipeline, then texture — so two elements that do not overlap may draw in
+either order, but a `fill` submitted after an intersecting `item` is in a higher node and draws over the icon. That
+is what makes "darken the icon of a pressed tab" one `fill` after `graphics.item`, with no `nextStratum` — which
+would lift everything submitted after it for the rest of the frame, not just the wash.
