@@ -1270,9 +1270,9 @@ so their exposed base coat draws copper by default and the chosen dye when paint
 
 Instead of fighting Minecraft's one-menu-at-a-time limit, the integration ships as **a Sophisticated
 Backpacks upgrade item**: craft the **Terminal Upgrade** (Storage Chip + Wireless Terminal
-components), slot it into a backpack, link it to a hub, and the backpack UI gains a **thin vertical
-terminal strip to its left** — search field, a compact item grid, quick-deposit button. The backpack's
-upgrade slots stay between the strip and the backpack; its settings tabs stay on the right.
+components), slot it into a backpack, link it to a hub, and the backpack UI gains a **compact crafting
+terminal window to its left**. Its open/close toggle stays on the **right**, in the native upgrade-tab row.
+The backpack's upgrade slots remain between the window and the backpack.
 
 - Exactly the adventurer/builder case you described: tools and keepsakes stay in the backpack,
   network items stay one click away while you build.
@@ -1280,11 +1280,12 @@ upgrade slots stay between the strip and the backpack; its settings tabs stay on
   Uplink is up. Out of reach, the strip greys with the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
-- Compact by default: three item columns, capped by the room on the left. The width button allows
+- Compact by default: six network item columns above a real 3×3 crafting grid and result. The width button allows
   one to six columns; the override is stored **on the upgrade**, so a mining pack and a building pack
-  can want different things. The footer wraps on narrow screens, and a scrollbar shows when the list
-  continues. At a GUI scale where no column fits, the icon opens the full terminal instead.
-- Hideable: click the header icon to collapse the strip to a small button, and click again to reopen.
+  can want different things. The crafting area keeps a usable minimum width; the network scrollbar shows when
+  the list continues. At a GUI scale where the whole crafting area cannot fit, the right toggle opens the full
+  terminal instead.
+- Hideable: click the native right-side upgrade toggle to close the left window, and click again to reopen.
   A closed strip does no network polling. The panel has a connection indicator with a reason on hover.
 - The swap button flips between backpack and terminal in one click, carrying the search text across.
 
@@ -1292,14 +1293,17 @@ upgrade slots stay between the strip and the backpack; its settings tabs stay on
 `UpgradeGuiManager.registerTab` takes a third-party upgrade's GUI region directly, keyed by our own
 item's registry id — no shim, no mixin, nothing to be added to an allow list. The details are in
 `docs/API-NOTES-26.2.md` §21. So the strip ships as an upgrade tab, and the swap button ships beside
-it rather than instead of it: a column is the right shape for glancing at the network while you build,
-and a whole terminal is the right shape for sorting it out.
+it for jobs that need more space. The compact window keeps both network crafting and the backpack usable.
 
 **What the strip is, exactly.** A search box with §7's full vocabulary, one to six columns of items
-with non-stackables grouped as they are in the terminal, and three buttons: deposit, swap, width.
-Click an item for a stack, right-click for half, both into your inventory; click while carrying
-something and it is deposited instead. There is no cursor withdrawal, because the cursor belongs to
-the backpack's menu.
+with non-stackables grouped as they are in the terminal, plus deposit, swap, width and sort controls.
+Click an item for a stack onto the backpack menu's cursor, right-click for half, or hold Shift to withdraw
+into your inventory. Click while carrying something to deposit it instead, including over empty network cells.
+Place ingredients into the nine real crafting slots and take the result normally; Shift-crafting is bounded
+by Core's repeat limit. Inputs persist on the upgrade when the window closes or the upgrade is removed.
+Automatic refill draws matching ingredients from the linked network while crafting; its toggle, explicit
+refill, clear-to-network and matching-result cycle controls sit beside the grid. Clear keeps inputs that the
+network cannot accept. Search and reversible Name/Count/Mod sorting use the full terminal's client view.
 
 - **The column is not made of slots**, the same decision the terminal's grid made and for the same
   reason (§10).

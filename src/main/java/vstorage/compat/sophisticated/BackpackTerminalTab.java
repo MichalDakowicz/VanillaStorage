@@ -23,7 +23,9 @@ import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.ButtonBase;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.TextBox;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.WidgetBase;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Dimension;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.GuiHelper;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeContainer;
 import org.lwjgl.glfw.GLFW;
 import vstorage.client.BackpackStripView;
 import vstorage.client.screen.TerminalCell;
@@ -50,12 +52,11 @@ import vstorage.registry.VSBlocks;
  * backpack. The strip cannot withdraw an item the network does not hold or reach a network the pack is not
  * linked to, whatever it sends.
  *
- * <p><b>The panel lives to the left of the upgrade slots.</b> Core still owns its open/close lifecycle and click
- * rectangles, but its right-side tab row is only bookkeeping. The network should not crowd the backpack's
- * settings tabs. Three columns are the compact default; an explicit width is capped by the available left
- * margin rather than allowed to run off the window.
+ * <p>The compact crafting window lives left of the upgrade rail, while its toggle stays in Core's native
+ * right-hand row. Only the nine crafting inputs and result are real slots; Core owns recipe execution,
+ * remainders and normal slot gestures. The root input listener handles widgets without swallowing slot clicks.
  */
-public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalContainer> {
+public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeContainer> {
 
     private static final int CELL = 18;
     private static final int CONTENT_X = 6;
@@ -67,14 +68,9 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     private static final int GAP = 3;
     private static final int SCROLL_GUTTER = VSPanel.SCROLLBAR_WIDTH + 3;
 
-    /**
-     * How wide the panel is at minimum, whatever the column count.
-     *
-     * <p>A one-column strip is 18 pixels of grid and three buttons that do not fit under it, so the panel has a
-     * floor and the column is centred in it. The alternative — hiding the buttons when narrow — would take the
-     * quick deposit away exactly when the player chose the layout meant for playing rather than for sorting.
-     */
-    private static final int MIN_CONTENT_WIDTH = BUTTON * 3 + GAP * 2;
+    /** Enough room for a real 3x3 grid, output and crafting controls, regardless of network column preference. */
+    private static final int MIN_CONTENT_WIDTH = 6 * CELL;
+    private static final int CRAFTING_HEIGHT = 68;
 
     /**
      * How often the strip asks whether the network changed, in client ticks.
@@ -92,8 +88,9 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     private final SearchBox search;
     private final ItemColumn column;
     private final ScrollBar scrollbar;
-    private final List<ButtonBase> footer = new ArrayList<>(3);
-    private final int nativeRowY;
+    private final List<ButtonBase> footer = new ArrayList<>(4);
+    private final List<ButtonBase> craftingControls = new ArrayList<>(4);
+    private final Position nativePosition;
     private final int leftRowOffset;
 
     private int columns = 1;
@@ -103,6 +100,9 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     private int ticks;
 
     private String query = "";
+    private TerminalView.Sort sort = TerminalView.Sort.COUNT;
+    private boolean reverse;
+    private int craftingTop;
     private List<TerminalCell> visible = List.of();
     private final Set<Item> expanded = new HashSet<>();
 
@@ -115,14 +115,14 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     private long builtFrom = Long.MIN_VALUE;
 
     protected BackpackTerminalTab(
-            BackpackTerminalContainer container, Position position, StorageScreenBase<?> screen) {
+            CraftingUpgradeContainer container, Position position, StorageScreenBase<?> screen) {
         super(
                 container,
-                new Position(screen.getLeftPos() - 26 - DEFAULT_WIDTH, screen.getTopPos() + 4),
+                position,
                 screen,
                 Component.empty(),
                 Component.translatable("gui.vstorage.strip.tooltip"));
-        this.nativeRowY = position.y();
+        this.nativePosition = position;
         int preceding = 0;
         for (var installed : screen.getMenu().getUpgradeContainers().values()) {
             if (installed == container) {
@@ -175,8 +175,34 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
                 })));
 
         this.footer.add(this.addHideableChild(new WidthButton(this)));
+        this.footer.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.COMPARATOR),
+                List.of(Component.translatable("gui.vstorage.strip.sort")), shift -> {
+                    if (shift) {
+                        this.reverse = !this.reverse;
+                    } else {
+                        this.sort = this.sort.next();
+                    }
+                    this.rebuild();
+                })));
+        this.craftingControls.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.HOPPER),
+                List.of(Component.translatable("gui.vstorage.strip.refill")),
+                shift -> this.send(StripActionPayload.Action.REFILL_GRID, ItemResource.EMPTY, 0, false))));
+        this.craftingControls.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.BARRIER),
+                List.of(Component.translatable("gui.vstorage.strip.clear")),
+                shift -> this.send(StripActionPayload.Action.CLEAR_GRID, ItemResource.EMPTY, 0, false))));
+        this.craftingControls.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.CRAFTING_TABLE),
+                List.of(Component.translatable("gui.vstorage.strip.recipe")),
+                shift -> this.getContainer().selectNextCraftingResult())));
+        this.craftingControls.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.REDSTONE_TORCH),
+                List.of(Component.translatable("gui.vstorage.strip.auto_refill")),
+                shift -> this.getContainer().setRefillCraftingGrid(!this.getContainer().shouldRefillCraftingGrid()))));
 
         this.layout();
+    }
+
+    @Override
+    protected BackpackTerminalContainer getContainer() {
+        return (BackpackTerminalContainer) super.getContainer();
     }
 
     // ------------------------------------------------------------------ layout
@@ -197,10 +223,12 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
         int top = this.panelTop();
         int availableHeight = Math.min(this.screen.getImageHeight() - 8 - this.leftRowOffset,
                 this.screen.height - top - 2);
-        this.rows = Math.clamp((availableHeight - CONTENT_Y - SEARCH_HEIGHT - GAP * 2 - footerHeight - 6) / CELL,
+        this.rows = Math.clamp((availableHeight - CONTENT_Y - SEARCH_HEIGHT - GAP * 3
+                - CRAFTING_HEIGHT - footerHeight - 6) / CELL,
                 1, 12);
         this.openTabDimension = new Dimension(this.contentWidth + CONTENT_X * 2 + SCROLL_GUTTER,
-                CONTENT_Y + SEARCH_HEIGHT + GAP + this.rows * CELL + GAP + footerHeight + 6);
+                CONTENT_Y + SEARCH_HEIGHT + GAP + this.rows * CELL + GAP + CRAFTING_HEIGHT
+                        + GAP + footerHeight + 6);
         if (this.isOpen) {
             this.setWidth(this.openTabDimension.width());
             this.setHeight(this.openTabDimension.height());
@@ -213,13 +241,21 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
         this.column.place(this.x + CONTENT_X, gridTop, this.contentWidth, this.rows * CELL);
         this.scrollbar.place(this.x + CONTENT_X + this.contentWidth + GAP, gridTop, this.rows * CELL);
 
-        int buttonY = gridTop + this.rows * CELL + GAP;
+        this.craftingTop = gridTop + this.rows * CELL + GAP + 12;
+        for (int i = 0; i < this.craftingControls.size(); i++) {
+            this.craftingControls.get(i).setPosition(new Position(this.x + CONTENT_X + 69 + i % 2 * 19,
+                    this.craftingTop + (i < 2 ? 38 : 0)));
+        }
+        int buttonY = gridTop + this.rows * CELL + GAP + CRAFTING_HEIGHT + GAP;
         int buttonX = this.x + CONTENT_X;
         int index = 0;
         for (WidgetBase child : this.footer) {
             child.setPosition(new Position(buttonX + index % footerColumns * (BUTTON + GAP),
                     buttonY + index / footerColumns * (BUTTON + GAP)));
             index++;
+        }
+        if (this.isOpen) {
+            this.moveSlotsToTab();
         }
     }
 
@@ -230,7 +266,10 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     }
 
     private void anchor() {
-        super.setPosition(new Position(this.panelRight() - this.getWidth(), this.panelTop()));
+        super.setPosition(this.isOpen
+                ? new Position(this.panelRight() - this.getWidth(), this.panelTop()) : this.nativePosition);
+        // The window moves left, but its toggle remains in Core's native right-hand upgrade row.
+        this.children.getFirst().setPosition(new Position(this.nativePosition.x() + 1, this.nativePosition.y() + 4));
     }
 
     private int panelTop() {
@@ -238,7 +277,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     }
 
     private boolean fitsLeft() {
-        return this.panelRight() >= 2 + CELL + CONTENT_X * 2 + SCROLL_GUTTER;
+        return this.panelRight() >= 2 + MIN_CONTENT_WIDTH + CONTENT_X * 2 + SCROLL_GUTTER
+                && this.screen.height - this.panelTop() >= 156;
     }
 
     @Override
@@ -250,20 +290,20 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     /** Keep Core's right-hand tab stack compact; the actual hit rectangle still uses our left-hand bounds. */
     @Override
     public int getTopY() {
-        return this.nativeRowY;
+        return this.nativePosition.y();
     }
 
     @Override
     public int getBottomY() {
-        return this.nativeRowY + DEFAULT_HEIGHT;
+        return this.nativePosition.y() + DEFAULT_HEIGHT;
     }
 
     @Override
     public void setHandlers(Runnable onOpen, Runnable onClose, BooleanSupplier shouldRender,
             BooleanSupplier shouldShowTooltip) {
-        // Core's coverage test compares only Y coordinates because its own tabs all share the right edge.
-        // A right-side tab cannot cover this left-side one; preserve lifecycle handlers, ignore that coverage.
-        super.setHandlers(onOpen, onClose, () -> true, () -> true);
+        // An open left window cannot be covered by a right tab; closed toggles still follow native coverage.
+        super.setHandlers(onOpen, onClose, () -> this.isOpen || shouldRender.getAsBoolean(),
+                () -> this.isOpen || shouldShowTooltip.getAsBoolean());
     }
 
     /** Automatic means compact, even on a wide monitor. Explicit widths still fit the left margin. */
@@ -271,14 +311,20 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
         int override = this.getContainer().columns();
         int available = this.panelRight() - 2 - CONTENT_X * 2 - SCROLL_GUTTER;
         int fitting = Math.clamp(available / CELL, 1, BackpackTerminalUpgradeWrapper.MAX_COLUMNS);
-        return Math.min(override > 0 ? override : 3, fitting);
+        return Math.min(override > 0 ? override : 6, fitting);
+    }
+
+    @Override
+    public boolean isMouseOver(double mouseX, double mouseY) {
+        return this.shouldRender.getAsBoolean() && (super.isMouseOver(mouseX, mouseY)
+                || mouseX >= this.nativePosition.x() && mouseX < this.nativePosition.x() + DEFAULT_WIDTH
+                && mouseY >= this.nativePosition.y() && mouseY < this.nativePosition.y() + DEFAULT_HEIGHT);
     }
 
     @Override
     protected void onTabIconClicked(int button) {
         if (button == 0 && !this.isOpen && !this.fitsLeft()) {
-            // At a GUI scale where even one column cannot fit left of the upgrades, opening the full terminal
-            // is preferable to drawing a strip over the backpack's slots (OVERVIEW §9.1's swap fallback).
+            // Keep the complete crafting area usable rather than clipping it into the backpack's slots.
             BackpackStripView.carryQuery(this.query);
             this.send(StripActionPayload.Action.OPEN_TERMINAL, ItemResource.EMPTY, 0, false);
             return;
@@ -288,7 +334,15 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
 
     @Override
     protected void moveSlotsToTab() {
-        // Nothing to move: the strip owns no slots, on purpose. See the class comment.
+        for (int i = 0; i < 9; i++) {
+            var slot = this.getContainer().getSlots().get(i);
+            slot.x = this.x + CONTENT_X + 1 + i % 3 * CELL - this.screen.getLeftPos();
+            slot.y = this.craftingTop + 1 + i / 3 * CELL - this.screen.getTopPos();
+        }
+        var output = this.getContainer().getSlots().get(9);
+        output.x = this.x + CONTENT_X + 89 - this.screen.getLeftPos();
+        output.y = this.craftingTop + 19 - this.screen.getTopPos();
+        this.screen.getCraftingUIAddition().onCraftingSlotsDisplayed(this.getContainer().getSlots());
     }
 
     // ------------------------------------------------------------------ syncing
@@ -317,12 +371,11 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
 
     private void rebuild() {
         this.builtFrom = BackpackStripView.revision();
-        // The strip has no sort control: it is a glance at the network, not a place you reorder it (§9.1).
         this.visible = TerminalView.build(
                 BackpackStripView.entries(),
                 this.query,
-                TerminalView.Sort.COUNT,
-                false,
+                this.sort,
+                this.reverse,
                 this.expanded);
         int maxRow = Math.max(0, (this.visible.size() + this.columns - 1) / this.columns - this.rows);
         this.scrollRow = Math.clamp(this.scrollRow, 0, maxRow);
@@ -364,6 +417,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
         this.setDragging(false);
         this.search.setFocused(false);
         this.anchor();
+        this.screen.getCraftingUIAddition().onCraftingSlotsHidden();
         BackpackStripView.clear();
         this.builtFrom = Long.MIN_VALUE;
         this.visible = List.of();
@@ -390,14 +444,20 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     /**
      * A click on one cell.
      *
-     * <p>Left takes a stack, right takes half, and a click made while carrying something deposits that instead —
-     * three gestures rather than the terminal's five, because a strip has no cursor management of its own and the
-     * cursor it would fight over belongs to the backpack's menu.
+     * <p>Left takes a stack onto the native cursor, right takes half, and Shift sends it to inventory instead.
+     * A click while carrying something deposits it, including over empty grid cells.
      *
      * <p>A group opens on click rather than withdrawing, exactly as in the terminal (§4.13): the front of a pile
      * of twelve pickaxes is not a thing you can take.
      */
     private void clickCell(int index, MouseButtonEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean carrying = minecraft.player != null
+                && !minecraft.player.containerMenu.getCarried().isEmpty();
+        if (carrying) {
+            this.send(StripActionPayload.Action.DEPOSIT_CARRIED, ItemResource.EMPTY, 0, false);
+            return;
+        }
         if (index < 0 || index >= this.visible.size()) {
             return;
         }
@@ -412,14 +472,6 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
             return;
         }
 
-        Minecraft minecraft = Minecraft.getInstance();
-        boolean carrying = minecraft.player != null
-                && !minecraft.player.containerMenu.getCarried().isEmpty();
-        if (carrying) {
-            this.send(StripActionPayload.Action.DEPOSIT_CARRIED, ItemResource.EMPTY, 0, false);
-            return;
-        }
-
         ItemResource resource = cell.resource();
         int max = resource.getMaxStackSize();
         int amount = event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT ? Math.max(1, max / 2) : max;
@@ -429,25 +481,46 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
         boolean confirmed = resource.equals(this.armed) && this.ticks - this.armedAt < CONFIRM_TICKS;
         this.armed = resource;
         this.armedAt = this.ticks;
-        this.send(StripActionPayload.Action.WITHDRAW, resource, amount, confirmed);
+        this.send(minecraft.hasShiftDown() ? StripActionPayload.Action.WITHDRAW
+                : StripActionPayload.Action.WITHDRAW_CARRIED, resource, amount, confirmed);
     }
 
     // ------------------------------------------------------------------ drawing
 
     @Override
     protected void extractBg(GuiGraphicsExtractor graphics, Minecraft minecraft, int mouseX, int mouseY) {
-        VSPanel.panel(graphics, this.x, this.y, this.getWidth(), this.getHeight());
+        GuiHelper.renderTabBackground(graphics, this.nativePosition.x(), this.nativePosition.y(),
+                DEFAULT_WIDTH, DEFAULT_HEIGHT);
         if (!this.isOpen) {
             return;
         }
+        VSPanel.panel(graphics, this.x, this.y, this.getWidth(), this.getHeight());
         graphics.text(this.font, VSPanel.clip(this.font, Component.translatable("gui.vstorage.strip.title"),
-                this.getWidth() - 32), this.x + 22, this.y + 8, VSPanel.LABEL, false);
+                this.getWidth() - 22), this.x + CONTENT_X, this.y + 8, VSPanel.LABEL, false);
         int status = !BackpackStripView.synced() ? VSPanel.WARN
                 : BackpackStripView.connected() && BackpackStripView.status() == NetworkStatus.ACTIVE
                         ? VSPanel.GOOD : VSPanel.DANGER;
         graphics.fill(this.x + this.getWidth() - 10, this.y + 9, this.x + this.getWidth() - 6, this.y + 13, status);
         graphics.horizontalLine(this.x + CONTENT_X, this.x + this.getWidth() - CONTENT_X - 1,
                 this.y + CONTENT_Y - 4, VSPanel.RULE);
+        VSPanel.header(graphics, this.font, Component.translatable("gui.vstorage.strip.crafting"),
+                this.x + CONTENT_X, this.craftingTop - 11, this.contentWidth);
+        for (int i = 0; i < 9; i++) {
+            VSPanel.slot(graphics, this.x + CONTENT_X + 1 + i % 3 * CELL,
+                    this.craftingTop + 1 + i / 3 * CELL);
+        }
+        VSPanel.slot(graphics, this.x + CONTENT_X + 89, this.craftingTop + 19);
+        graphics.text(this.font, Component.literal("→"), this.x + CONTENT_X + 67,
+                this.craftingTop + 23, VSPanel.LABEL, false);
+    }
+
+    @Override
+    protected void extractWidget(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractWidget(graphics, mouseX, mouseY, partialTick);
+        if (this.isOpen && this.getContainer().shouldRefillCraftingGrid()) {
+            graphics.fill(this.x + CONTENT_X + 101, this.craftingTop + 12,
+                    this.x + CONTENT_X + 104, this.craftingTop + 15, VSPanel.GOOD);
+        }
     }
 
     /** The cell under the mouse, or -1. */
@@ -500,6 +573,13 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
 
         for (int row = 0; row < this.rows; row++) {
             for (int col = 0; col < this.columns; col++) {
+                VSPanel.slot(graphics, left + (this.contentWidth - this.columns * CELL) / 2 + col * CELL + 1,
+                        top + row * CELL + 1);
+            }
+        }
+
+        for (int row = 0; row < this.rows; row++) {
+            for (int col = 0; col < this.columns; col++) {
                 int index = (this.scrollRow + row) * this.columns + col;
                 if (index >= this.visible.size()) {
                     return;
@@ -507,8 +587,6 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
                 TerminalCell cell = this.visible.get(index);
                 int x = left + (this.contentWidth - this.columns * CELL) / 2 + col * CELL;
                 int y = top + row * CELL;
-                VSPanel.slot(graphics, x + 1, y + 1);
-
                 ItemStack stack = cell.entry().resource().toStack(1);
                 graphics.item(stack, x + 1, y + 1);
                 graphics.itemDecorations(this.font, stack, x + 1, y + 1, VSPanel.shortCount(cell.total()));
@@ -548,7 +626,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
         if (!this.isOpen) {
             return;
         }
-        if (mouseX >= this.x && mouseX < this.x + 21 && mouseY >= this.y && mouseY < this.y + CONTENT_Y) {
+        if (mouseX >= this.nativePosition.x() && mouseX < this.nativePosition.x() + DEFAULT_WIDTH
+                && mouseY >= this.nativePosition.y() && mouseY < this.nativePosition.y() + DEFAULT_HEIGHT) {
             graphics.setTooltipForNextFrame(this.font, List.of(Component.translatable("gui.vstorage.strip.hide")),
                     Optional.empty(), mouseX, mouseY);
         }
@@ -647,7 +726,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            if (!this.isMouseOver(event.x(), event.y())) {
+            if (!this.isMouseOver(event.x(), event.y()) || event.button() != 0 && event.button() != 1) {
                 return false;
             }
             this.tab.clickCell(this.tab.cellAt(event.x(), event.y()), event);
@@ -749,7 +828,16 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
         @Override
         public void extractTooltip(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
             if (this.isHovered && this.tab.isOpen) {
-                graphics.setTooltipForNextFrame(this.font, this.tooltip, Optional.empty(), mouseX, mouseY);
+                List<Component> lines = new ArrayList<>(this.tooltip);
+                if (this.icon.is(Items.COMPARATOR)) {
+                    lines.add(Component.translatable(this.tab.sort.translationKey())
+                            .append(this.tab.reverse ? " ↓" : " ↑").withStyle(ChatFormatting.GRAY));
+                } else if (this.icon.is(Items.REDSTONE_TORCH)) {
+                    lines.add(Component.translatable(this.tab.getContainer().shouldRefillCraftingGrid()
+                            ? "gui.vstorage.strip.enabled" : "gui.vstorage.strip.disabled")
+                            .withStyle(ChatFormatting.GRAY));
+                }
+                graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
             }
         }
     }

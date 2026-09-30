@@ -33,12 +33,12 @@ public record StripActionPayload(
         Action action, ItemResource resource, int amount, boolean confirmed, long knownRevision)
         implements CustomPacketPayload {
 
-    /** What the strip can ask for. Deliberately smaller than a terminal's: it is a column, not a screen. */
+    /** Network actions for the compact crafting terminal; native crafting slots use Core's menu protocol. */
     public enum Action {
         /** "Send the list if it has changed." The only thing a client sends on a timer. */
         REFRESH,
 
-        /** Take items out into the player's inventory. The strip has no grid of its own to put them in. */
+        /** Take items out into the player's inventory (Shift-click). */
         WITHDRAW,
 
         /** Put what the player is holding on their cursor into the network. */
@@ -61,6 +61,15 @@ public record StripActionPayload(
          * own rule — which is exactly what "flips between backpack and terminal" means.
          */
         OPEN_TERMINAL,
+
+        /** Top occupied crafting inputs up from the linked network. */
+        REFILL_GRID,
+
+        /** Return crafting inputs to the network, keeping anything that cannot fit. */
+        CLEAR_GRID,
+
+        /** Take items onto the backpack menu's cursor for placement in crafting inputs. */
+        WITHDRAW_CARRIED,
     }
 
     public static final Type<StripActionPayload> TYPE = new Type<>(VanillaStorage.id("strip_action"));

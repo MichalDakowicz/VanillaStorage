@@ -99,7 +99,8 @@ public final class BackpackStrip {
 
         boolean mutated = switch (payload.action()) {
             case REFRESH -> false;
-            case WITHDRAW -> withdraw(player, networkLevel, data, network, payload);
+            case REFILL_GRID, CLEAR_GRID -> false; // Handled by the authenticated upgrade container before here.
+            case WITHDRAW, WITHDRAW_CARRIED -> withdraw(player, networkLevel, data, network, payload);
             case DEPOSIT_CARRIED -> depositCarried(player, networkLevel, data, network);
             case DEPOSIT_BACKPACK -> depositBag(player, networkLevel, data, network, bag);
             case DEPOSIT_PLAYER -> depositPlayer(player, networkLevel, data, network);
@@ -144,11 +145,11 @@ public final class BackpackStrip {
     }
 
     /**
-     * Takes items out into the player's inventory.
+     * Takes items onto the native menu cursor, or into the inventory when Shift is held.
      *
-     * <p>Always into the inventory rather than onto the cursor: the cursor belongs to Sophisticated's menu and a
-     * withdrawal that landed on it would be indistinguishable from a slot click the backpack screen is about to
-     * handle itself. Anything the inventory will not take goes straight back into the network (§5.6).
+     * <p>Virtual grid clicks consume the UI event before the native slot path, so cursor withdrawal can safely
+     * feed real crafting slots. Cursor capacity is checked before extraction; inventory overflow returns to the
+     * network or drops without losing items (§5.6).
      *
      * <p><b>The reserve is confirmed by clicking again, not by a dialog.</b> §5.3 says a player may always break
      * a reserve manually and never by accident; a modal over a backpack screen would be a modal over somebody
@@ -166,6 +167,17 @@ public final class BackpackStrip {
             return false;
         }
         int wanted = Math.min(Math.max(1, payload.amount()), resource.getMaxStackSize());
+        boolean toCursor = payload.action() == StripActionPayload.Action.WITHDRAW_CARRIED;
+        ItemStack carried = player.containerMenu.getCarried();
+        if (toCursor) {
+            if (!carried.isEmpty() && !resource.equals(ItemResource.of(carried))) {
+                return false;
+            }
+            wanted = Math.min(wanted, resource.getMaxStackSize() - carried.getCount());
+            if (wanted <= 0) {
+                return false;
+            }
+        }
 
         int breach = NetworkRouter.reserveBreach(level, data, network, resource, wanted);
         if (breach > 0 && !payload.confirmed()) {
@@ -184,9 +196,15 @@ public final class BackpackStrip {
         }
 
         int accepted;
-        try (Transaction transaction = Transaction.openRoot()) {
-            accepted = PlayerInventoryWrapper.of(player).insert(resource, result.moved(), transaction);
-            transaction.commit();
+        if (toCursor) {
+            accepted = result.moved();
+            player.containerMenu.setCarried(resource.toStack(carried.getCount() + accepted));
+            player.containerMenu.broadcastChanges();
+        } else {
+            try (Transaction transaction = Transaction.openRoot()) {
+                accepted = PlayerInventoryWrapper.of(player).insert(resource, result.moved(), transaction);
+                transaction.commit();
+            }
         }
         int leftover = result.moved() - accepted;
         if (leftover > 0) {

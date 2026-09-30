@@ -18,8 +18,9 @@ import net.minecraft.world.level.Level;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeCountLimitConfig;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeGroup;
-import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeItemBase;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeType;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeItem;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeWrapper;
 import vstorage.registry.VSDataComponents;
 import vstorage.wireless.WirelessLink;
 import vstorage.wireless.WirelessReach;
@@ -41,7 +42,7 @@ import vstorage.wireless.WirelessReach;
  * {@code LIMIT} on why enforcing my own rule meant taking a longer path through Sophisticated's checks than
  * every unlimited upgrade it ships takes.
  */
-public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTerminalUpgradeWrapper> {
+public class BackpackTerminalUpgradeItem extends CraftingUpgradeItem {
 
     /**
      * The wrapper factory Sophisticated calls when it finds one of these installed.
@@ -49,7 +50,7 @@ public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTermina
      * <p>Static and shared: {@link UpgradeType} is the identity Sophisticated matches on, so it must be one
      * object rather than one per item instance.
      */
-    public static final UpgradeType<BackpackTerminalUpgradeWrapper> TYPE =
+    public static final UpgradeType<CraftingUpgradeWrapper> TYPE =
             new UpgradeType<>(BackpackTerminalUpgradeWrapper::new);
 
     /**
@@ -83,7 +84,7 @@ public class BackpackTerminalUpgradeItem extends UpgradeItemBase<BackpackTermina
     }
 
     @Override
-    public UpgradeType<BackpackTerminalUpgradeWrapper> getType() {
+    public UpgradeType<CraftingUpgradeWrapper> getType() {
         return TYPE;
     }
 

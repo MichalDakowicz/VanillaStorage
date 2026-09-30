@@ -34,7 +34,9 @@ public final class SophisticatedHooks {
     private SophisticatedHooks() {}
 
     /** The upgrade's container type, registered under the upgrade item's own id. */
-    public static final UpgradeContainerType<BackpackTerminalUpgradeWrapper, BackpackTerminalContainer>
+    public static final UpgradeContainerType<
+                    net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeWrapper,
+                    net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeContainer>
             CONTAINER_TYPE = new UpgradeContainerType<>(BackpackTerminalContainer::new);
 
     /**
@@ -142,10 +144,25 @@ public final class SophisticatedHooks {
             return;
         }
         WirelessLink link = container.getUpgradeWrapper().link();
+        if (payload.action() == StripActionPayload.Action.REFILL_GRID
+                || payload.action() == StripActionPayload.Action.CLEAR_GRID) {
+            container.manageGrid(player, payload.action() == StripActionPayload.Action.CLEAR_GRID);
+            BackpackStrip.handle(player, StripActionPayload.refresh(Long.MIN_VALUE), link, bagOf(menu));
+            return;
+        }
         BackpackStrip.handle(player, payload, link, bagOf(menu));
     }
 
     private static @Nullable BackpackTerminalContainer containerIn(StorageContainerMenuBase<?> menu) {
+        if (menu.getOpenContainer().orElse(null) instanceof BackpackTerminalContainer open) {
+            return open;
+        }
+        for (UpgradeContainerBase<?, ?> upgrade : menu.getUpgradeContainers().values()) {
+            if (upgrade instanceof BackpackTerminalContainer container && container.isOpen()) {
+                return container;
+            }
+        }
+        // A closed tab can still request the full-screen fallback when the side window will not fit.
         for (UpgradeContainerBase<?, ?> upgrade : menu.getUpgradeContainers().values()) {
             if (upgrade instanceof BackpackTerminalContainer container) {
                 return container;

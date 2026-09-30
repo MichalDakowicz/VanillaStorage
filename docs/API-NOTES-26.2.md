@@ -714,6 +714,27 @@ ItemStack)` and `isSlotAccessible(int)`.
   is how the server finds our upgrade in whatever pack the player has open — the security seam for a payload with
   no container id of its own.
 
+### Compact crafting window: native right toggle, left contents
+
+Rechecked against Core `26.2-1.4.102.2285` and branch `26.2` for cellar `a9cc7586`:
+
+- `CraftingUpgradeItem`, `CraftingUpgradeWrapper` and `CraftingUpgradeContainer` provide nine persistent inputs
+  and a result. The wrapper stores them in `ModCoreDataComponents.LENIENT_CONTAINER` on the upgrade stack.
+  Override `extractFromStorageOrPlayer(Player, ItemStack)` to source automatic refill from the linked network.
+- The crafting container implements `ICraftingContainer`; Core handles recipe execution, remainders, bounded
+  shift-crafting and its recipe-viewer interface. Its self generic remains `CraftingUpgradeContainer`, so our
+  registry type uses Core's wrapper/container generic parameters even though the factory returns our subclass.
+- Slots are positioned relative to `screen.getLeftPos()/getTopPos()`, while widgets use absolute coordinates.
+  Core already removes `final` from `Slot.x/y`; our access transformer repeats those two rules for compilation.
+- Keep the inherited item button at the constructor's native `Position` when moving an open window left.
+  Draw the right tab frame separately and include both regions in `isMouseOver`. Keep native row Y bounds for
+  Core's coverage calculation and return the left window from `getTabRectangle` for outside-click checks.
+- `ScreenEvent.Init.Post.addListener` installs a root `ContainerEventHandler` reaching the live native tabs.
+  Core's screen otherwise rejects the right-hand parent before discovering left children. Its click handler
+  must return false when the tab has not handled a widget click, leaving real crafting slots to the menu.
+- `SlotSuppliedHandler` caches its returned stack. Headless tests must broadcast between simulated input
+  packets, as the real server does, before testing subsequent crafting clicks.
+
 ### One thing the verifier will punish you for
 
 A soft dependency is not "guard the call site". **The JVM verifies a whole class when it loads it**, and

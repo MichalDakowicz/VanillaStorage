@@ -3,6 +3,7 @@ package vstorage.compat.sophisticated;
 import java.util.List;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
 import org.jspecify.annotations.Nullable;
 
@@ -37,6 +38,20 @@ final class BackpackStripInput implements ContainerEventHandler {
     @Override
     public boolean isMouseOver(double mouseX, double mouseY) {
         return this.children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY));
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        var child = this.getChildAt(event.x(), event.y());
+        if (child.isEmpty() || !child.get().mouseClicked(event, doubleClick)) {
+            // An unhandled click over the window may be a real crafting slot. Leave it to Core's menu path.
+            return false;
+        }
+        this.setFocused(child.get());
+        if (event.button() == 0) {
+            this.setDragging(true);
+        }
+        return true;
     }
 
     @Override

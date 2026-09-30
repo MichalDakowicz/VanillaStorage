@@ -13,12 +13,21 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.GameType;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
 import vstorage.compat.sophisticated.BackpackTerminalContainer;
+import vstorage.compat.sophisticated.SophisticatedSupport;
+import vstorage.network.NetworkGraphData;
+import vstorage.network.payload.StripActionPayload;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import vstorage.registry.VSBlocks;
 import vstorage.registry.VSDataComponents;
 import vstorage.registry.VSItems;
 import vstorage.wireless.WirelessLink;
+import vstorage.wireless.WirelessReach;
 
 /**
  * Tests the installed backpack's actual menu rather than an imitation of its upgrade rules (OVERVIEW §9.1).
@@ -101,7 +110,114 @@ final class SophisticatedUpgradeGameTests {
             helper.fail("the installed upgrade has no terminal tab container");
             return;
         }
+        crafting(helper, player, menu, target, link);
+    }
+
+    private static void crafting(GameTestHelper helper, ServerPlayer player, StorageContainerMenuBase<?> menu,
+            int upgradeSlot, WirelessLink link) {
+        helper.setBlock(new BlockPos(1, 1, 1), VSBlocks.NETWORK_HUB.get());
+        helper.setBlock(new BlockPos(2, 1, 1), VSBlocks.STORAGE_TRIM.get());
+        helper.setBlock(new BlockPos(3, 1, 1), VSBlocks.STORAGE_LINK.get());
+        helper.setBlock(new BlockPos(3, 1, 2), Blocks.CHEST);
+        helper.setBlock(new BlockPos(1, 2, 1), VSBlocks.RESONATOR.get());
+        var level = helper.getLevel();
+        var data = NetworkGraphData.get(level);
+        data.flushPendingUpdates();
+        var storageLink = helper.absolutePos(new BlockPos(3, 1, 1));
+        var chest = (ChestBlockEntity) level.getBlockEntity(helper.absolutePos(new BlockPos(3, 1, 2)));
+        chest.setItem(0, new ItemStack(Items.OAK_LOG, 8));
+        data.index().refresh(level, storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        player.setPos(link.pos().getX() + 0.5, link.pos().getY() + 1, link.pos().getZ() + 0.5);
+        if (!WirelessReach.resolve(level, link, player).connected()) {
+            helper.fail("setup: crafting test cannot reach its linked network");
+            return;
+        }
+
+        BackpackTerminalContainer crafting = terminal(menu);
+        if (crafting.getSlots().size() != 10) {
+            helper.fail("terminal upgrade lacks nine inputs and one real result slot");
+            return;
+        }
+        crafting.setIsOpen(true);
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.WITHDRAW_CARRIED, 1));
+        if (!menu.getCarried().is(Items.OAK_LOG) || menu.getCarried().getCount() != 1
+                || chest.getItem(0).getCount() != 7) {
+            helper.fail("network withdrawal did not move exactly one ingredient onto the native cursor");
+            return;
+        }
+        menu.clicked(crafting.getSlots().getFirst().index, 0, ContainerInput.PICKUP, player);
+        if (!menu.getCarried().isEmpty() || !crafting.getSlots().get(9).getItem().is(Items.OAK_PLANKS)) {
+            helper.fail("placing a withdrawn ingredient in the real crafting input did not resolve its recipe");
+            return;
+        }
+        menu.clicked(crafting.getSlots().get(9).index, 0, ContainerInput.PICKUP, player);
+        if (!menu.getCarried().is(Items.OAK_PLANKS) || menu.getCarried().getCount() != 4
+                || crafting.getSlots().getFirst().getItem().getCount() != 1 || chest.getItem(0).getCount() != 6) {
+            helper.fail("crafting did not produce four planks and consume one linked-network log");
+            return;
+        }
+        menu.setCarried(ItemStack.EMPTY);
+
+        // Rebuild the wrapper from the removed stack, as opening another backpack or reloading the menu does.
+        menu.clicked(upgradeSlot, 0, ContainerInput.PICKUP, player);
+        menu.clicked(upgradeSlot, 0, ContainerInput.PICKUP, player);
+        crafting = terminal(menu);
+        crafting.setIsOpen(true);
+        if (!crafting.getSlots().getFirst().getItem().is(Items.OAK_LOG)
+                || crafting.getSlots().getFirst().getItem().getCount() != 1
+                || !crafting.getSlots().get(9).getItem().is(Items.OAK_PLANKS)) {
+            helper.fail("removing and reinserting the upgrade lost its crafting input or recipe");
+            return;
+        }
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.REFILL_GRID, 0));
+        if (crafting.getSlots().getFirst().getItem().getCount() != 7 || !chest.getItem(0).isEmpty()) {
+            helper.fail("refill did not conserve the ingredient between grid and network");
+            return;
+        }
+        for (int i = 0; i < chest.getContainerSize(); i++) {
+            chest.setItem(i, new ItemStack(Items.DIRT, 64));
+        }
+        data.index().refresh(level, storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.CLEAR_GRID, 0));
+        if (crafting.getSlots().getFirst().getItem().getCount() != 7
+                || !crafting.getSlots().get(9).getItem().is(Items.OAK_PLANKS)) {
+            helper.fail("clearing into a full network lost crafting inputs or their valid result");
+            return;
+        }
+        chest.clearContent();
+        data.index().refresh(level, storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.CLEAR_GRID, 0));
+        if (!crafting.getSlots().getFirst().getItem().isEmpty() || chest.getItem(0).getCount() != 7
+                || !crafting.getSlots().get(9).getItem().isEmpty()) {
+            helper.fail("clear did not return inputs and invalidate the real crafting result");
+            return;
+        }
+        // With no network ingredients left, shift-crafting must consume the grid and stop without duplication.
+        chest.setItem(0, ItemStack.EMPTY);
+        data.index().refresh(level, storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        menu.setCarried(new ItemStack(Items.OAK_LOG, 3));
+        menu.clicked(crafting.getSlots().getFirst().index, 0, ContainerInput.PICKUP, player);
+        // The real server broadcasts between input packets; Core's supplied slots cache the last handler stack.
+        menu.broadcastChanges();
+        menu.clicked(crafting.getSlots().get(9).index, 0, ContainerInput.QUICK_MOVE, player);
+        int planks = player.getInventory().countItem(Items.OAK_PLANKS);
+        if (planks != 12 || !crafting.getSlots().getFirst().getItem().isEmpty()
+                || !crafting.getSlots().get(9).getItem().isEmpty()) {
+            helper.fail("shift-crafting must produce twelve planks from three logs and stop; got " + planks
+                    + ", input=" + crafting.getSlots().getFirst().getItem()
+                    + ", result=" + crafting.getSlots().get(9).getItem());
+            return;
+        }
         helper.succeed();
+    }
+
+    private static BackpackTerminalContainer terminal(StorageContainerMenuBase<?> menu) {
+        return (BackpackTerminalContainer) menu.getUpgradeContainers().values().stream()
+                .filter(BackpackTerminalContainer.class::isInstance).findFirst().orElseThrow();
+    }
+
+    private static StripActionPayload action(StripActionPayload.Action action, int amount) {
+        return new StripActionPayload(action, ItemResource.of(Items.OAK_LOG), amount, false, Long.MIN_VALUE);
     }
 
     private static boolean installed(GameTestHelper helper, StorageContainerMenuBase<?> menu, int slot,
