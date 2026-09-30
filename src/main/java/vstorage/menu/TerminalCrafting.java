@@ -199,6 +199,7 @@ final class TerminalCrafting {
                         VanillaRecipeIndex.keyOf(item),
                         resolved.amount(),
                         resolved.plan().root(),
+                        resolved.index(),
                         dip <= 0,
                         level.getGameTime());
         player.sendSystemMessage(
@@ -242,7 +243,7 @@ final class TerminalCrafting {
                         amount,
                         upgrades.maxDepth(VSConfig.SERVER.maxCraftDepth.get()),
                         upgrades.substitutes()),
-                index,
+                index.onNetwork(level, data, network, upgrades),
                 stockOf(level, data, network),
                 preferencesOf(player, index));
 

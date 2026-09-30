@@ -21,13 +21,18 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.SingleItemRecipe;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.item.crafting.SmithingTransformRecipe;
+import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The bridge between the planner and the game's recipes (OVERVIEW §4.6).
  *
- * <p>{@link CraftingPlanner} knows nothing about Minecraft, so something has to turn every crafting recipe on
- * the server into {@link RecipeOption}s keyed by item registry id. That is this, and it is built <b>once per
+ * <p>{@link CraftingPlanner} knows nothing about Minecraft, so something has to turn crafting-table recipes
+ * and supported workstation recipes into {@link RecipeOption}s keyed by item registry id. That is this, built <b>once per
  * recipe reload</b> rather than per request: "every way to make this item" is a question about the whole recipe
  * set, and answering it by scanning all of them each time a player opened a planner would be exactly the kind of
  * per-action full scan §10 is written against.
@@ -75,7 +80,7 @@ public final class VanillaRecipeIndex implements RecipeIndex {
     private static @Nullable VanillaRecipeIndex cached;
 
     private final Int2ObjectMap<List<RecipeOption>> byOutput;
-    private final Int2ObjectMap<RecipeHolder<CraftingRecipe>> byOption;
+    private final Int2ObjectMap<RecipeHolder<?>> byOption;
 
     /**
      * How each option's grid collapsed, so a job can put a step's chosen items back into the right slots.
@@ -99,7 +104,7 @@ public final class VanillaRecipeIndex implements RecipeIndex {
 
     private VanillaRecipeIndex(
             Int2ObjectMap<List<RecipeOption>> byOutput,
-            Int2ObjectMap<RecipeHolder<CraftingRecipe>> byOption,
+            Int2ObjectMap<RecipeHolder<?>> byOption,
             Int2ObjectMap<RecipeShape> shapes,
             Int2IntMap outputOf,
             java.util.Map<Identifier, Integer> byRecipeId) {
@@ -132,14 +137,16 @@ public final class VanillaRecipeIndex implements RecipeIndex {
 
     private static VanillaRecipeIndex build(Collection<RecipeHolder<?>> recipes) {
         Int2ObjectMap<List<RecipeOption>> byOutput = new Int2ObjectOpenHashMap<>();
-        Int2ObjectMap<RecipeHolder<CraftingRecipe>> byOption = new Int2ObjectOpenHashMap<>();
+        Int2ObjectMap<RecipeHolder<?>> byOption = new Int2ObjectOpenHashMap<>();
         Int2ObjectMap<RecipeShape> shapes = new Int2ObjectOpenHashMap<>();
         Int2IntMap outputOf = new Int2IntOpenHashMap();
         java.util.Map<Identifier, Integer> byRecipeId = new java.util.HashMap<>();
         int nextOptionId = 0;
 
         for (RecipeHolder<?> holder : recipes) {
-            if (!(holder.value() instanceof CraftingRecipe recipe) || recipe.isSpecial()) {
+            Recipe<?> recipe = holder.value();
+            if (recipe.isSpecial() || (!(recipe instanceof CraftingRecipe)
+                    && WorkstationRecipes.blockFor(recipe) == null)) {
                 continue;
             }
 
@@ -164,9 +171,7 @@ public final class VanillaRecipeIndex implements RecipeIndex {
                             labelOf(ingredients, outputKey),
                             ingredients));
 
-            @SuppressWarnings("unchecked")
-            RecipeHolder<CraftingRecipe> crafting = (RecipeHolder<CraftingRecipe>) holder;
-            byOption.put(optionId, crafting);
+            byOption.put(optionId, holder);
             shapes.put(optionId, shape);
             outputOf.put(optionId, outputKey);
             byRecipeId.put(holder.id().identifier(), optionId);
@@ -185,7 +190,7 @@ public final class VanillaRecipeIndex implements RecipeIndex {
      *
      * @return the result, or {@link ItemStack#EMPTY} when the recipe will not say
      */
-    private static ItemStack probeResult(CraftingRecipe recipe) {
+    private static ItemStack probeResult(Recipe<?> recipe) {
         PlacementInfo placement = recipe.placementInfo();
         IntList slots = placement.slotsToIngredientIndex();
         List<Ingredient> distinct = placement.ingredients();
@@ -217,7 +222,16 @@ public final class VanillaRecipeIndex implements RecipeIndex {
         }
 
         try {
-            return recipe.assemble(CraftingInput.of(width, height, grid));
+            if (recipe instanceof CraftingRecipe crafting) {
+                return crafting.assemble(CraftingInput.of(width, height, grid));
+            }
+            if (recipe instanceof SingleItemRecipe single) {
+                return single.assemble(new SingleRecipeInput(grid.getFirst()));
+            }
+            if (recipe instanceof SmithingTransformRecipe smithing) {
+                return smithing.assemble(new SmithingRecipeInput(grid.get(0), grid.get(1), grid.get(2)));
+            }
+            return ItemStack.EMPTY;
         } catch (RuntimeException probeFailed) {
             // A recipe that will not describe itself outside a real crafting table is exactly what the class
             // comment says is excluded. Skipping it loses one path; letting it out of here loses everything.
@@ -243,7 +257,7 @@ public final class VanillaRecipeIndex implements RecipeIndex {
      * one-plank ingredients that each crafted a log of their own. The collapse is now {@link RecipeShape}'s job,
      * which says why at length and is tested without a recipe; all that is left here is reading the game.
      */
-    private static RecipeShape shapeOf(CraftingRecipe recipe) {
+    private static RecipeShape shapeOf(Recipe<?> recipe) {
         PlacementInfo placement = recipe.placementInfo();
         if (placement.isImpossibleToPlace()) {
             return RecipeShape.UNPLANNABLE;
@@ -290,12 +304,48 @@ public final class VanillaRecipeIndex implements RecipeIndex {
 
     @Override
     public List<RecipeOption> optionsFor(int itemKey) {
+        // Salvage also reads this index and must continue to reverse crafting-table recipes only (§4.14).
+        return this.allOptionsFor(itemKey).stream()
+                .filter(option -> this.recipeFor(option.optionId()) != null).toList();
+    }
+
+    /** All indexed paths; the planner must use {@link #onNetwork} to apply the workstation gates. */
+    public List<RecipeOption> allOptionsFor(int itemKey) {
         return this.byOutput.getOrDefault(itemKey, List.of());
     }
 
-    /** The recipe behind an option, for executing a plan. Null when the recipes have been reloaded under it. */
+    /**
+     * A request-local view, not another recipe cache: topology and upgrades can change without a reload.
+     * The old index discarded workstation recipes outright, and the Workstation Upgrade was never read by
+     * either caller. Keep stable option ids across views, but admit a station path only when both §4.6 gates
+     * are open and a loaded Tool Link on this network really adopts the matching workstation.
+     */
+    public RecipeIndex onNetwork(ServerLevel level, vstorage.network.NetworkGraphData data, int network,
+            UpgradeSet upgrades) {
+        java.util.Set<net.minecraft.world.level.block.Block> stations =
+                upgrades.workstationSteps(vstorage.config.VSConfig.SERVER.allowWorkstationSteps.get())
+                        ? WorkstationRecipes.availableOn(level, data, network) : java.util.Set.of();
+        return itemKey -> this.allOptionsFor(itemKey).stream().filter(option -> {
+            RecipeHolder<?> holder = this.byOption.get(option.optionId());
+            return holder != null && (holder.value() instanceof CraftingRecipe
+                    || stations.contains(WorkstationRecipes.blockFor(holder.value())));
+        }).toList();
+    }
+
+    public @Nullable RecipeHolder<?> workstationRecipeFor(int optionId) {
+        RecipeHolder<?> holder = this.byOption.get(optionId);
+        return holder != null && !(holder.value() instanceof CraftingRecipe) ? holder : null;
+    }
+
+    /** The crafting-table recipe behind an option, or null for a workstation option or unknown id. */
     public @Nullable RecipeHolder<CraftingRecipe> recipeFor(int optionId) {
-        return this.byOption.get(optionId);
+        RecipeHolder<?> holder = this.byOption.get(optionId);
+        if (holder == null || !(holder.value() instanceof CraftingRecipe)) {
+            return null;
+        }
+        @SuppressWarnings("unchecked")
+        RecipeHolder<CraftingRecipe> crafting = (RecipeHolder<CraftingRecipe>) holder;
+        return crafting;
     }
 
     /**
@@ -320,7 +370,7 @@ public final class VanillaRecipeIndex implements RecipeIndex {
 
     /** The recipe identifier behind an option, or {@code null}. */
     public @Nullable Identifier recipeIdOf(int optionId) {
-        RecipeHolder<CraftingRecipe> holder = this.byOption.get(optionId);
+        RecipeHolder<?> holder = this.byOption.get(optionId);
         return holder == null ? null : holder.id().identifier();
     }
 

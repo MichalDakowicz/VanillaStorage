@@ -115,13 +115,21 @@ public final class StationFeeder {
         // Output first, deliberately. A furnace whose result slot is full stops smelting, so pulling the output
         // is what keeps the machine running — and doing it before the inserts means one pass can both clear the
         // result and refill the input rather than taking two intervals over it.
-        this.pullOutput(level, data, network, station, linkPos, batch);
+        boolean crafting = data.jobs().usesStation(station);
+        // A planner job owns the in-flight input and result, but not the fuel supply. Leaving fuel feeding
+        // active matters for short-burning fuels: one stick cannot finish a 200-tick smelt (§4.6).
+        if (!crafting) {
+            this.pullOutput(level, data, network, station, linkPos, batch);
+        }
 
         for (ItemResource resource : filter.items()) {
             if (resource.isEmpty()) {
                 continue;
             }
             boolean fuel = level.fuelValues().isFuel(resource.toStack(1));
+            if (crafting && !fuel) {
+                continue;
+            }
             this.pushInto(level, data, network, station, fuel ? FUEL_FACE : INPUT_FACE, resource, batch);
         }
     }

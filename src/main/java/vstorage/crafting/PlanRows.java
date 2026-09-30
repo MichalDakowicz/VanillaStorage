@@ -76,7 +76,7 @@ public final class PlanRows {
     }
 
     private static @Nullable Item labelItemOf(VanillaRecipeIndex index, int itemKey, int optionId) {
-        for (RecipeOption option : index.optionsFor(itemKey)) {
+        for (RecipeOption option : index.allOptionsFor(itemKey)) {
             if (option.optionId() == optionId) {
                 return VanillaRecipeIndex.itemOf(option.labelItem());
             }
