@@ -2042,3 +2042,17 @@ JEI's `26.2` source, and FancyModLoader's `ModList` source:
 - `ContainerListener.slotChanged(AbstractContainerMenu, int, ItemStack)` reports already-required menu slot
   changes; furnace output is slot 2. `addSlotListener` lets remote furnace menus collect on output changes
   without a new block ticker. The listener checks that its captured remote session is still selected.
+
+## 55. Backpack matching-result chooser foreground and coverage
+
+Verified against Sophisticated Core's cached `26.2` source and installed `26.2-1.4.102.2285` jar:
+
+- `CraftingUpgradeTab` implements `IForegroundRenderable`; `UpgradeSettingsTab` itself does not expose
+  `extractForeground`. `UpgradeSettingsTabControl.extractForeground` invokes only children implementing that
+  interface, after the storage screen's normal contents. A custom chooser must implement it explicitly.
+- `CraftingUpgradeContainer.getMatchedCraftingResults()` returns the real matching output stacks.
+  `selectCraftingResult(int)` validates the index and sends Core's selection update; previous/next methods wrap
+  only when multiple outputs match. Selecting an output does not execute crafting or consume inputs.
+- `StorageScreenBase.isHovering` consults `UpgradeSettingsTabControl.slotIsNotCoveredAt`, which asks every
+  upgrade tab. Core's native crafting chooser overrides this to prevent interaction with slots behind its
+  popup. The custom chooser combines that hook with root click dispatch and its own JEI hover identity.

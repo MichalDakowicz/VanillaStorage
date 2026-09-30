@@ -1,7 +1,7 @@
 package vstorage.settings;
 
 /**
- * Two rows of workstation shortcuts beside the backpack terminal (OVERVIEW §9.1).
+ * Two vertical columns of workstation shortcuts beside the backpack terminal (OVERVIEW §9.1).
  *
  * <p>Crafting always occupies the first tile. Only an overflowing list reserves the last tile for paging;
  * page offsets stay aligned after a shorter list arrives so no station becomes unreachable by the next button.
@@ -9,14 +9,14 @@ package vstorage.settings;
 public final class BackpackStationTabs {
     private BackpackStationTabs() {}
 
-    public static final int ROWS = 2;
-    public static final int COLUMNS = 3;
+    public static final int ROWS = 3;
+    public static final int COLUMNS = 2;
     public static final int TILES = ROWS * COLUMNS;
     private static final int STEP = TerminalGeometry.TILE + TerminalGeometry.GAP;
 
     public static int width() { return COLUMNS * STEP; }
-    public static int x(int tile) { return tile % COLUMNS * STEP; }
-    public static int y(int tile) { return tile / COLUMNS * STEP; }
+    public static int x(int tile) { return tile / ROWS * STEP; }
+    public static int y(int tile) { return tile % ROWS * STEP; }
     public static boolean more(int count) { return count > TILES - 1; }
     public static boolean moreTile(int tile, int count) { return tile == TILES - 1 && more(count); }
 

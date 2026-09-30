@@ -1285,7 +1285,8 @@ The backpack's upgrade slots remain between the window and the backpack.
   Uplink is up. Out of reach, the terminal shows the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
-- **H / O / A** buttons below the backpack inventory keep hotbar, offhand and worn armour during player deposit.
+- **H / O / A** toggles below the backpack inventory use the standalone terminal's diamond pickaxe, torch and
+  gold helmet icons to keep hotbar, offhand and worn armour during player deposit. Enabled tiles are pressed in.
   They use the same saved player settings as the standalone terminal. The open backpack's own slot and equipment
   vanilla refuses to remove remain protected even when these toggles are disabled.
 - The left control rail includes a real **armour/offhand HUD**: four armour slots and an offhand slot, with vanilla
@@ -1294,7 +1295,8 @@ The backpack's upgrade slots remain between the window and the backpack.
   detached left control rail and right scrollbar, a status row, then a real 3×3 crafting grid and result in their
   own well. The terminal's height is independent of the backpack and centers beside it. The backpack provides
   the player's inventory; the terminal does not duplicate it.
-- **Tool Link workstation tabs** use **two rows of three tiles** below the scrollbar, with Crafting first. Vanilla stations open their native
+- **Tool Link workstation tabs** use **two vertical columns of three tiles** below the scrollbar, filling down
+  the first column before the second, with Crafting first. Vanilla stations open their native
   controls in the crafting well while the backpack, network grid and search remain open. Tall pages scroll;
   recipe selection, anvil names, enchanting, beacon controls and station XP claims retain their server rules.
   Up to five stations fit beside Crafting; an overflowing list reserves the last tile for paging four stations
@@ -1326,8 +1328,10 @@ into your inventory. Click while carrying something to deposit it instead, inclu
 Place ingredients into the nine real crafting slots and take the result normally; Shift-crafting is bounded
 by Core's repeat limit. Inputs persist on the upgrade when the window closes or the upgrade is removed.
 Automatic refill draws matching ingredients from the linked network while crafting; its toggle, explicit
-refill, clear-to-network, output destination and previous/next matching-result controls sit on the side, outside
-the crafting well. Matching-result selection changes which valid recipe the same inputs produce; it consumes
+refill, clear-to-network and output destination sit inside the crafting well beside the 3×3 inputs. At the well's
+inner right edge, previous (up) and next (down) flank the current output's icon. Clicking that icon opens matching
+outputs; scrolling reaches longer lists, and choosing one or pressing Escape closes the chooser. Matching-result
+selection changes which valid recipe the same inputs produce; it consumes
 nothing. Shift-click output targets either player inventory (P) or backpack (B). Clear keeps inputs that the
 network cannot accept. Search and reversible Name/Count/Mod sorting use the full terminal's client view.
 JEI's **+ recipe transfer** fills these persistent inputs from the existing grid, unlocked backpack/player slots

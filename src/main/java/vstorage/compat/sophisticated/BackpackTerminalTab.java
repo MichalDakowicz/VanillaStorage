@@ -17,12 +17,14 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.IForegroundRenderable;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.UpgradeSettingsTab;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.ButtonBase;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.WidgetBase;
@@ -39,11 +41,11 @@ import vstorage.client.screen.SearchBridge;
 import vstorage.client.screen.PlannerOverlay;
 import vstorage.client.screen.VSPanel;
 import vstorage.config.VSConfig;
-import vstorage.menu.NetworkCraftingGrid;
 import vstorage.network.graph.NetworkStatus;
 import vstorage.network.payload.StripActionPayload;
 import vstorage.registry.VSBlocks;
 import vstorage.settings.BackpackTerminalLayout;
+import vstorage.settings.BackpackRecipeChoices;
 import vstorage.settings.BackpackStationTabs;
 import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
@@ -73,13 +75,19 @@ import vstorage.network.sync.StationEntry;
  * right-hand row. Crafting and equipment are real slots; Core owns recipe execution,
  * remainders and normal slot gestures. The root input listener handles widgets without swallowing slot clicks.
  */
-public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeContainer> {
+public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeContainer> implements IForegroundRenderable {
 
     private static final int CELL = 18;
     private static final int BUTTON = TerminalGeometry.TILE;
     private static final int GAP = TerminalGeometry.GAP;
     private static final int SEARCH_WIDTH = 100;
     private static final int GRIP = 8;
+    // Four controls occupy a 2×2 block between the inputs and output. The short arrow and output leave
+    // the minimum nine-column well's last tile free for a vertical previous/select/next recipe picker.
+    private static final int CRAFT_CONTROLS_X = 3 * CELL + GAP;
+    private static final int CRAFT_ARROW_X = CRAFT_CONTROLS_X + 2 * BUTTON + 2 * GAP;
+    private static final int CRAFT_ARROW_WIDTH = 12;
+    private static final int CRAFT_RESULT_X = CRAFT_ARROW_X + CRAFT_ARROW_WIDTH + GAP;
 
     /**
      * How often the strip asks whether the network changed, in client ticks.
@@ -98,7 +106,9 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     private final ItemColumn column;
     private final ScrollBar scrollbar;
     private final List<ButtonBase> rail = new ArrayList<>(5);
-    private final List<ButtonBase> craftingControls = new ArrayList<>(6);
+    private final List<ButtonBase> craftingControls = new ArrayList<>(7);
+    private boolean recipeChoicesOpen;
+    private int recipeChoiceRow;
     private final ButtonBase craftToggle;
     private @Nullable PlannerOverlay planner;
     private boolean craftMode;
@@ -214,9 +224,9 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         this.craftingControls.add(this.addHideableChild(new TextButton(this, () -> Component.literal("×"),
                 List.of(Component.translatable("gui.vstorage.strip.clear")),
                 shift -> this.send(StripActionPayload.Action.CLEAR_GRID, ItemResource.EMPTY, 0, false), () -> false)));
-        this.craftingControls.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.CRAFTING_TABLE),
+        this.craftingControls.add(this.addHideableChild(new TextButton(this, () -> Component.literal("▼"),
                 List.of(Component.translatable("gui.vstorage.strip.recipe")),
-                shift -> this.getContainer().selectNextCraftingResult())));
+                shift -> this.getContainer().selectNextCraftingResult(), () -> false)));
         this.craftingControls.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.REDSTONE_TORCH),
                 List.of(Component.translatable("gui.vstorage.strip.auto_refill")),
                 shift -> this.getContainer().setRefillCraftingGrid(!this.getContainer().shouldRefillCraftingGrid()))));
@@ -225,17 +235,26 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                 List.of(Component.translatable("gui.vstorage.strip.output_target")),
                 shift -> this.getContainer().setShiftClickIntoStorage(!this.getContainer().shouldShiftClickIntoStorage()),
                 () -> this.getContainer().shouldShiftClickIntoStorage())));
-        this.craftingControls.add(this.addHideableChild(new TextButton(this, () -> Component.literal("‹"),
+        this.craftingControls.add(this.addHideableChild(new TextButton(this, () -> Component.literal("▲"),
                 List.of(Component.translatable("gui.vstorage.strip.recipe.previous")),
                 shift -> this.getContainer().selectPreviousCraftingResult(), () -> false)));
+        this.craftingControls.add(this.addHideableChild(new IconButton(this, () -> {
+            ItemStack output = this.getContainer().getSlots().get(9).getItem();
+            return output.isEmpty() ? new ItemStack(Items.CRAFTING_TABLE) : output;
+        }, List.of(Component.translatable("gui.vstorage.strip.recipe.select")), shift -> {
+            this.recipeChoicesOpen = !this.recipeChoicesOpen && !this.getContainer().getMatchedCraftingResults().isEmpty();
+            this.recipeChoiceRow = 0;
+        }, () -> this.recipeChoicesOpen)));
         this.claimXp = this.addHideableChild(new TextButton(this, () -> Component.literal("XP"),
                 List.of(Component.translatable("gui.vstorage.stations.claim.tooltip")),
                 shift -> ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationClaimPayload()), () -> false));
         this.claimXp.setVisible(false);
         for (int i = 0; i < 3; i++) {
             final int toggle = i;
-            this.keepControls.add(this.addHideableChild(new TextButton(this,
-                    () -> Component.literal(switch (toggle) { case 0 -> "H"; case 1 -> "O"; default -> "A"; }),
+            this.keepControls.add(this.addHideableChild(new IconButton(this,
+                    () -> new ItemStack(switch (toggle) {
+                        case 0 -> Items.DIAMOND_PICKAXE; case 1 -> Items.TORCH; default -> Items.GOLDEN_HELMET;
+                    }),
                     List.of(Component.translatable(switch (toggle) {
                         case 0 -> "gui.vstorage.keep.hotbar"; case 1 -> "gui.vstorage.keep.offhand";
                         default -> "gui.vstorage.keep.armour";
@@ -280,10 +299,17 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         this.scrollbar.place(this.bodyRight() + GAP, this.y + TerminalGeometry.GRID_WELL_TOP,
                 this.rows * CELL + TerminalGeometry.WELL_PAD * 2);
         this.craftingTop = this.y + TerminalGeometry.craftingTop(this.rows);
-        for (int i = 0; i < this.craftingControls.size(); i++) {
-            this.craftingControls.get(i).setPosition(new Position(this.bodyRight() + GAP + (1 + i % 2) * (BUTTON + GAP),
-                    gridTop + i / 2 * (BUTTON + GAP)));
+        int controlsTop = this.craftingTop + (3 * CELL - 2 * BUTTON - GAP) / 2;
+        int[] innerControls = {0, 1, 3, 4};
+        for (int i = 0; i < innerControls.length; i++) {
+            this.craftingControls.get(innerControls[i]).setPosition(new Position(
+                    this.gridLeft() + CRAFT_CONTROLS_X + i / 2 * (BUTTON + GAP),
+                    controlsTop + i % 2 * (BUTTON + GAP)));
         }
+        int recipeX = this.gridLeft() + this.contentWidth - BUTTON;
+        this.craftingControls.get(5).setPosition(new Position(recipeX, this.craftingTop));
+        this.craftingControls.get(6).setPosition(new Position(recipeX, this.craftingTop + CELL));
+        this.craftingControls.get(2).setPosition(new Position(recipeX, this.craftingTop + 2 * CELL));
         for (int i = 0; i < this.rail.size(); i++) {
             this.rail.get(i).setPosition(new Position(this.x + TerminalGeometry.RAIL_LEFT, gridTop + i * (BUTTON + GAP)));
         }
@@ -396,7 +422,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             if (this.stationActive) slot.x = -2000;
         }
         var output = this.getContainer().getSlots().get(9);
-        output.x = this.gridLeft() + 3 * CELL + 46 - this.screen.getLeftPos();
+        output.x = this.gridLeft() + CRAFT_RESULT_X - this.screen.getLeftPos();
         output.y = this.craftingTop + CELL - this.screen.getTopPos();
         if (this.stationActive) output.x = -2000;
         for (int i = 0; i < TerminalGeometry.EQUIP_SLOTS; i++) {
@@ -545,6 +571,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         boolean active = this.stationMenu != null && this.stationMenu.inlineStation() != null;
         if (active != this.stationActive) {
             this.stationActive = active;
+            this.recipeChoicesOpen = false;
             this.craftingControls.forEach(button -> button.setVisible(!active));
             this.layout();
         }
@@ -628,6 +655,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                         Long.MIN_VALUE, "", "", List.of(), List.of()));
         this.stationPage = null;
         this.stationActive = false;
+        this.recipeChoicesOpen = false;
         this.stationsOnline = false;
         this.craftingControls.forEach(button -> button.setVisible(true));
         if (this.planner != null) this.planner.close();
@@ -663,6 +691,18 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         this.unfocusSearchOutside(event.x(), event.y());
         if (this.isOpen && this.planner != null && this.planner.isOpen())
             return this.planner.click(event.x(), event.y(), this.bodyLeft(), this.y, this.contentWidth);
+        BackpackRecipeChoices choices = this.recipeChoices();
+        if (choices != null && choices.contains(event.x(), event.y())) {
+            int result = choices.at(event.x(), event.y());
+            if (event.button() == 0 && result >= 0) {
+                this.getContainer().selectCraftingResult(result);
+                this.recipeChoicesOpen = false;
+            }
+            this.setFocused(null);
+            return true;
+        }
+        if (choices != null && !this.craftingControls.get(6).isMouseOver(event.x(), event.y()))
+            this.recipeChoicesOpen = false;
         if (this.isOpen && this.stationActive && this.stationPage != null
                 && this.stationPage.click(event, doubleClick)) {
             this.setFocused(null);
@@ -683,6 +723,10 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (this.recipeChoicesOpen && event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            this.recipeChoicesOpen = false;
+            return true;
+        }
         if (this.isOpen && this.planner != null && this.planner.isOpen() && this.planner.keyPressed(event.key())) return true;
         if (this.isOpen && this.planner != null && this.planner.isOpen() && event.key() == GLFW.GLFW_KEY_ESCAPE) {
             this.planner.close();
@@ -712,6 +756,12 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
         if (this.isOpen && this.planner != null && this.planner.isOpen()) return this.planner.scroll(deltaY);
+        BackpackRecipeChoices choices = this.recipeChoices();
+        if (choices != null && choices.contains(mouseX, mouseY)) {
+            this.recipeChoiceRow -= (int) Math.signum(deltaY);
+            this.recipeChoices();
+            return true;
+        }
         if (this.isOpen && this.stationPage != null && this.stationPage.scroll(mouseX, mouseY, deltaY)) return true;
         if (this.isOpen && this.stationControls.stream().anyMatch(button -> button.isMouseOver(mouseX, mouseY))) {
             this.stationOffset = BackpackStationTabs.scrollPage(this.stationRows().size(), this.stationOffset, deltaY);
@@ -780,6 +830,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
         ItemResource resource = cell.resource();
         if (this.craftMode && this.planner != null && BackpackStripView.canCraft()) {
+            this.recipeChoicesOpen = false;
             this.planner.open(resource);
             return;
         }
@@ -829,13 +880,13 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         for (int i = 0; i < 9; i++) {
             VSPanel.slot(graphics, this.gridLeft() + i % 3 * CELL, this.craftingTop + i / 3 * CELL);
         }
-        VSPanel.slot(graphics, this.gridLeft() + 3 * CELL + 46, this.craftingTop + CELL);
-        int arrowX = this.gridLeft() + NetworkCraftingGrid.ARROW_OFFSET_X;
+        VSPanel.slot(graphics, this.gridLeft() + CRAFT_RESULT_X, this.craftingTop + CELL);
+        int arrowX = this.gridLeft() + CRAFT_ARROW_X;
         int arrowY = this.craftingTop + 26;
-        graphics.fill(arrowX, arrowY, arrowX + NetworkCraftingGrid.ARROW_WIDTH - 6, arrowY + 3, VSPanel.SHADOW);
+        graphics.fill(arrowX, arrowY, arrowX + CRAFT_ARROW_WIDTH - 6, arrowY + 3, VSPanel.SHADOW);
         for (int i = 0; i < 5; i++) {
-            graphics.fill(arrowX + NetworkCraftingGrid.ARROW_WIDTH - 6 + i, arrowY - 4 + i,
-                    arrowX + NetworkCraftingGrid.ARROW_WIDTH - 5 + i, arrowY + 7 - i, VSPanel.SHADOW);
+            graphics.fill(arrowX + CRAFT_ARROW_WIDTH - 6 + i, arrowY - 4 + i,
+                    arrowX + CRAFT_ARROW_WIDTH - 5 + i, arrowY + 7 - i, VSPanel.SHADOW);
         }
     }
 
@@ -867,6 +918,51 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             this.planner.draw(graphics, this.bodyLeft(), this.y, this.contentWidth);
     }
 
+    /**
+     * The center recipe tile opens actual matching outputs, as Core's native crafting upgrade does.
+     * Four visible rows keep the chooser within even the shortest terminal; wheel scrolling reaches the rest.
+     * The same bounds drive rendering, clicks and slot coverage, so choosing a recipe cannot withdraw an item
+     * from the network or pick up an ingredient underneath the popup (OVERVIEW §9.1).
+     */
+    private @Nullable BackpackRecipeChoices recipeChoices() {
+        if (!this.isOpen || this.stationActive || !this.recipeChoicesOpen) return null;
+        int count = this.getContainer().getMatchedCraftingResults().size();
+        BackpackRecipeChoices choices = BackpackRecipeChoices.fit(
+                this.gridLeft() + this.contentWidth + TerminalGeometry.WELL_PAD,
+                this.craftingTop, count, this.recipeChoiceRow);
+        if (choices == null) {
+            this.recipeChoicesOpen = false;
+            return null;
+        }
+        this.recipeChoiceRow = choices.first() / choices.columns();
+        return choices;
+    }
+
+    @Override
+    public boolean slotIsNotCoveredAt(Slot slot, double mouseX, double mouseY) {
+        BackpackRecipeChoices choices = this.recipeChoices();
+        return choices == null || !choices.contains(mouseX, mouseY);
+    }
+
+    @Override
+    public void extractForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        BackpackRecipeChoices choices = this.recipeChoices();
+        if (choices == null) return;
+        graphics.nextStratum();
+        VSPanel.panel(graphics, choices.x(), choices.y(), choices.width(), choices.height());
+        List<ItemStack> results = this.getContainer().getMatchedCraftingResults();
+        int end = Math.min(results.size(), choices.first() + choices.rows() * choices.columns());
+        int hovered = choices.at(mouseX, mouseY);
+        for (int index = choices.first(); index < end; index++) {
+            int cell = index - choices.first();
+            int x = choices.x() + TerminalGeometry.WELL_PAD + cell % choices.columns() * CELL;
+            int y = choices.y() + TerminalGeometry.WELL_PAD + cell / choices.columns() * CELL;
+            VSPanel.slot(graphics, x, y);
+            graphics.item(results.get(index), x + 1, y + 1);
+            if (index == hovered) graphics.fill(x + 1, y + 1, x + CELL - 1, y + CELL - 1, VSPanel.HOVER);
+        }
+    }
+
     public record HoveredCell(ItemResource resource, int x, int y) {}
 
     public boolean terminalOpen() { return this.isOpen; }
@@ -874,6 +970,13 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     /** Virtual cells and planner rows are explicit JEI identities; real crafting slots remain Core's. */
     public @Nullable HoveredCell hoveredCell(double mouseX, double mouseY) {
         if (!this.isOpen) return null;
+        BackpackRecipeChoices choices = this.recipeChoices();
+        if (choices != null && choices.contains(mouseX, mouseY)) {
+            int result = choices.at(mouseX, mouseY);
+            return result < 0 ? null : new HoveredCell(ItemResource.of(this.getContainer().getMatchedCraftingResults().get(result)),
+                    choices.x() + TerminalGeometry.WELL_PAD + (result - choices.first()) % choices.columns() * CELL,
+                    choices.y() + TerminalGeometry.WELL_PAD + (result - choices.first()) / choices.columns() * CELL);
+        }
         if (this.planner != null && this.planner.isOpen()) {
             var cell = this.planner.hovered(mouseX, mouseY, this.bodyLeft(), this.y, this.contentWidth);
             return cell == null ? null : new HoveredCell(cell.resource(), cell.x(), cell.y());
@@ -1024,6 +1127,13 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             var cell = this.planner.hovered(mouseX, mouseY, this.bodyLeft(), this.y, this.contentWidth);
             if (cell != null) graphics.setTooltipForNextFrame(this.font,
                     List.of(cell.resource().getHoverName()), Optional.empty(), mouseX, mouseY);
+            return;
+        }
+        BackpackRecipeChoices choices = this.recipeChoices();
+        if (choices != null && choices.contains(mouseX, mouseY)) {
+            int result = choices.at(mouseX, mouseY);
+            if (result >= 0) graphics.setTooltipForNextFrame(this.font,
+                    this.getContainer().getMatchedCraftingResults().get(result), mouseX, mouseY);
             return;
         }
         if (mouseX >= this.nativePosition.x() && mouseX < this.nativePosition.x() + DEFAULT_WIDTH
@@ -1320,39 +1430,47 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
      */
     private static final class IconButton extends ButtonBase {
         private final BackpackTerminalTab tab;
-        private final ItemStack icon;
+        private final Supplier<ItemStack> icon;
         private final List<Component> tooltip;
+        private final BooleanSupplier selected;
 
         private IconButton(
                 BackpackTerminalTab tab,
                 ItemStack icon,
                 List<Component> tooltip,
                 java.util.function.Consumer<Boolean> onPress) {
+            this(tab, () -> icon, tooltip, onPress, () -> false);
+        }
+
+        private IconButton(
+                BackpackTerminalTab tab,
+                Supplier<ItemStack> icon,
+                List<Component> tooltip,
+                java.util.function.Consumer<Boolean> onPress,
+                BooleanSupplier selected) {
             super(new Position(0, 0), new Dimension(BUTTON, BUTTON), button -> {});
             this.tab = tab;
             this.icon = icon;
             this.tooltip = tooltip;
+            this.selected = selected;
             this.setOnClick(button -> onPress.accept(Minecraft.getInstance().hasShiftDown()));
         }
 
         @Override
         protected void extractBg(GuiGraphicsExtractor graphics, Minecraft minecraft, int mouseX, int mouseY) {
-            VSPanel.panel(graphics, this.x, this.y, BUTTON, BUTTON);
+            // Draw the face and icon together below so pressed keep toggles use exactly the standalone tile.
         }
 
         @Override
         protected void extractWidget(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-            graphics.item(this.icon, this.x + 1, this.y + 1);
-            if (this.isHovered) {
-                graphics.fill(this.x + 1, this.y + 1, this.x + BUTTON - 1, this.y + BUTTON - 1, VSPanel.HOVER);
-            }
+            VSPanel.sideTab(graphics, this.x, this.y, BUTTON, this.icon.get(), this.selected.getAsBoolean(), this.isHovered);
         }
 
         @Override
         public void extractTooltip(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
             if (this.isHovered && this.tab.isOpen) {
                 List<Component> lines = new ArrayList<>(this.tooltip);
-                if (this.icon.is(Items.REDSTONE_TORCH)) {
+                if (this == this.tab.craftingControls.get(3)) {
                     lines.add(Component.translatable(this.tab.getContainer().shouldRefillCraftingGrid()
                             ? "gui.vstorage.strip.enabled" : "gui.vstorage.strip.disabled")
                             .withStyle(ChatFormatting.GRAY));

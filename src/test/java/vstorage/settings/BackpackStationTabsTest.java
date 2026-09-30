@@ -44,7 +44,8 @@ class BackpackStationTabsTest {
     }
 
     @Test
-    void bothRowsFitInsideEveryFittedTerminalWithoutCoveringCraftingSlots() {
+    void bothVerticalColumnsFitInsideEveryFittedTerminalWithoutCoveringCraftingSlots() {
+        var columns = new HashSet<Integer>();
         var rows = new HashSet<Integer>();
         for (int right = 0; right <= 700; right += 13) {
             var layout = BackpackTerminalLayout.fit(right, 400, 100, 176, 16, 12);
@@ -56,9 +57,11 @@ class BackpackStationTabsTest {
                 assertTrue(x >= bodyRight + TerminalGeometry.GAP);
                 assertTrue(x + TerminalGeometry.TILE <= right);
                 assertTrue(y + TerminalGeometry.TILE < layout.y() + layout.height());
+                columns.add(BackpackStationTabs.x(tile));
                 rows.add(BackpackStationTabs.y(tile));
             }
         }
-        assertEquals(2, rows.size());
+        assertEquals(2, columns.size());
+        assertEquals(3, rows.size());
     }
 }

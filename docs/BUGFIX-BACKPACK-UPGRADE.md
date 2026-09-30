@@ -104,12 +104,12 @@ conservation on page close, station removal and rejection after tab close. Headl
 placement or client gesture routing. Restart the dev client and check station tabs, recipe controls, H/O/A,
 equipment pickup/equip and left-window resizing; close/reopen the tab while a station holds ingredients.
 
-## Two-row workstation rail and online recovery
+## Two-column workstation rail and online recovery
 
-The workstation shortcuts now fill two rows of three native-size tiles. Crafting stays first; five stations fit
+The workstation shortcuts now fill two vertical columns of three native-size tiles. Crafting stays first; five stations fit
 without paging, while larger lists reserve the final tile for four-station pages. Next-page clicks and wheel
 scrolling use aligned offsets, including after the station list shrinks. Screen fitting reserves the full rail
-width so its second and third columns cannot cover the backpack's upgrade slots.
+width so its second column cannot cover the backpack's upgrade slots.
 
 Opening the tab waits for an online network snapshot before asking for stations. Losing connection clears the
 shortcuts, and every transition back online requests a fresh list once. This also covers opening the backpack
@@ -118,9 +118,9 @@ item revision, so recovery cannot be suppressed by an unchanged item list. REFRE
 amount field to send the known status; the payload's wire shape stays unchanged.
 
 Game-free regressions cover reaching every station across complete and partial pages, wrapping, shorter lists,
-wheel bounds, exactly two rows and screen fitting. The installed-backpack test also checks idle poll silence,
+wheel bounds, exactly two columns and three rows, and screen fitting. The installed-backpack test also checks idle poll silence,
 status-only refresh, losing/regaining wireless reach and requesting stations after recovery. Visual client
-validation remains pending: open offline, restore the system, then check automatic tabs and both shortcut rows.
+validation remains pending: open offline, restore the system, then check automatic tabs and both shortcut columns.
 
 ## JEI transfer, normal crafting-terminal controls and furnace XP
 
@@ -134,9 +134,9 @@ identities and the full window is included in JEI exclusion areas.
 
 The side controls now include the normal terminal's Artisan Bench Craft mode and its existing planner, plus
 help, sort, size, deposit, swap, refill, clear, auto-refill, output destination and previous/next matching result.
-Crafting controls occupy two columns beside the scrollbar; the crafting well contains real slots and output.
+Crafting controls occupy the crafting well beside its real slots and output.
 The Craft button appears/disappears with the linked bench even if item counts do not change. Workstation pages
-retain their two-row shortcuts and XP claim control.
+retain their two-column shortcuts and XP claim control.
 
 Furnace, smoker and blast-furnace banks use vanilla's earned-smelting ledger. Vanilla's public XP pop method
 does not clear that ledger, and its award-and-clear method spawns XP at the player; combining them would pay
@@ -150,4 +150,24 @@ slots, Craft-button metadata and a real Artisan Bench plan; ten genuinely smelte
 pickup does not pay twice, output sync updates the bank, repeated claims pay once, and full-bank overflow remains
 in the world. The ordinary world suite also verifies rollback insertion refuses a configured void sink while
 intentional deposits still honor it. Live client checks remain pending: JEI +/Shift+, R/U, Craft planner input,
-side controls, both workstation rows, offline-to-online recovery and furnace bank/claim display.
+side controls, both workstation columns, offline-to-online recovery and furnace bank/claim display.
+
+## Crafting controls inside the well and standalone keep icons
+
+The earlier reading of "two rows" made horizontal workstation rows. The intended layout is two vertical
+columns, filled downward, retaining the same six tiles and overflow paging. Fitting now reserves two columns.
+
+The six crafting controls no longer occupy the scrollbar's upper right. Refill, clear, auto-refill and output
+destination form a small block between the 3×3 and output. Previous/up and next/down flank a clickable current
+result icon against the well's inner right edge. The icon opens real matching outputs through Core's selector;
+long lists scroll, borders and blank cells cannot select, and Escape closes the chooser before the backpack.
+The popup shares rendering/input/slot-coverage bounds and supplies its own JEI item identity, protecting the
+network cells underneath. Closing the tab or switching workstation pages closes it.
+
+H/O/A keep controls use the standalone terminal's pickaxe, torch and gold helmet icons and pressed state, with
+their existing hotbar/offhand/armour ordering, tooltips and saved player settings. The actual crafting output
+slot moves with its sprite; the persistent inputs, JEI transfer and server crafting routes remain intact.
+
+Build and game-free checks cover workstation fitting and access to every matching result, including partial
+rows, clamped scrolling and the shortest terminal. Live layout, clicks and JEI hover still need a restarted
+dev client.
