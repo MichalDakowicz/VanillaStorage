@@ -174,6 +174,11 @@ fluids.
 **The crafting planner** (this is the fun part you asked for):
 
 - Request "32 torches" → the planner resolves a recipe tree and shows it as a clickable diagram.
+- In **Craft mode**, select an item already listed in the terminal, drag an item from JEI onto the network
+  grid, or press **+** on a JEI crafting recipe. JEI selections work even when the output and its immediate
+  ingredients are absent from storage. Recipe transfer opens a preview with that root recipe selected;
+  ingredients come from the network and its enabled sub-recipes when the player presses **Craft**.
+  These gestures also work in the Backpack Terminal Upgrade.
 - **Craft means craft.** The request itself is always made, even when the network already holds the item: asking
   for 32 torches while 64 sit in a chest queues 32 new ones. Stock satisfies *ingredients*, which is the whole
   value of a planner — it uses the iron you have rather than mining more — but the thing you typed a number into

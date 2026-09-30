@@ -154,13 +154,18 @@ public final class PlannerOverlay {
      * question the player asked; the stepper is right there for the rest.
      */
     public void open(ItemResource resource) {
+        this.open(resource, PlanEntry.NO_RECIPE);
+    }
+
+    /** A JEI recipe selection also pins the root recipe, just like an alternative chip click. */
+    public void open(ItemResource resource, Identifier recipe) {
         this.target = resource;
         this.setAmount(1);
         this.amountFocused = false;
         this.scrollRow = 0;
         this.confirmArmed = false;
         this.menu.applyPlan(null);
-        this.ask(ItemResource.EMPTY, PlanEntry.NO_RECIPE);
+        this.ask(PlanEntry.NO_RECIPE.equals(recipe) ? ItemResource.EMPTY : resource, recipe);
     }
 
     public void close() {

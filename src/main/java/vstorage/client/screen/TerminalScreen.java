@@ -15,6 +15,8 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -42,6 +44,7 @@ import vstorage.network.payload.StationInlineClickPayload;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import vstorage.network.sync.NetworkItemEntry;
+import vstorage.network.sync.PlanEntry;
 import vstorage.network.sync.StationEntry;
 import vstorage.settings.KeepList;
 import vstorage.settings.TerminalGeometry;
@@ -60,7 +63,7 @@ import vstorage.settings.TerminalLayout;
  * click with something on the cursor deposits it. Nothing here can destroy an item — a refused deposit stays on
  * the cursor (§5.6), and a withdrawal that will not fit comes back to the network.
  */
-public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
+public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implements AutocraftTarget {
 
     /** The resize grip's square, in the bottom-right corner of the grid's well. */
     private static final int GRIP = 8;
@@ -384,6 +387,27 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
     }
 
+    @Override
+    public boolean autocraftActive() {
+        return this.craftMode && this.planner != null && this.menu.canCraft();
+    }
+
+    @Override
+    public void requestAutocraft(ItemResource resource, Identifier recipe) {
+        if (!this.autocraftActive() || resource.isEmpty()) return;
+        if (this.stations != null) this.stations.close();
+        this.menu.requestCraftPlan(resource, recipe);
+    }
+
+    @Override
+    public List<ItemDropTarget.Zone> itemDropZones() {
+        if (!this.autocraftActive()) return List.of();
+        return List.of(new ItemDropTarget.Zone(new Rect2i(
+                this.leftPos + TerminalMenu.GRID_LEFT, this.topPos + TerminalMenu.GRID_TOP,
+                this.menu.gridColumns() * TerminalMenu.CELL, this.menu.gridRows() * TerminalMenu.CELL),
+                resource -> this.requestAutocraft(resource, PlanEntry.NO_RECIPE)));
+    }
+
     private void sendKeepList(KeepList keepList) {
         ClientPacketDistributor.sendToServer(new KeepListPayload(this.menu.containerId, keepList));
     }
@@ -457,6 +481,11 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                     0L));
         }
         if (this.planner != null) {
+            TerminalMenu.CraftSelection selection = this.menu.takeCraftSelection();
+            if (selection != null && this.menu.canCraft()) {
+                this.craftMode = true;
+                this.planner.open(selection.resource(), selection.recipe());
+            }
             this.planner.tick();
         }
         if (this.stations != null) {

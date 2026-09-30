@@ -13,7 +13,12 @@ import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import org.jspecify.annotations.Nullable;
 import vstorage.VanillaStorage;
+import vstorage.client.screen.AutocraftTarget;
 import vstorage.client.screen.SearchBridge;
 import vstorage.client.screen.TerminalScreen;
 
@@ -44,6 +49,18 @@ import vstorage.client.screen.TerminalScreen;
 @JeiPlugin
 public class VSJeiPlugin implements IModPlugin {
     private static final Identifier UID = VanillaStorage.id("jei");
+    private static @Nullable IJeiRuntime runtime;
+
+    /** JEI temporarily replaces the container screen while a recipe is being selected. */
+    static @Nullable AutocraftTarget autocraftTarget(AbstractContainerMenu menu) {
+        Screen screen = runtime == null ? Minecraft.getInstance().gui.screen()
+                : runtime.getRecipesGui().getParentScreen().orElse(Minecraft.getInstance().gui.screen());
+        if (screen instanceof TerminalScreen terminal && terminal.getMenu() == menu) return terminal;
+        if (vstorage.compat.sophisticated.SophisticatedSupport.loaded()) {
+            return BackpackJeiHandlers.autocraftTarget(screen, menu);
+        }
+        return null;
+    }
 
     @Override
     public Identifier getPluginUid() {
@@ -64,13 +81,14 @@ public class VSJeiPlugin implements IModPlugin {
                 vstorage.client.screen.HubScreen.class, new GhostFilterHandler<>());
         registration.addGhostIngredientHandler(
                 vstorage.client.screen.SalvageScreen.class, new GhostFilterHandler<>());
+        registration.addGhostIngredientHandler(TerminalScreen.class, new GhostFilterHandler<>());
     }
 
     @Override
     public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
         // §4.5 — R and U already worked over the grid; this is the other half, filling the 3x3 from a recipe.
-        // Registered for the one terminal menu type: a plain Storage Terminal has no grid and the handler says
-        // so rather than being registered for a different class.
+        // Craft mode opens the Artisan Bench planner, including on a plain Storage Terminal without a 3x3.
+        // Outside that mode the handler fills the physical grid and requires a Crafting Terminal.
         registration.addRecipeTransferHandler(
                 new CraftingTransferHandler(registration.getTransferHelper()),
                 mezz.jei.api.constants.RecipeTypes.CRAFTING);
@@ -79,6 +97,7 @@ public class VSJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
+        VSJeiPlugin.runtime = runtime;
         SearchBridge.connect(
                 query -> runtime.getIngredientFilter().setFilterText(query),
                 () -> runtime.getIngredientFilter().getFilterText());
@@ -86,6 +105,7 @@ public class VSJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeUnavailable() {
+        runtime = null;
         SearchBridge.connect(null, null);
     }
 

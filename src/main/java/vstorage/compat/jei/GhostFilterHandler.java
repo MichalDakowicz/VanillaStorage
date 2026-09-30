@@ -2,6 +2,7 @@ package vstorage.compat.jei;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,9 +23,19 @@ import vstorage.client.screen.ItemDropTarget;
  * is the only one that knows a recipe viewer exists. A per-screen handler each would have been three copies of
  * the same eight lines, and the fourth screen would have got a slightly different one.
  *
- * @param <T> the screen, which must be one of ours and must offer drop zones
+ * @param <T> the screen, offering drop zones itself or through an embedded terminal tab
  */
-public class GhostFilterHandler<T extends Screen & ItemDropTarget> implements IGhostIngredientHandler<T> {
+public class GhostFilterHandler<T extends Screen> implements IGhostIngredientHandler<T> {
+    private final Function<T, List<ItemDropTarget.Zone>> zones;
+
+    public GhostFilterHandler() {
+        this(screen -> screen instanceof ItemDropTarget target ? target.itemDropZones() : List.of());
+    }
+
+    public GhostFilterHandler(Function<T, List<ItemDropTarget.Zone>> zones) {
+        this.zones = zones;
+    }
+
     @Override
     public <I> List<Target<I>> getTargetsTyped(T screen, ITypedIngredient<I> ingredient, boolean doStart) {
         // Items only. JEI drags fluids and modded ingredient types through the same handler, and a filter that
@@ -35,7 +46,7 @@ public class GhostFilterHandler<T extends Screen & ItemDropTarget> implements IG
         }
 
         ItemResource resource = ItemResource.of(stack);
-        List<ItemDropTarget.Zone> zones = screen.itemDropZones();
+        List<ItemDropTarget.Zone> zones = this.zones.apply(screen);
         List<Target<I>> targets = new ArrayList<>(zones.size());
         for (ItemDropTarget.Zone zone : zones) {
             targets.add(new Target<>() {

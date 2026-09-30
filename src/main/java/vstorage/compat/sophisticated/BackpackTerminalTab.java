@@ -39,6 +39,11 @@ import vstorage.client.screen.TerminalCell;
 import vstorage.client.screen.TerminalView;
 import vstorage.client.screen.SearchBridge;
 import vstorage.client.screen.PlannerOverlay;
+import vstorage.client.screen.AutocraftTarget;
+import vstorage.client.screen.ItemDropTarget;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.resources.Identifier;
+import vstorage.network.sync.PlanEntry;
 import vstorage.client.screen.VSPanel;
 import vstorage.config.VSConfig;
 import vstorage.network.graph.NetworkStatus;
@@ -75,7 +80,8 @@ import vstorage.network.sync.StationEntry;
  * right-hand row. Crafting and equipment are real slots; Core owns recipe execution,
  * remainders and normal slot gestures. The root input listener handles widgets without swallowing slot clicks.
  */
-public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeContainer> implements IForegroundRenderable {
+public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeContainer>
+        implements IForegroundRenderable, AutocraftTarget {
 
     private static final int CELL = 18;
     private static final int BUTTON = TerminalGeometry.TILE;
@@ -569,7 +575,16 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                     BackpackStripView.canCraft(), true));
             this.plannerRevision = BackpackStripView.revision();
         }
-        if (this.planner != null) this.planner.tick();
+        if (this.planner != null && this.stationMenu != null) {
+            var selection = this.stationMenu.takeCraftSelection();
+            if (selection != null && BackpackStripView.canCraft()) {
+                this.craftMode = true;
+                this.recipeChoicesOpen = false;
+                this.showHelp = false;
+                this.planner.open(selection.resource(), selection.recipe());
+            }
+            this.planner.tick();
+        }
         if (this.stationPage != null) this.stationPage.tick();
         boolean active = this.stationMenu != null && this.stationMenu.inlineStation() != null;
         if (active != this.stationActive) {
@@ -969,6 +984,25 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     public record HoveredCell(ItemResource resource, int x, int y) {}
 
     public boolean terminalOpen() { return this.isOpen; }
+
+    @Override
+    public boolean autocraftActive() {
+        return this.isOpen && this.craftMode && this.planner != null
+                && this.stationMenu != null && BackpackStripView.canCraft();
+    }
+
+    @Override
+    public void requestAutocraft(ItemResource resource, Identifier recipe) {
+        if (this.autocraftActive() && !resource.isEmpty()) this.stationMenu.requestCraftPlan(resource, recipe);
+    }
+
+    @Override
+    public List<ItemDropTarget.Zone> itemDropZones() {
+        if (!this.autocraftActive()) return List.of();
+        return List.of(new ItemDropTarget.Zone(new Rect2i(
+                this.gridLeft(), this.column.getY(), this.columns * CELL, this.rows * CELL),
+                resource -> this.requestAutocraft(resource, PlanEntry.NO_RECIPE)));
+    }
 
     /** Virtual cells and planner rows are explicit JEI identities; real crafting slots remain Core's. */
     public @Nullable HoveredCell hoveredCell(double mouseX, double mouseY) {

@@ -14,6 +14,8 @@ import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
 import mezz.jei.api.runtime.IClickableIngredient;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.transfer.item.ItemResource;
@@ -24,6 +26,7 @@ import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.jei.JeiCraftingContainerRecipeTransferHandlerBase;
 import org.jspecify.annotations.Nullable;
 import vstorage.client.BackpackStripView;
+import vstorage.client.screen.AutocraftTarget;
 import vstorage.compat.sophisticated.BackpackRecipeTransfer;
 import vstorage.compat.sophisticated.BackpackTerminalContainer;
 import vstorage.compat.sophisticated.BackpackTerminalTab;
@@ -68,6 +71,14 @@ final class BackpackJeiHandlers {
                         : factory.createBuilder(cell.resource().toStack(1)).buildWithArea(cell.x(), cell.y(), 16, 16);
             }
         });
+        registration.addGhostIngredientHandler(type, new GhostFilterHandler<>(screen -> {
+            var tab = tab(screen);
+            return tab == null ? List.of() : tab.itemDropZones();
+        }));
+    }
+
+    static @Nullable AutocraftTarget autocraftTarget(@Nullable Screen screen, AbstractContainerMenu menu) {
+        return screen instanceof StorageScreenBase<?> storage && storage.getMenu() == menu ? tab(storage) : null;
     }
 
     private static @Nullable BackpackTerminalTab tab(StorageScreenBase<?> screen) {
@@ -86,6 +97,10 @@ final class BackpackJeiHandlers {
 
         @Override public @Nullable IRecipeTransferError transferRecipe(StorageContainerMenuBase<?> owner,
                 RecipeHolder<CraftingRecipe> recipe, IRecipeSlotsView slots, Player player, boolean max, boolean transfer) {
+            AutocraftTarget target = VSJeiPlugin.autocraftTarget(owner);
+            if (target != null && target.autocraftActive()) {
+                return this.network.transferAutocraft(target, recipe, slots, transfer);
+            }
             var crafting = owner.getUpgradeContainers().values().stream()
                     .filter(BackpackTerminalContainer.class::isInstance).map(BackpackTerminalContainer.class::cast)
                     .filter(BackpackTerminalContainer::isOpen).findFirst().orElse(null);
