@@ -2056,3 +2056,7 @@ Verified against Sophisticated Core's cached `26.2` source and installed `26.2-1
 - `StorageScreenBase.isHovering` consults `UpgradeSettingsTabControl.slotIsNotCoveredAt`, which asks every
   upgrade tab. Core's native crafting chooser overrides this to prevent interaction with slots behind its
   popup. The custom chooser combines that hook with root click dispatch and its own JEI hover identity.
+- Core's `getUpgradeSlotsRectangle()` returns screen-coordinate `Rect2i` bounds beginning at
+  `leftPos - UPGRADE_INVENTORY_OFFSET - (upgradeSwitches.isEmpty() ? 0 : 4)` and `topPos`, with the native
+  upgrade rail's full height. Minecraft 26.2 `Rect2i.getX/getY/getWidth/getHeight` expose those bounds.
+  Compact placement can use the area below the rail while still protecting its switches and upgrade slots.

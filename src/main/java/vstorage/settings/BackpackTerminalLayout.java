@@ -15,6 +15,27 @@ public record BackpackTerminalLayout(int x, int y, int columns, int rows, boolea
     public static final int MIN_HEIGHT = TerminalGeometry.GRID_TOP + 7 * RAIL + TerminalGeometry.EQUIP_HEIGHT;
     public static final int MARGIN = 2;
 
+    /**
+     * Fit the scrollbar beside the upgrade slots while letting the second station column sit beneath them.
+     * Reserving both columns for the entire height left a blank column between the scrollbar and backpack.
+     * The second column, including its XP tile above the stations, needs that width only when it vertically
+     * overlaps the native upgrade rail. Both placements retain a two-pixel gap (OVERVIEW §9.1).
+     */
+    public static BackpackTerminalLayout fitBesideUpgradeRail(int upgradeLeft, int upgradeTop, int upgradeBottom,
+            int screenHeight, int backpackTop, int backpackHeight, int requestedColumns, int requestedRows) {
+        int safeRight = upgradeLeft - MARGIN;
+        var compact = fit(safeRight + RIGHT_RAIL - RAIL, screenHeight, backpackTop, backpackHeight,
+                requestedColumns, requestedRows);
+        int stationTop = compact.y() + TerminalGeometry.craftingTop(compact.rows());
+        int secondaryTop = stationTop - RAIL;
+        int secondaryBottom = stationTop + BackpackStationTabs.y(BackpackStationTabs.TILES - 1)
+                + TerminalGeometry.TILE;
+        if (secondaryTop < upgradeBottom + MARGIN && secondaryBottom > upgradeTop - MARGIN) {
+            return fit(safeRight, screenHeight, backpackTop, backpackHeight, requestedColumns, requestedRows);
+        }
+        return compact;
+    }
+
     public static BackpackTerminalLayout fit(int right, int screenHeight, int backpackTop, int backpackHeight,
             int requestedColumns, int requestedRows) {
         int fittingColumns = Math.min(TerminalLayout.MAX_COLUMNS,

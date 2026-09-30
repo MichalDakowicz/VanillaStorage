@@ -83,4 +83,35 @@ class BackpackTerminalLayoutTest {
         assertEquals(BackpackTerminalLayout.MARGIN, top.y());
         assertEquals(480 - BackpackTerminalLayout.MARGIN, bottom.y() + bottom.height());
     }
+
+    @Test
+    void compactPlacementUsesSpaceBelowUpgradeSlotsAndKeepsTallRailsClear() {
+        var safe = BackpackTerminalLayout.fit(358, 400, 100, 176, 9, 10);
+        var compact = BackpackTerminalLayout.fitBesideUpgradeRail(360, 100, 130, 400, 100, 176, 9, 10);
+        assertEquals(safe.x() + BackpackTerminalLayout.RAIL, compact.x());
+        var tall = BackpackTerminalLayout.fitBesideUpgradeRail(360, 100, 360, 400, 100, 176, 9, 10);
+        assertEquals(safe, tall);
+
+        for (int height = 280; height <= 720; height += 23) {
+            for (int upgradeHeight = 32; upgradeHeight <= 400; upgradeHeight += 16) {
+                for (int rows : new int[] {3, 10, 12}) {
+                    int upgradeTop = height / 4;
+                    int upgradeBottom = upgradeTop + upgradeHeight;
+                    var layout = BackpackTerminalLayout.fitBesideUpgradeRail(360, upgradeTop, upgradeBottom,
+                            height, upgradeTop, 176, 9, rows);
+                    if (!layout.fits()) continue;
+                    int bodyRight = layout.x() + BackpackTerminalLayout.LEFT_RAIL
+                            + TerminalGeometry.panelWidth(layout.columns());
+                    assertTrue(bodyRight + BackpackTerminalLayout.RAIL <= 358, "scrollbar covers upgrade slots");
+                    int secondColumnTop = layout.y() + TerminalGeometry.craftingTop(layout.rows())
+                            - BackpackTerminalLayout.RAIL;
+                    int secondColumnBottom = layout.y() + TerminalGeometry.craftingTop(layout.rows()) + 60;
+                    if (secondColumnTop < upgradeBottom + 2 && secondColumnBottom > upgradeTop - 2) {
+                        assertTrue(bodyRight + BackpackTerminalLayout.RIGHT_RAIL <= 358,
+                                "station or XP tile covers upgrade slots");
+                    }
+                }
+            }
+        }
+    }
 }

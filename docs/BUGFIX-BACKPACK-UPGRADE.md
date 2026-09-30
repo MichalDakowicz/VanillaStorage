@@ -171,3 +171,15 @@ slot moves with its sprite; the persistent inputs, JEI transfer and server craft
 Build and game-free checks cover workstation fitting and access to every matching result, including partial
 rows, clamped scrolling and the shortest terminal. Live layout, clicks and JEI hover still need a restarted
 dev client.
+
+## Smaller terminal-to-backpack gap
+
+The full-height reservation for both workstation columns left a blank column beside the scrollbar. Placement
+now reserves only the scrollbar's column beside the native upgrade rail when the second station column fits
+below it. The XP claim tile sits above the second workstation column rather than beside the top of the
+scrollbar, so it also uses that lower space. Tall upgrade rails keep both columns reserved whenever their
+vertical bounds overlap these controls. Both placements use a two-GUI-pixel gap, replacing the older six.
+Opening, column/row cycling and dragging share this fit so resizing retains the same collision protection.
+
+Build checks cover ordinary fitting, compact placement and tall-rail collision bounds. Actual client spacing
+still needs visual confirmation after restart.

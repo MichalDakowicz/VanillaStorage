@@ -1278,6 +1278,8 @@ Backpacks upgrade item**: craft the **Terminal Upgrade** (Sophisticated upgrade 
 amethyst block), slot it into a backpack, link it to a hub, and the backpack UI gains a **full crafting
 terminal window to its left**. Its open/close toggle stays on the **right**, in the native upgrade-tab row.
 The backpack's upgrade slots remain between the window and the backpack.
+The scrollbar sits two GUI pixels from the upgrade rail. When workstation tabs fit below that rail, their
+second column uses the space beneath it, bringing the terminal closer; overlapping heights reserve both columns.
 
 - Exactly the adventurer/builder case you described: tools and keepsakes stay in the backpack,
   network items stay one click away while you build.

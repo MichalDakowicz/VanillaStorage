@@ -313,7 +313,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         for (int i = 0; i < this.rail.size(); i++) {
             this.rail.get(i).setPosition(new Position(this.x + TerminalGeometry.RAIL_LEFT, gridTop + i * (BUTTON + GAP)));
         }
-        this.claimXp.setPosition(new Position(this.bodyRight() + GAP + BUTTON + GAP, gridTop));
+        this.claimXp.setPosition(new Position(this.bodyRight() + GAP + BUTTON + GAP,
+                this.craftingTop - BUTTON - GAP));
         for (int i = 0; i < this.stationControls.size(); i++) {
             this.stationControls.get(i).setPosition(new Position(this.bodyRight() + GAP + BackpackStationTabs.x(i),
                     this.craftingTop + BackpackStationTabs.y(i)));
@@ -334,10 +335,13 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         }
     }
 
-    /** Reserve the whole upgrade rail, including switches, instead of covering the slots used to install us. */
-    private int panelRight() {
-        return Math.min(this.screen.getLeftPos() - 26,
-                this.screen.getUpgradeSlotsRectangle().map(rect -> rect.getX() - 6).orElse(Integer.MAX_VALUE));
+    /** The scrollbar stays beside native slots; the second station column uses empty space below them. */
+    private BackpackTerminalLayout fittedLayout(int columns, int rows) {
+        return this.screen.getUpgradeSlotsRectangle().map(rect -> BackpackTerminalLayout.fitBesideUpgradeRail(
+                rect.getX(), rect.getY(), rect.getY() + rect.getHeight(), this.screen.height,
+                this.screen.getTopPos(), this.screen.getImageHeight(), columns, rows))
+                .orElseGet(() -> BackpackTerminalLayout.fit(this.screen.getLeftPos() - BackpackTerminalLayout.MARGIN,
+                        this.screen.height, this.screen.getTopPos(), this.screen.getImageHeight(), columns, rows));
     }
 
     private void anchor() {
@@ -349,8 +353,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     }
 
     private BackpackTerminalLayout resolvedLayout() {
-        return BackpackTerminalLayout.fit(this.panelRight(), this.screen.height, this.screen.getTopPos(),
-                this.screen.getImageHeight(), this.getContainer().columns(), this.getContainer().rows());
+        return this.fittedLayout(this.getContainer().columns(), this.getContainer().rows());
     }
 
     private int bodyLeft() {
@@ -1491,8 +1494,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             super(new Position(0, 0), new Dimension(BUTTON, BUTTON), button -> {});
             this.tab = tab;
             this.setOnClick(button -> {
-                var limit = BackpackTerminalLayout.fit(tab.panelRight(), tab.screen.height, tab.screen.getTopPos(),
-                        tab.screen.getImageHeight(), TerminalLayout.MAX_COLUMNS, TerminalLayout.MAX_ROWS);
+                var limit = tab.fittedLayout(TerminalLayout.MAX_COLUMNS, TerminalLayout.MAX_ROWS);
                 if (Minecraft.getInstance().hasShiftDown()) {
                     int next = tab.rows + 1;
                     tab.getContainer().setGridSize(tab.getContainer().columns(), next > limit.rows() ? 0 : next);
@@ -1580,9 +1582,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
         @Override
         public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-            var limit = BackpackTerminalLayout.fit(this.tab.panelRight(), this.tab.screen.height,
-                    this.tab.screen.getTopPos(), this.tab.screen.getImageHeight(),
-                    TerminalLayout.MAX_COLUMNS, TerminalLayout.MAX_ROWS);
+            var limit = this.tab.fittedLayout(TerminalLayout.MAX_COLUMNS, TerminalLayout.MAX_ROWS);
             int columns = Math.clamp(this.startColumns + (int) Math.round((this.startX - event.x()) / CELL),
                     TerminalLayout.MIN_COLUMNS, limit.columns());
             int rows = Math.clamp(this.startRows + (int) Math.round((event.y() - this.startY) * 2 / CELL),
