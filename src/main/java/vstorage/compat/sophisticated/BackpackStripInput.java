@@ -37,11 +37,13 @@ final class BackpackStripInput implements ContainerEventHandler {
 
     @Override
     public boolean isMouseOver(double mouseX, double mouseY) {
-        return this.children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY));
+        return this.children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY)
+                || ((BackpackTerminalTab) child).isSearchFocused());
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        this.children().forEach(child -> ((BackpackTerminalTab) child).unfocusSearchOutside(event.x(), event.y()));
         var child = this.getChildAt(event.x(), event.y());
         if (child.isEmpty() || !child.get().mouseClicked(event, doubleClick)) {
             // An unhandled click over the window may be a real crafting slot. Leave it to Core's menu path.
@@ -76,5 +78,14 @@ final class BackpackStripInput implements ContainerEventHandler {
     @Override
     public void setFocused(@Nullable GuiEventListener focused) {
         this.focused = focused;
+    }
+
+    @Override
+    public void setFocused(boolean focused) {
+        if (!focused && this.focused != null) {
+            this.focused.setFocused(false);
+            this.focused = null;
+            this.dragging = false;
+        }
     }
 }

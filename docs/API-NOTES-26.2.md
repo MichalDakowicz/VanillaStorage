@@ -714,7 +714,7 @@ ItemStack)` and `isSlotAccessible(int)`.
   is how the server finds our upgrade in whatever pack the player has open — the security seam for a payload with
   no container id of its own.
 
-### Compact crafting window: native right toggle, left contents
+### Full crafting window: native right toggle, left contents
 
 Rechecked against Core `26.2-1.4.102.2285` and branch `26.2` for cellar `a9cc7586`:
 
@@ -734,6 +734,15 @@ Rechecked against Core `26.2-1.4.102.2285` and branch `26.2` for cellar `a9cc758
   must return false when the tab has not handled a widget click, leaving real crafting slots to the menu.
 - `SlotSuppliedHandler` caches its returned stack. Headless tests must broadcast between simulated input
   packets, as the real server does, before testing subsequent crafting clicks.
+- The full left window uses the existing `TerminalGeometry` card/grid/crafting coordinates rather than Core's
+  small tab layout. Its independent height and both detached rails are fitted by Minecraft-free
+  `BackpackTerminalLayout`; only the ten real crafting slots move with it.
+- **Core `TextBox` does not handle mouse clicks.** Its 26.2 source forwards rendering and keyboard input to a
+  private vanilla `EditBox`, but inherits `GuiEventListener.mouseClicked`, which returns false. A root listener
+  alone therefore cannot focus it. The terminal wraps an `EditBox` in `WidgetBase` and forwards focus, click,
+  drag, key, character and preedit events. The signatures were checked against the cached Minecraft 26.2
+  `EditBox.java` and `GuiEventListener.java`, including `onClick(MouseButtonEvent, boolean)` for caret placement
+  and double-click selection. Non-search clicks clear focus without consuming the native slot gesture.
 
 ### One thing the verifier will punish you for
 

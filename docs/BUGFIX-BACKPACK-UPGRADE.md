@@ -1,4 +1,4 @@
-# Backpack upgrade recheck and compact crafting terminal — September 30, 2026
+# Backpack upgrade recheck and full crafting terminal — September 30, 2026
 
 The reported symptom was that the Backpack Terminal Upgrade did not enter a dev client's upgrade slot.
 The earlier tag fix is present in generated resources, the built jar and the VS Code `bin/main` resources.
@@ -27,12 +27,16 @@ Validation:
 The fresh dev client reported `isValid(0)=true` and `mayPlace=true` with an empty upgrade slot. The user confirmed
 that the upgrade now works. No additional insertion change was needed beyond the earlier tag fix.
 
-The final requested layout keeps the toggle in the native right-hand upgrade row and opens a compact crafting
-terminal window on the left, clear of the upgrade rail. Six network columns sit above a real 3×3 crafting grid
-and output. Search, reversible sorting, deposit and full-terminal swap are available without closing the
-backpack. Crafting controls provide refill, clear-to-network, automatic refill and matching-result cycling.
-The window uses Vanilla Storage's bevels, section headers, connection indicator and draggable scrollbar.
-A scale with no room for the complete crafting area uses the full-terminal swap instead of covering slots.
+The final mockup asks for a full terminal GUI on the left, with its toggle in the native right-hand upgrade row.
+The earlier compact window was too small: its height followed the backpack and its grid stopped at six columns.
+The replacement uses the regular terminal's geometry: nine columns and ten rows by default, header search,
+detached control and scrollbar rails, a status row, and a full crafting well below. Its independent height centers
+beside the backpack; both rails and crafting are included in screen fitting. The backpack supplies the player's
+inventory. A bottom-left grip resizes away from the upgrade rail, and both dimensions persist on the upgrade.
+Old narrow preferences normalize to nine columns. The size tile cycles columns, or rows with Shift.
+Search, help, reversible sorting, deposit and standalone-terminal swap remain accessible beside the backpack.
+Crafting controls provide refill, clear-to-network, automatic refill and matching-result cycling.
+A scale with no room for the complete minimum window uses the standalone terminal instead of covering slots.
 
 Core's tab control compares only vertical bounds when hiding right-side tabs. The terminal retains its small
 native row for those calculations while rendering and hit-testing its actual left-hand rectangle. Core still
@@ -47,18 +51,29 @@ every screen init rather than stopping after the five diagnostic probes.
 Unhandled window clicks return false so Core can process real crafting-slot gestures. The native toggle is
 positioned independently from the left window and retains Core's closed-tab coverage rules.
 
+Source review during the full-layout change found a second input gap: Core's `TextBox` forwards drawing and
+typing but inherits a mouse handler that returns false, leaving search unfocusable. The terminal now wraps
+vanilla's `EditBox` in Core's widget tree and forwards clicks, caret selection, dragging and text input. Root
+dispatch also unfocuses search when clicking outside, preserving backpack slot handling. Search optionally
+shares text with JEI through the same bridge as the standalone terminal. Help replaces the item grid temporarily
+and uses its scrollbar, so it does not require another screen or cover the crafting slots.
+
 Crafting extends Core's `CraftingUpgradeItem`, `CraftingUpgradeWrapper` and `CraftingUpgradeContainer`. Its
 existing component inventory persists ingredients on the upgrade; Core executes recipes and remainders. Only
 automatic ingredient refill changes source, using the linked network after checking current wireless reach.
 The ten real slots use Core's normal menu sync while network entries remain virtual. Our access transformer
 mirrors Core's existing `public-f` rules for `Slot.x/y`, allowing placement of those crafting slots.
 
-The changed left layout needs visual validation in the dev client: restart, open the terminal panel, use its
-search and scrollbar, close/reopen it from the right toggle, withdraw ingredients onto the cursor, craft normally
+The full-layout build and all 15 installed-mod GameTests pass. Six layout tests cover independent full height,
+both screen margins, both rails, old preferences, resizing and minimum-window fallback. The installed-backpack
+test also checks that Core settings packets preserve both grid dimensions after upgrade removal/reinsertion.
+
+The changed layout needs visual validation in the dev client: restart, open the full terminal, use its
+search and scrollbar, resize it, close/reopen it from the right toggle, withdraw ingredients onto the cursor, craft normally
 and with Shift, try refill/clear, and check the backpack's upgrade slots and other right-hand tabs remain usable.
 Restart after saving crafting inputs to validate world-reload persistence in the actual dev client.
 
 The Cellar alternative is no longer needed for slot compatibility: opening backpack inventory beside the Vanilla Storage terminal
 would need a menu that owns both inventories, including Backpack's upgrade and memory behavior. It is broader
-than installing the current terminal strip into a Sophisticated Storage block, which already uses the same
+than installing the current terminal upgrade into a Sophisticated Storage block, which already uses the same
 Core API. The working backpack upgrade now provides the requested hideable left-side crafting terminal.

@@ -1269,35 +1269,39 @@ so their exposed base coat draws copper by default and the chosen dye when paint
 ### 9.1 Backpack Terminal Upgrade (the split-menu answer)
 
 Instead of fighting Minecraft's one-menu-at-a-time limit, the integration ships as **a Sophisticated
-Backpacks upgrade item**: craft the **Terminal Upgrade** (Storage Chip + Wireless Terminal
-components), slot it into a backpack, link it to a hub, and the backpack UI gains a **compact crafting
+Backpacks upgrade item**: craft the **Terminal Upgrade** (Sophisticated upgrade base + Storage Chip +
+amethyst block), slot it into a backpack, link it to a hub, and the backpack UI gains a **full crafting
 terminal window to its left**. Its open/close toggle stays on the **right**, in the native upgrade-tab row.
 The backpack's upgrade slots remain between the window and the backpack.
 
 - Exactly the adventurer/builder case you described: tools and keepsakes stay in the backpack,
   network items stay one click away while you build.
 - Reach follows §4.11 — Resonator range normally, anywhere (and cross-dimension) once a Beacon
-  Uplink is up. Out of reach, the strip greys with the reason.
+  Uplink is up. Out of reach, the terminal shows the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
-- Compact by default: six network item columns above a real 3×3 crafting grid and result. The width button allows
-  one to six columns; the override is stored **on the upgrade**, so a mining pack and a building pack
-  can want different things. The crafting area keeps a usable minimum width; the network scrollbar shows when
-  the list continues. At a GUI scale where the whole crafting area cannot fit, the right toggle opens the full
-  terminal instead.
+- Full terminal layout: **nine columns and ten rows** of network items by default, search beside the title,
+  detached left control rail and right scrollbar, a status row, then a real 3×3 crafting grid and result in their
+  own well. The terminal's height is independent of the backpack and centers beside it. The backpack provides
+  the player's inventory; the terminal does not duplicate it.
+- Resize from the bottom-left grip, growing away from the backpack. The size button cycles columns; Shift cycles
+  rows. Both dimensions are stored **on the upgrade**, so different packs can keep different layouts. The shared
+  terminal limits are 9–16 columns and 3–12 rows, fitted to the available screen space including both rails.
+  Older narrow-strip preferences normalize to nine columns. At a GUI scale where the complete minimum window
+  cannot fit, the right toggle opens the standalone terminal instead.
 - Hideable: click the native right-side upgrade toggle to close the left window, and click again to reopen.
-  A closed strip does no network polling. The panel has a connection indicator with a reason on hover.
+  A closed terminal does no network polling. The status row has connection details on hover.
 - The swap button flips between backpack and terminal in one click, carrying the search text across.
 
-**The spike is answered, and better than the question assumed.** Sophisticated Core's
+**The integration uses Core's native upgrade API.** Sophisticated Core's
 `UpgradeGuiManager.registerTab` takes a third-party upgrade's GUI region directly, keyed by our own
 item's registry id — no shim, no mixin, nothing to be added to an allow list. The details are in
-`docs/API-NOTES-26.2.md` §21. So the strip ships as an upgrade tab, and the swap button ships beside
-it for jobs that need more space. The compact window keeps both network crafting and the backpack usable.
+`docs/API-NOTES-26.2.md` §21. The full left window belongs to the native backpack menu, and the swap button
+opens the standalone terminal. Both network crafting and the backpack remain usable side by side.
 
-**What the strip is, exactly.** A search box with §7's full vocabulary, one to six columns of items
-with non-stackables grouped as they are in the terminal, plus deposit, swap, width and sort controls.
-Click an item for a stack onto the backpack menu's cursor, right-click for half, or hold Shift to withdraw
+**The controls.** A search box with §7's full vocabulary and optional JEI search sync, network items with
+non-stackables grouped as they are in the terminal, plus help, deposit, swap, size and sort controls.
+Click an item for a stack onto the backpack menu's cursor, right-click for half, Ctrl for one, or hold Shift to withdraw
 into your inventory. Click while carrying something to deposit it instead, including over empty network cells.
 Place ingredients into the nine real crafting slots and take the result normally; Shift-crafting is bounded
 by Core's repeat limit. Inputs persist on the upgrade when the window closes or the upgrade is removed.
@@ -1305,9 +1309,9 @@ Automatic refill draws matching ingredients from the linked network while crafti
 refill, clear-to-network and matching-result cycle controls sit beside the grid. Clear keeps inputs that the
 network cannot accept. Search and reversible Name/Count/Mod sorting use the full terminal's client view.
 
-- **The column is not made of slots**, the same decision the terminal's grid made and for the same
+- **The network grid is not made of slots**, the same decision the terminal's grid made and for the same
   reason (§10).
-- **The strip asks; nothing pushes.** It polls once a second with the index version it already has,
+- **The terminal asks; nothing pushes.** It polls once a second with the index version it already has,
   and a server whose index has not moved answers with nothing at all. A closed tab asks nothing.
 - **Reserves are confirmed by clicking again** rather than by a dialog (§5.3 still holds: a player
   may always break a reserve, never by accident). A modal over somebody else's screen would be a
@@ -1468,7 +1472,7 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
 | **Echo Anchor** | 4 echo shards + amethyst block + chip |
 | **Backpack Dock** | iron ingot + chip + 3 leather + 4 copper — the materials the tray is drawn in (§4.9) |
-| Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
+| Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst block |
 | **Cables** (§4.16) | one for one from the block they are the thin form of, and back again — Trim, Link, Tool Link and the three nodes |
 
 Trims are deliberately cheap. The real gates are the hub, the Tool Links, and the beacon tier.
@@ -1486,7 +1490,7 @@ lost the extra plank it only ever needed for that disambiguation.
 
 **Resolved**
 
-1. **Split menu** → shipped as a Sophisticated Backpacks **upgrade** with a thin terminal strip;
+1. **Split menu** → shipped as a Sophisticated Backpacks **upgrade** with a full left-side crafting terminal;
    Sophisticated Core is the API to read during the spike; swap-button fallback guaranteed (§9.1).
 2. **Cluster size** → no 3×3×3 limit. Touching containers are one cluster, unlimited; trims bridge
    gaps; a Tuner right-click excludes a container (§3.1).

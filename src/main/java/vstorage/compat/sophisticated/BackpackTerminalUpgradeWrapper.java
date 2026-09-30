@@ -12,6 +12,7 @@ import net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeWrapper;
 import org.jspecify.annotations.Nullable;
 import vstorage.network.NetworkGraphData;
 import vstorage.registry.VSDataComponents;
+import vstorage.settings.TerminalLayout;
 import vstorage.routing.NetworkRouter;
 import vstorage.wireless.WirelessLink;
 import vstorage.wireless.WirelessReach;
@@ -19,7 +20,7 @@ import vstorage.wireless.WirelessReach;
 /**
  * The installed Backpack Terminal Upgrade's state (OVERVIEW §9.1).
  *
- * <p>The hub link, column preference and Core's nine crafting inputs all live in components on the upgrade
+ * <p>The hub link, grid dimensions and Core's nine crafting inputs all live in components on the upgrade
  * stack. An upgrade in an unloaded backpack is only an item stack, so this keeps ingredients across closing,
  * removal and reload without introducing a second inventory owner.
  *
@@ -32,8 +33,8 @@ import vstorage.wireless.WirelessReach;
  */
 public class BackpackTerminalUpgradeWrapper extends CraftingUpgradeWrapper {
 
-    /** Maximum network-grid columns in the compact crafting window. */
-    public static final int MAX_COLUMNS = 6;
+    /** Maximum network-grid columns, shared with the standalone terminal. */
+    public static final int MAX_COLUMNS = TerminalLayout.MAX_COLUMNS;
 
     public BackpackTerminalUpgradeWrapper(
             IStorageWrapper storageWrapper, ItemStack upgrade, Consumer<ItemStack> upgradeSaveHandler) {
@@ -53,12 +54,22 @@ public class BackpackTerminalUpgradeWrapper extends CraftingUpgradeWrapper {
     /**
      * Stores a column preference.
      *
-     * <p>Clamped here rather than trusted, because the value arrives from a client: this is the only number in
-     * the whole feature a player can send, and an unclamped one would let a packet ask for a strip four thousand
-     * columns wide.
+     * <p>Clamped here rather than trusted, because dimensions arrive from a client. The server stores only a
+     * supported preference; the client then fits it to the available space beside its current backpack.
      */
     public void setColumns(int columns) {
-        this.upgrade.set(VSDataComponents.STRIP_COLUMNS.get(), Math.clamp(columns, 0, MAX_COLUMNS));
+        this.upgrade.set(VSDataComponents.STRIP_COLUMNS.get(), columns == 0 ? 0
+                : Math.clamp(columns, TerminalLayout.MIN_COLUMNS, MAX_COLUMNS));
+        this.save();
+    }
+
+    public int rows() {
+        return this.upgrade.getOrDefault(VSDataComponents.STRIP_ROWS.get(), 0);
+    }
+
+    public void setRows(int rows) {
+        this.upgrade.set(VSDataComponents.STRIP_ROWS.get(), rows == 0 ? 0
+                : Math.clamp(rows, TerminalLayout.MIN_ROWS, TerminalLayout.MAX_ROWS));
         this.save();
     }
 

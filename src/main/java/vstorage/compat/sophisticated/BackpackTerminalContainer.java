@@ -24,6 +24,7 @@ import vstorage.wireless.WirelessReach;
 public class BackpackTerminalContainer extends CraftingUpgradeContainer {
 
     private static final String COLUMNS = "columns";
+    private static final String ROWS = "rows";
 
     public BackpackTerminalContainer(
             Player player,
@@ -37,6 +38,7 @@ public class BackpackTerminalContainer extends CraftingUpgradeContainer {
     public void handlePacket(CompoundTag tag) {
         super.handlePacket(tag);
         tag.getInt(COLUMNS).ifPresent(columns -> this.getUpgradeWrapper().setColumns(columns));
+        tag.getInt(ROWS).ifPresent(rows -> this.getUpgradeWrapper().setRows(rows));
     }
 
     @Override
@@ -60,6 +62,22 @@ public class BackpackTerminalContainer extends CraftingUpgradeContainer {
         this.sendDataToServer(() -> {
             CompoundTag tag = new CompoundTag();
             tag.putInt(COLUMNS, columns);
+            return tag;
+        });
+    }
+
+    public int rows() {
+        return this.getUpgradeWrapper().rows();
+    }
+
+    /** Send both axes together so dragging the full terminal's grip does not reopen the backpack menu. */
+    public void setGridSize(int columns, int rows) {
+        this.getUpgradeWrapper().setColumns(columns);
+        this.getUpgradeWrapper().setRows(rows);
+        this.sendDataToServer(() -> {
+            CompoundTag tag = new CompoundTag();
+            tag.putInt(COLUMNS, columns);
+            tag.putInt(ROWS, rows);
             return tag;
         });
     }

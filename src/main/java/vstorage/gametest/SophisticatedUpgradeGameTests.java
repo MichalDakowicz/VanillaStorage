@@ -3,6 +3,7 @@ package vstorage.gametest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
@@ -158,11 +159,21 @@ final class SophisticatedUpgradeGameTests {
         }
         menu.setCarried(ItemStack.EMPTY);
 
+        // Size travels through Core's authenticated settings channel and persists with the upgrade itself.
+        CompoundTag size = new CompoundTag();
+        size.putInt("columns", 14);
+        size.putInt("rows", 11);
+        crafting.handlePacket(size);
+
         // Rebuild the wrapper from the removed stack, as opening another backpack or reloading the menu does.
         menu.clicked(upgradeSlot, 0, ContainerInput.PICKUP, player);
         menu.clicked(upgradeSlot, 0, ContainerInput.PICKUP, player);
         crafting = terminal(menu);
         crafting.setIsOpen(true);
+        if (crafting.columns() != 14 || crafting.rows() != 11) {
+            helper.fail("removing and reinserting the upgrade lost its terminal dimensions");
+            return;
+        }
         if (!crafting.getSlots().getFirst().getItem().is(Items.OAK_LOG)
                 || crafting.getSlots().getFirst().getItem().getCount() != 1
                 || !crafting.getSlots().get(9).getItem().is(Items.OAK_PLANKS)) {
