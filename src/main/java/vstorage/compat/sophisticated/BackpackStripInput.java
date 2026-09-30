@@ -1,0 +1,65 @@
+package vstorage.compat.sophisticated;
+
+import java.util.List;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The screen's input entry point for terminal tabs on the left (OVERVIEW §9.1).
+ *
+ * <p><b>Draw and dispatch have different parent bounds.</b> Core renders every tab directly, but its screen
+ * first hit-tests the right-hand tab control when dispatching input. Moving one child left therefore paints
+ * a working-looking panel that receives no clicks at all. This root listener reaches the same native tab
+ * objects through their actual rectangles; Core still draws them and owns their open/close callbacks.
+ *
+ * <p>The children are looked up live. Installing or removing an upgrade rebuilds Core's tab control without
+ * reinitializing the whole screen, so retaining the tabs found at Init.Post would dispatch to stale widgets.
+ * ContainerEventHandler supplies the nested focus, keyboard, scroll and drag behavior rather than forwarding
+ * only mouse presses and leaving the search field or scrollbar broken.
+ */
+final class BackpackStripInput implements ContainerEventHandler {
+    private final StorageScreenBase<?> screen;
+    private @Nullable GuiEventListener focused;
+    private boolean dragging;
+
+    BackpackStripInput(StorageScreenBase<?> screen) {
+        this.screen = screen;
+    }
+
+    @Override
+    public List<? extends GuiEventListener> children() {
+        return this.screen.getUpgradeSettingsControl().children().stream()
+                .filter(BackpackTerminalTab.class::isInstance).toList();
+    }
+
+    @Override
+    public boolean isMouseOver(double mouseX, double mouseY) {
+        return this.children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY));
+    }
+
+    @Override
+    public boolean isDragging() {
+        return this.dragging;
+    }
+
+    @Override
+    public void setDragging(boolean dragging) {
+        this.dragging = dragging;
+    }
+
+    @Override
+    public @Nullable GuiEventListener getFocused() {
+        if (this.focused != null && !this.children().contains(this.focused)) {
+            this.focused = null;
+            this.dragging = false;
+        }
+        return this.focused;
+    }
+
+    @Override
+    public void setFocused(@Nullable GuiEventListener focused) {
+        this.focused = focused;
+    }
+}

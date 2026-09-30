@@ -875,6 +875,16 @@ preserving the supplied open/close callbacks. `StorageScreenBase.getUpgradeSlots
 left rail boundary, including upgrade switches, which the panel must leave clear. These methods were checked
 against the 26.2 source and the installed Core jar.
 
+**A relocated child needs a root input listener.** The first left-side version drew correctly but none of its
+buttons worked, including the collapsed icon. `StorageScreenBase.containerEventHandlerMouseClicked` calls the
+screen's `getChildAt` first, and `WidgetBase.isMouseOver` accepts only the right-side parent control's rectangle.
+The left tab is never reached. `ScreenEvent.Init.Post.addListener(GuiEventListener)` registers
+`BackpackStripInput` directly on the screen; it exposes the same native tabs through their actual bounds and
+uses `ContainerEventHandler` for nested focus, typing, scrolling, dragging and releases. It resolves tabs from
+the current control on each dispatch because installing an upgrade rebuilds that control without another
+screen init. This listener is installed on every init, independently of the diagnostic probe limit. API checked
+against Core's 26.2 source, NeoForge's cached `ScreenEvent.java` and Minecraft's `ContainerEventHandler.java`.
+
 ## 27. NeoForge's config screen derives its labels from the *leaf* key, not the path
 
 Round 4: "config item elements have no normal names just opackage names". They were the raw config keys, because

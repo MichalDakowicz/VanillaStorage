@@ -359,6 +359,10 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<BackpackTerminalCont
     @Override
     protected void onTabClose() {
         super.onTabClose();
+        // A hidden search box must stop receiving keyboard input through the root listener's focus chain.
+        this.setFocused(null);
+        this.setDragging(false);
+        this.search.setFocused(false);
         this.anchor();
         BackpackStripView.clear();
         this.builtFrom = Long.MIN_VALUE;

@@ -35,6 +35,13 @@ Core's tab control compares only vertical bounds when hiding right-side tabs. Th
 native row for those calculations while rendering and hit-testing its actual left-hand rectangle. Core still
 owns open/close synchronization and mouse routing; no mixin or second menu was introduced.
 
+The first visual check found that every control was dead, including the collapsed icon. Rendering the relocated
+tab through Core worked, but the screen hit-tested Core's right-hand parent rectangle before reaching the tab.
+`BackpackStripInput` now registers a separate root input listener for the left region and delegates to the same
+native widgets. It looks up the current tabs on each event so adding/removing an upgrade does not leave a stale
+listener. The listener covers keyboard focus, scroll, drag and release as well as clicks, and is installed on
+every screen init rather than stopping after the five diagnostic probes.
+
 The changed left layout needs visual validation in the dev client: restart, open the terminal panel, use its
 search and scrollbar, collapse/reopen it, and check the backpack's upgrade slots and right-hand tabs remain usable.
 

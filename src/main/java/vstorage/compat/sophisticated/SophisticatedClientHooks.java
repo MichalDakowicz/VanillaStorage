@@ -57,7 +57,14 @@ public final class SophisticatedClientHooks {
      * cannot be hovered, and that is indistinguishable from "the click did nothing" from the player's side.
      */
     private static void onScreenOpened(net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) {
-        if (probesLeft <= 0 || !(event.getScreen() instanceof StorageScreenBase<?> screen)) {
+        if (!(event.getScreen() instanceof StorageScreenBase<?> screen)) {
+            return;
+        }
+        // Rendering through Core's tab control still works after moving our tab left, but its input bounds
+        // remain on the right. The screen's getChildAt rejects that parent before it can reach our children.
+        // Give the left region its own root listener, with the same native tabs beneath it.
+        event.addListener(new BackpackStripInput(screen));
+        if (probesLeft <= 0) {
             return;
         }
         probesLeft--;
