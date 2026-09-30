@@ -202,6 +202,18 @@ fluids.
 Server config: `artisanBench.enabled`, `maxDepth` (default 6, hard cap 16), `maxJobsPerNetwork`,
 `allowWorkstationSteps`.
 
+Workstation recipe steps require the Workstation Upgrade, `allowWorkstationSteps`, and a loaded matching
+station adopted by a Tool Link on the same network. Supported recipe paths are smelting (furnace), blasting
+(blast furnace), smoking (smoker), stonecutting, and smithing transforms. Smithing trims and other menus with
+input-dependent results are not fixed-output planner paths.
+
+Cooking uses the **real furnace**, including its fuel and vanilla cooking time; Speed Upgrades shorten bench
+steps, not furnace recipes. Load fuel normally or write a fuel list to the Tool Link with a Config Card. A
+fuel-only list works: the requested recipe supplies the input. Fuel draws respect reserves independently of
+the recipe-ingredient confirmation. During a cook the feeder keeps supplying fuel, but leaves the job's input
+and result alone. A busy furnace is not overwritten. Cancelling a job, breaking its link, or restarting leaves
+in-flight items in the furnace; a recipe reload cancels old schedules rather than reusing their option ids.
+
 ### 4.7 Automation nodes (no energy — fixed rate, hopper-flavoured)
 
 - **Import Node** — pulls from the container it faces into the network. 8 items per operation, one

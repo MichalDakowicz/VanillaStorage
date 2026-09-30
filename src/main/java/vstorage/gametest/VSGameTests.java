@@ -84,9 +84,226 @@ public final class VSGameTests {
         TESTS.register("held_wireless_terminal_stays_put", () -> VSGameTests::heldWirelessTerminalStaysPut);
         TESTS.register("kept_mark_keeps_one_stack", () -> VSGameTests::keptMarkKeepsOneStack);
         TESTS.register("moving_a_kept_stack_clears_it", () -> VSGameTests::movingAKeptStackClearsIt);
+        TESTS.register("workstation_planner_gates", () -> VSGameTests::workstationPlannerGates);
+        TESTS.register("workstation_instant_steps", () -> VSGameTests::workstationInstantSteps);
+        TESTS.register("workstation_cooking_chain", () -> VSGameTests::workstationCookingChain);
+        TESTS.register("workstation_interrupted_cooking", () -> VSGameTests::workstationInterruptedCooking);
+        TESTS.register("workstation_blasting", () -> helper -> workstationShortFuel(helper,
+                Blocks.BLAST_FURNACE, Items.RAW_IRON, Items.IRON_INGOT, "iron_ingot_from_blasting_raw_iron"));
+        TESTS.register("workstation_smoking", () -> helper -> workstationShortFuel(helper,
+                Blocks.SMOKER, Items.BEEF, Items.COOKED_BEEF, "cooked_beef_from_smoking"));
     }
 
     private VSGameTests() {}
+
+    private static final BlockPos CRAFT_CHEST = new BlockPos(3, 1, 2);
+    private static final BlockPos CRAFT_BENCH = new BlockPos(1, 1, 2);
+    private static final BlockPos CRAFT_LINK = new BlockPos(2, 1, 2);
+    private static final BlockPos CRAFT_STATION = new BlockPos(2, 1, 3);
+
+    /** The original bug is visible without a job: linked station recipes were never in the planner's index. */
+    private static void workstationPlannerGates(GameTestHelper helper) {
+        Network setup = buildNetwork(helper, CRAFT_CHEST);
+        helper.setBlock(CRAFT_BENCH, VSBlocks.ARTISAN_BENCH.get());
+        helper.setBlock(CRAFT_LINK, VSBlocks.TOOL_LINK.get());
+        helper.setBlock(CRAFT_STATION, Blocks.STONECUTTER);
+        setup.data().flushPendingUpdates();
+        var index = vstorage.crafting.VanillaRecipeIndex.of(helper.getLevel());
+        int network = setup.data().networkAt(helper.absolutePos(CRAFT_BENCH));
+        var enabled = vstorage.crafting.UpgradeSet.NONE.plus(vstorage.crafting.CraftingUpgrade.WORKSTATION, 1);
+        var stonecut = helper.getLevel().recipeAccess().getRecipes().stream()
+                .filter(holder -> holder.value().getType() == net.minecraft.world.item.crafting.RecipeType.STONECUTTING)
+                .filter(holder -> holder.id().identifier().getPath().equals("stone_slab_from_stone_stonecutting"))
+                .findFirst().orElseThrow();
+        int option = index.optionIdOf(stonecut.id().identifier());
+        int output = vstorage.crafting.VanillaRecipeIndex.keyOf(Items.STONE_SLAB);
+        if (option < 0 || index.onNetwork(helper.getLevel(), setup.data(), network, enabled).optionsFor(output)
+                .stream().noneMatch(recipe -> recipe.optionId() == option)) {
+            helper.fail("a loaded linked stonecutter with Workstation Upgrade offered no stonecutting path");
+            return;
+        }
+        if (index.optionsFor(output).stream().anyMatch(recipe -> recipe.optionId() == option)
+                || index.onNetwork(helper.getLevel(), setup.data(), network, vstorage.crafting.UpgradeSet.NONE)
+                        .optionsFor(output).stream().anyMatch(recipe -> recipe.optionId() == option)) {
+            helper.fail("stonecutting leaked into salvage or an unupgraded planner");
+            return;
+        }
+        boolean allowed = vstorage.config.VSConfig.SERVER.allowWorkstationSteps.get();
+        try {
+            vstorage.config.VSConfig.SERVER.allowWorkstationSteps.set(false);
+            if (index.onNetwork(helper.getLevel(), setup.data(), network, enabled).optionsFor(output).stream()
+                    .anyMatch(recipe -> recipe.optionId() == option)) {
+                helper.fail("allowWorkstationSteps=false did not close the planner gate");
+                return;
+            }
+        } finally {
+            vstorage.config.VSConfig.SERVER.allowWorkstationSteps.set(allowed);
+        }
+        // A real station alone does not count; sever its Tool Link while leaving the stonecutter standing.
+        helper.setBlock(CRAFT_LINK, Blocks.AIR);
+        setup.data().flushPendingUpdates();
+        network = setup.data().networkAt(helper.absolutePos(CRAFT_BENCH));
+        if (index.onNetwork(helper.getLevel(), setup.data(), network, enabled).optionsFor(output).stream()
+                .anyMatch(recipe -> recipe.optionId() == option)) {
+            helper.fail("an unlinked stonecutter still offered a recipe path");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Recipe inputs and output counts are exercised through actual storage routing, not mocked arithmetic. */
+    private static void workstationInstantSteps(GameTestHelper helper) {
+        Network setup = craftingNetwork(helper, Blocks.STONECUTTER);
+        fill(helper, CRAFT_CHEST, Items.STONE, 1);
+        reindex(helper, setup);
+        var job = planJob(helper, setup, Items.STONE_SLAB, 2, "stone_slab_from_stone_stonecutting");
+        var bench = (vstorage.block.entity.ArtisanBenchBlockEntity)
+                helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_BENCH));
+        ItemStack upgrade = bench.upgradeSlots().removeItem(
+                vstorage.crafting.CraftingUpgrade.WORKSTATION.ordinal(), 1);
+        long tick = helper.getLevel().getGameTime();
+        setup.data().jobs().tick(helper.getLevel(), setup.data(), tick);
+        if (countIn(helper, CRAFT_CHEST, Items.STONE) != 1 || job.remaining() != 1) {
+            helper.fail("removing Workstation Upgrade after queuing still consumed an ingredient");
+            return;
+        }
+        bench.upgradeSlots().setItem(vstorage.crafting.CraftingUpgrade.WORKSTATION.ordinal(), upgrade);
+        setup.data().jobs().tick(helper.getLevel(), setup.data(), tick + 20);
+        if (job.remaining() != 0 || countIn(helper, CRAFT_CHEST, Items.STONE) != 0
+                || countIn(helper, CRAFT_CHEST, Items.STONE_SLAB) != 2) {
+            helper.fail("one stone did not become exactly two slabs through the linked stonecutter");
+            return;
+        }
+        helper.setBlock(CRAFT_STATION, Blocks.SMITHING_TABLE);
+        var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity)
+                helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_CHEST));
+        chest.setItem(1, new ItemStack(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE));
+        chest.setItem(2, new ItemStack(Items.DIAMOND_PICKAXE));
+        chest.setItem(3, new ItemStack(Items.NETHERITE_INGOT));
+        reindex(helper, setup);
+        job = planJob(helper, setup, Items.NETHERITE_PICKAXE, 1, "netherite_pickaxe_smithing");
+        setup.data().jobs().tick(helper.getLevel(), setup.data(), helper.getLevel().getGameTime());
+        if (job.remaining() != 0 || countIn(helper, CRAFT_CHEST, Items.NETHERITE_PICKAXE) != 1
+                || countIn(helper, CRAFT_CHEST, Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) != 0
+                || countIn(helper, CRAFT_CHEST, Items.DIAMOND_PICKAXE) != 0
+                || countIn(helper, CRAFT_CHEST, Items.NETHERITE_INGOT) != 0) {
+            helper.fail("smithing did not consume template, base and addition for exactly one result");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Cooking must use actual fuel/time and finish before its dependent crafting-table step. */
+    private static void workstationCookingChain(GameTestHelper helper) {
+        Network setup = craftingNetwork(helper, Blocks.FURNACE);
+        var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity)
+                helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_CHEST));
+        chest.setItem(0, new ItemStack(Items.RAW_IRON));
+        chest.setItem(1, new ItemStack(Items.COAL));
+        reindex(helper, setup);
+        var filter = vstorage.settings.ItemFilter.NONE.withItems(java.util.List.of(ItemResource.of(Items.COAL)));
+        setup.data().setFeedFilter(helper.absolutePos(CRAFT_LINK).asLong(), filter);
+        var job = planJob(helper, setup, Items.IRON_NUGGET, 9, "iron_nugget");
+        setup.data().jobs().tick(helper.getLevel(), setup.data(), helper.getLevel().getGameTime());
+        var furnace = (net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity)
+                helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_STATION));
+        if (!furnace.getItem(0).is(Items.RAW_IRON) || !furnace.getItem(1).is(Items.COAL)
+                || countIn(helper, CRAFT_CHEST, Items.IRON_NUGGET) != 0 || job.remaining() != 2) {
+            helper.fail("smelting bypassed real furnace input/fuel or completed without cooking time");
+            return;
+        }
+        helper.runAtTickTime(300, () -> {
+            if (job.remaining() != 0 || countIn(helper, CRAFT_CHEST, Items.IRON_NUGGET) != 9
+                    || countIn(helper, CRAFT_CHEST, Items.RAW_IRON) != 0
+                    || countIn(helper, CRAFT_CHEST, Items.COAL) != 0 || !furnace.getItem(1).isEmpty()) {
+                helper.fail("smelting did not finish into the dependent recipe with real fuel consumption");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    /** Unlinking during a cook must leave the input/result in its real block, never mint another result. */
+    private static void workstationInterruptedCooking(GameTestHelper helper) {
+        Network setup = craftingNetwork(helper, Blocks.FURNACE);
+        fill(helper, CRAFT_CHEST, Items.RAW_IRON, 1);
+        reindex(helper, setup);
+        var furnace = (net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity)
+                helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_STATION));
+        furnace.setItem(1, new ItemStack(Items.COAL));
+        var job = planJob(helper, setup, Items.IRON_INGOT, 1, "iron_ingot_from_smelting_raw_iron");
+        setup.data().jobs().tick(helper.getLevel(), setup.data(), helper.getLevel().getGameTime());
+        helper.setBlock(CRAFT_LINK, Blocks.AIR);
+        setup.data().flushPendingUpdates();
+        helper.runAtTickTime(240, () -> {
+            if (job.remaining() != 1 || !furnace.getItem(2).is(Items.IRON_INGOT)
+                    || furnace.getItem(2).getCount() != 1 || countIn(helper, CRAFT_CHEST, Items.IRON_INGOT) != 0) {
+                helper.fail("unlinking a running furnace lost or duplicated its input/result");
+                return;
+            }
+            setup.data().jobs().cancelAt(helper.absolutePos(CRAFT_BENCH).asLong());
+            helper.succeed();
+        });
+    }
+
+    /** Blast furnace and smoker types must match; feeder must keep supplying short-lived fuel mid-job. */
+    private static void workstationShortFuel(GameTestHelper helper, net.minecraft.world.level.block.Block block,
+            net.minecraft.world.item.Item input, net.minecraft.world.item.Item output, String recipeId) {
+        Network setup = craftingNetwork(helper, block);
+        var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity)
+                helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_CHEST));
+        chest.setItem(0, new ItemStack(input));
+        chest.setItem(1, new ItemStack(Items.STICK, 4));
+        reindex(helper, setup);
+        setup.data().setFeedFilter(helper.absolutePos(CRAFT_LINK).asLong(),
+                vstorage.settings.ItemFilter.NONE.withItems(java.util.List.of(ItemResource.of(Items.STICK))));
+        var job = planJob(helper, setup, output, 1, recipeId);
+        setup.data().jobs().tick(helper.getLevel(), setup.data(), helper.getLevel().getGameTime());
+        helper.runAtTickTime(240, () -> {
+            if (job.remaining() != 0 || countIn(helper, CRAFT_CHEST, output) != 1
+                    || countIn(helper, CRAFT_CHEST, input) != 0) {
+                helper.fail("linked " + block + " did not cook with its own recipe type and short-lived fuel");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    private static Network craftingNetwork(GameTestHelper helper, net.minecraft.world.level.block.Block station) {
+        Network setup = buildNetwork(helper, CRAFT_CHEST);
+        helper.setBlock(CRAFT_BENCH, VSBlocks.ARTISAN_BENCH.get());
+        helper.setBlock(CRAFT_LINK, VSBlocks.TOOL_LINK.get());
+        helper.setBlock(CRAFT_STATION, station);
+        var bench = (vstorage.block.entity.ArtisanBenchBlockEntity)
+                helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_BENCH));
+        bench.upgradeSlots().setItem(vstorage.crafting.CraftingUpgrade.WORKSTATION.ordinal(),
+                new ItemStack(VSItems.upgrade(vstorage.crafting.CraftingUpgrade.WORKSTATION).get()));
+        bench.upgradeSlots().setItem(vstorage.crafting.CraftingUpgrade.SUB_RECIPE.ordinal(),
+                new ItemStack(VSItems.upgrade(vstorage.crafting.CraftingUpgrade.SUB_RECIPE).get()));
+        setup.data().flushPendingUpdates();
+        return setup;
+    }
+
+    private static vstorage.crafting.CraftingJobs.Job planJob(GameTestHelper helper, Network setup,
+            net.minecraft.world.item.Item item, int amount, String recipeId) {
+        var index = vstorage.crafting.VanillaRecipeIndex.of(helper.getLevel());
+        int network = setup.data().networkAt(helper.absolutePos(CRAFT_BENCH));
+        var upgrades = vstorage.block.entity.ArtisanBenchBlockEntity.networkUpgrades(helper.getLevel(), setup.data(), network);
+        var stock = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+        for (var entry : setup.data().index().aggregate(setup.data().wiring().linksIn(network)).object2LongEntrySet()) {
+            stock.put(vstorage.crafting.VanillaRecipeIndex.keyOf(entry.getKey().getItem()), (int) entry.getLongValue());
+        }
+        var preferences = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+        preferences.put(vstorage.crafting.VanillaRecipeIndex.keyOf(item),
+                index.optionIdOf(net.minecraft.resources.Identifier.withDefaultNamespace(recipeId)));
+        var plan = vstorage.crafting.CraftingPlanner.plan(new vstorage.crafting.CraftingPlanner.Request(
+                vstorage.crafting.VanillaRecipeIndex.keyOf(item), amount, upgrades.maxDepth(6), true),
+                index.onNetwork(helper.getLevel(), setup.data(), network, upgrades), stock, preferences);
+        if (!plan.isComplete()) throw new IllegalStateException("linked workstation plan is incomplete: " + recipeId);
+        return java.util.Objects.requireNonNull(setup.data().jobs().submit(java.util.UUID.randomUUID(),
+                helper.absolutePos(CRAFT_BENCH).asLong(), vstorage.crafting.VanillaRecipeIndex.keyOf(item),
+                amount, plan.root(), index, true, helper.getLevel().getGameTime()));
+    }
 
     /** Called from the mod constructor. Costs nothing outside a test run. */
     public static void register(net.neoforged.bus.api.IEventBus modBus) {

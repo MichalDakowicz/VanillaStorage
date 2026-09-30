@@ -18,6 +18,13 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.SingleItemRecipe;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.item.crafting.SmithingTransformRecipe;
+import net.minecraft.world.item.crafting.SmithingRecipeInput;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 import vstorage.network.NetworkGraphData;
@@ -53,6 +60,7 @@ public final class CraftingJobs {
         private final int itemKey;
         private final int amount;
         private final List<CraftingSchedule.Step> steps;
+        private final VanillaRecipeIndex recipes;
 
         /** Whether the network's item reserves are a floor for this job (§5.3). False only if a player said so. */
         private final boolean respectReserve;
@@ -62,12 +70,17 @@ public final class CraftingJobs {
         private long nextCraftTick;
         private int stalledTicks;
 
+        /** Items remain in the real furnace, so cancelling or restarting cannot lose a job buffer (§5.6). */
+        private @Nullable Cooking pendingCooking;
+        private boolean waitingForCooking;
+
         private Job(
                 UUID owner,
                 long benchPos,
                 int itemKey,
                 int amount,
                 List<CraftingSchedule.Step> steps,
+                VanillaRecipeIndex recipes,
                 boolean respectReserve,
                 long startTick) {
             this.owner = owner;
@@ -75,6 +88,7 @@ public final class CraftingJobs {
             this.itemKey = itemKey;
             this.amount = amount;
             this.steps = steps;
+            this.recipes = recipes;
             this.respectReserve = respectReserve;
             this.nextCraftTick = startTick;
         }
@@ -115,6 +129,15 @@ public final class CraftingJobs {
 
     private final List<Job> jobs = new ArrayList<>();
 
+    private record Cooking(AbstractFurnaceBlockEntity furnace, long linkPos, ItemResource result,
+            int amount, long startedAt, int cookingTime) {}
+
+    /** The feeder must not insert unrelated inputs or steal a job's result while a cook is in flight. */
+    public boolean usesStation(BlockPos station) {
+        return this.jobs.stream().anyMatch(job -> job.pendingCooking != null
+                && job.pendingCooking.furnace().getBlockPos().equals(station));
+    }
+
     public boolean isEmpty() {
         return this.jobs.isEmpty();
     }
@@ -146,13 +169,14 @@ public final class CraftingJobs {
             int itemKey,
             int amount,
             PlanNode root,
+            VanillaRecipeIndex recipes,
             boolean respectReserve,
             long gameTime) {
         List<CraftingSchedule.Step> steps = CraftingSchedule.flatten(root);
         if (steps.isEmpty()) {
             return null;
         }
-        Job job = new Job(owner, benchPos, itemKey, amount, steps, respectReserve, gameTime);
+        Job job = new Job(owner, benchPos, itemKey, amount, steps, recipes, respectReserve, gameTime);
         this.jobs.add(job);
         return job;
     }
@@ -186,6 +210,13 @@ public final class CraftingJobs {
         VanillaRecipeIndex index = VanillaRecipeIndex.of(level);
         for (Iterator<Job> iterator = this.jobs.iterator(); iterator.hasNext(); ) {
             Job job = iterator.next();
+            // Option ids belong to one recipe snapshot. A reload can reuse an integer for another recipe;
+            // stopping before another extraction preserves the plan the player actually approved (§4.6).
+            if (job.recipes != index) {
+                this.finish(level, job, "hint.vstorage.craft_stalled");
+                iterator.remove();
+                continue;
+            }
             if (gameTime < job.nextCraftTick) {
                 continue;
             }
@@ -203,14 +234,19 @@ public final class CraftingJobs {
                 continue;
             }
 
-            int stepTicks = vstorage.block.entity.ArtisanBenchBlockEntity
-                    .networkUpgrades(level, data, network)
-                    .stepTicks();
+            UpgradeSet upgrades = vstorage.block.entity.ArtisanBenchBlockEntity
+                    .networkUpgrades(level, data, network);
+            int stepTicks = upgrades.stepTicks();
 
             CraftingSchedule.Step step = job.steps.get(job.stepIndex);
             boolean crafted;
             try {
-                crafted = this.craftOnce(level, data, network, index, step, job.respectReserve, bench);
+                job.waitingForCooking = false;
+                RecipeHolder<?> workstation = index.workstationRecipeFor(step.optionId());
+                crafted = workstation == null
+                        ? this.craftOnce(level, data, network, index, step, job.respectReserve, bench)
+                        : upgrades.workstationSteps(vstorage.config.VSConfig.SERVER.allowWorkstationSteps.get())
+                                && this.workstationOnce(level, data, network, index, step, job, workstation, bench);
             } catch (RuntimeException failed) {
                 // This runs inside the level tick, so an exception here is not one job's problem: it is the
                 // server's. A recipe that will not craft from the grid we built it is a job that must end, and
@@ -222,7 +258,7 @@ public final class CraftingJobs {
             }
             if (!crafted) {
                 job.nextCraftTick = gameTime + stepTicks;
-                job.stalledTicks += stepTicks;
+                job.stalledTicks = job.waitingForCooking ? 0 : job.stalledTicks + stepTicks;
                 if (job.stalledTicks >= STALL_LIMIT_TICKS) {
                     this.finish(level, job, "hint.vstorage.craft_stalled");
                     iterator.remove();
@@ -242,6 +278,161 @@ public final class CraftingJobs {
                 iterator.remove();
             }
         }
+    }
+
+    /**
+     * §4.6 workstation steps use freshly adopted blocks, never a phantom workstation in the bench.
+     * Stonecutting and smithing have no running inventory: their real recipes transform the exact default
+     * stacks planned, after matching them. Cooking instead puts one input in a real furnace and waits for
+     * vanilla to consume fuel and make its result. Speed upgrades do not shorten vanilla cooking time.
+     */
+    private boolean workstationOnce(ServerLevel level, NetworkGraphData data, int network,
+            VanillaRecipeIndex index, CraftingSchedule.Step step, Job job, RecipeHolder<?> holder, BlockPos bench) {
+        if (job.pendingCooking != null) {
+            Cooking pending = job.pendingCooking;
+            BlockPos station = pending.furnace().getBlockPos();
+            var adopted = vstorage.station.StationLinks.resolve(level, data, network, station);
+            if (adopted == null || adopted.link().asLong() != pending.linkPos()
+                    || level.getBlockEntity(station) != pending.furnace()) {
+                return false;
+            }
+            ItemStack output = pending.furnace().getItem(2);
+            if (!output.isEmpty() && ItemResource.of(output).equals(pending.result())
+                    && output.getCount() >= pending.amount()) {
+                ItemStack finished = pending.furnace().removeItem(2, pending.amount());
+                pending.furnace().setChanged();
+                this.give(level, data, network, ItemResource.of(finished), finished.getCount(), bench);
+                job.pendingCooking = null;
+                return true;
+            }
+            // A real recipe may take longer than the ordinary ingredient-stall budget. Bound the wait anyway:
+            // a player can remove the input or output, and that must not reserve a furnace forever.
+            job.waitingForCooking = !pending.furnace().getItem(0).isEmpty()
+                    && level.getGameTime() - pending.startedAt() <= (long) pending.cookingTime() * 2 + STALL_LIMIT_TICKS;
+            return false;
+        }
+
+        Recipe<?> recipe = holder.value();
+        BlockPos station = null;
+        // Pick a free furnace rather than allowing the first busy station to block every other one.
+        for (long packed : data.wiring().stationsIn(network)) {
+            BlockPos candidate = vstorage.station.StationLinks.stationOf(level, BlockPos.of(packed));
+            if (candidate == null || !level.getBlockState(candidate).is(WorkstationRecipes.blockFor(recipe))) {
+                continue;
+            }
+            if (recipe instanceof AbstractCookingRecipe cooking) {
+                if (!(level.getBlockEntity(candidate) instanceof AbstractFurnaceBlockEntity furnace)
+                        || this.usesStation(candidate) || !furnace.getItem(0).isEmpty() || !furnace.getItem(2).isEmpty()) {
+                    continue;
+                }
+                boolean fueled = level.getBlockState(candidate).getValue(
+                        net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)
+                        || furnace.getItem(1).getBurnTime(cooking.getType(), level.fuelValues()) > 0;
+                if (!fueled && data.feedFilter(packed).items().stream().noneMatch(fuel -> !fuel.isEmpty()
+                        && fuel.toStack(1).getBurnTime(cooking.getType(), level.fuelValues()) > 0)) {
+                    continue;
+                }
+            }
+            station = candidate;
+            break;
+        }
+        if (station == null) return false;
+
+        PlacementInfo placement = recipe.placementInfo();
+        IntList slots = placement.slotsToIngredientIndex();
+        List<ItemStack> input = new ArrayList<>();
+        Int2IntMap needed = new Int2IntOpenHashMap();
+        for (int slot = 0; slot < slots.size(); slot++) {
+            int placementIndex = slots.getInt(slot);
+            if (placementIndex == PlacementInfo.EMPTY_SLOT) {
+                input.add(ItemStack.EMPTY);
+                continue;
+            }
+            int ingredient = index.ingredientOf(step.optionId(), placementIndex);
+            if (ingredient < 0 || ingredient >= step.ingredients().size()) return false;
+            int key = step.ingredients().getInt(ingredient);
+            var item = VanillaRecipeIndex.itemOf(key);
+            if (item == null) return false;
+            input.add(new ItemStack(item));
+            needed.mergeInt(key, 1, Integer::sum);
+        }
+
+        ItemStack result;
+        if (recipe instanceof SingleItemRecipe single) {
+            SingleRecipeInput singleInput = new SingleRecipeInput(input.getFirst());
+            if (!single.matches(singleInput, level)) return false;
+            result = single.assemble(singleInput);
+        } else if (recipe instanceof SmithingTransformRecipe smithing) {
+            SmithingRecipeInput smithingInput = new SmithingRecipeInput(input.get(0), input.get(1), input.get(2));
+            if (!smithing.matches(smithingInput, level)) return false;
+            result = smithing.assemble(smithingInput);
+        } else {
+            return false;
+        }
+        if (result.isEmpty() || VanillaRecipeIndex.keyOf(result.getItem()) != index.outputOf(step.optionId())) {
+            return false;
+        }
+
+        if (recipe instanceof AbstractCookingRecipe cooking) {
+            AbstractFurnaceBlockEntity furnace = (AbstractFurnaceBlockEntity) level.getBlockEntity(station);
+            var adopted = vstorage.station.StationLinks.resolve(level, data, network, station);
+            if (furnace == null || adopted == null) return false;
+            // Fuel is a real workstation cost, not a guessed ingredient in the recipe tree. Prefer already
+            // loaded fuel; otherwise use only fuels the player explicitly configured on this Tool Link.
+            // Reserves are always a floor for this extra draw: confirming recipe ingredients did not approve
+            // spending a fuel reserve (§5.3). A fuel-only feed filter therefore supports planner cooking.
+            // Re-match the recipe vanilla will actually pick for this input. Overlapping datapack recipes
+            // must not silently produce a different result than the option the player confirmed.
+            @SuppressWarnings("unchecked")
+            var type = (net.minecraft.world.item.crafting.RecipeType<AbstractCookingRecipe>) cooking.getType();
+            var actual = level.recipeAccess().getRecipeFor(type, new SingleRecipeInput(input.getFirst()), level);
+            if (actual.isEmpty() || !actual.get().id().equals(holder.id())) return false;
+            if (!level.getBlockState(station).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)
+                    && furnace.getItem(1).getBurnTime(cooking.getType(), level.fuelValues()) <= 0) {
+                for (ItemResource fuel : data.feedFilter(adopted.link().asLong()).items()) {
+                    if (fuel.isEmpty() || fuel.toStack(1).getBurnTime(cooking.getType(), level.fuelValues()) <= 0
+                            || !furnace.getItem(1).isEmpty()) continue;
+                    int moved = NetworkRouter.extract(level, data, network, fuel, 1, bench.asLong(), true, false).moved();
+                    if (moved > 0) {
+                        furnace.setItem(1, fuel.toStack(moved));
+                        break;
+                    }
+                }
+                if (furnace.getItem(1).getBurnTime(cooking.getType(), level.fuelValues()) <= 0) return false;
+            }
+            if (!this.takeIngredients(level, data, network, needed, job.respectReserve, bench)) return false;
+            furnace.setItem(0, input.getFirst().copy());
+            furnace.setChanged();
+            job.pendingCooking = new Cooking(furnace, adopted.link().asLong(), ItemResource.of(result),
+                    result.getCount(), level.getGameTime(), cooking.cookingTime());
+            job.waitingForCooking = true;
+            return false;
+        }
+
+        if (!this.takeIngredients(level, data, network, needed, job.respectReserve, bench)) return false;
+        this.give(level, data, network, ItemResource.of(result), result.getCount(), bench);
+        return true;
+    }
+
+    /** All-or-return-all extraction; assembly and validation happen before any item leaves storage (§5.6). */
+    private boolean takeIngredients(ServerLevel level, NetworkGraphData data, int network,
+            Int2IntMap needed, boolean respectReserve, BlockPos bench) {
+        Int2IntMap taken = new Int2IntOpenHashMap();
+        for (Int2IntMap.Entry entry : needed.int2IntEntrySet()) {
+            var item = VanillaRecipeIndex.itemOf(entry.getIntKey());
+            if (item == null) {
+                this.returnAll(level, data, network, taken, bench);
+                return false;
+            }
+            int moved = NetworkRouter.extract(level, data, network, ItemResource.of(item),
+                    entry.getIntValue(), bench.asLong(), respectReserve, false).moved();
+            taken.put(entry.getIntKey(), moved);
+            if (moved != entry.getIntValue()) {
+                this.returnAll(level, data, network, taken, bench);
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

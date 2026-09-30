@@ -1892,3 +1892,25 @@ for (Optional<Ingredient> maybe : ingredients) {
   grouped. `CraftingJobs` reads it from `VanillaRecipeIndex#ingredientOf`.
 - An ingredient that is `isEmpty()` makes the whole placement `NOT_PLACEABLE` (`isImpossibleToPlace()` is true), in
   both factories.
+
+## 52. Workstation recipe inputs and physical furnace execution
+
+Verified against the cached 26.2 sources (`Recipe`, `SingleItemRecipe`, `AbstractCookingRecipe`,
+`SmithingTransformRecipe`, `SmithingRecipeInput`, `RecipeManager`, `AbstractFurnaceBlockEntity`) for cellar
+entry `64cdb534`.
+
+- `Recipe<T extends RecipeInput>` provides `matches(T, Level)`, `assemble(T)`, `placementInfo()` and `getType()`.
+- `SingleItemRecipe` uses `SingleRecipeInput(ItemStack)`. Cooking and stonecutting share this input;
+  `AbstractCookingRecipe#cookingTime()` supplies vanilla's cooking duration.
+- `SmithingTransformRecipe` uses `SmithingRecipeInput(template, base, addition)`. Its placement is
+  `PlacementInfo.createFromOptionals(List.of(template, Optional.of(base), addition))`, including empty slots.
+  Assembly preserves the base stack's component patch. Smithing trims are separate, input-dependent recipes.
+- `RecipeManager#getRecipeFor(RecipeType<T>, I, Level)` returns `Optional<RecipeHolder<T>>`;
+  `getRecipes()` returns the collection whose identity changes on reload.
+- `AbstractFurnaceBlockEntity` is a real container: slots 0/1/2 are input/fuel/result. Setting input with
+  `setItem(0, stack)` resets cooking progress and resolves cooking duration; vanilla's `serverTick` consumes
+  fuel, produces output, and records `setRecipeUsed` for later XP payout. Automated output extraction leaves
+  that XP bookkeeping in the furnace.
+- Fuel validity uses NeoForge's `ItemStack#getBurnTime(recipeType, level.fuelValues()) > 0`, the same test the
+  furnace uses. `canPlaceItem(1, stack)` alone is insufficient: it also accepts an empty bucket, which is not
+  fuel. Blast furnaces and smokers apply their own fuel-duration scaling during actual furnace ticking.
