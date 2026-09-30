@@ -847,6 +847,34 @@ signature question, it is a two-line override in a file there was no reason to o
 **How it was actually found:** by logging `isValid` and the handler's own class name from our side of the slot.
 When a foreign gate refuses in silence, print *which object* refused — the class name was the whole answer.
 
+**September 30 recheck, against the installed builds.** Core `26.2-1.4.102.2285` and Backpacks
+`26.2-3.25.92.2105` accept the existing upgrade tags. The new `backpack_upgrade_slots` gametest constructs
+Backpacks' actual `BackpackContainer`, then performs cursor insertion, removal and shift-click insertion through
+its real menu. Both insertions preserve the hub link and create `BackpackTerminalContainer`. This verifies the
+server path, not the client's mouse handling or tab rendering. Run it with
+`gradlew runGameTestServer -PvstorageSophisticatedTests`; without Backpacks, the ordinary suite logs a skip.
+
+The installed constructors, checked with `javap` after reading the 26.2 source, are
+`BackpackContext.Item(String handlerName, int backpackSlotIndex)` and
+`BackpackContainer(int windowId, Player player, BackpackContext context)`. The main inventory handler is
+`"main"`. Reflection is confined to constructing the fixture, so Backpacks remains absent from the production
+compile dependencies.
+
+**A packet sink makes the foreign menu testable.** `makeMockServerPlayer` has no connection, and Sophisticated
+sends settings packets while constructing its menu. `makeMockServerPlayerInLevel` logs in a player whose dummy
+connection never negotiated Sophisticated's payloads, so it fails the mod channel check instead. A
+`ServerGamePacketListenerImpl(MinecraftServer, Connection, ServerPlayer, CommonListenerCookie)` whose
+`send(Packet<?>)` discards outbound packets supplies the missing fixture boundary without replacing slot logic.
+These constructor and method signatures were verified against the cached 26.2 Minecraft sources.
+
+The fresh dev-client probe then reported `isValid(0)=true` and `mayPlace=true`, and the user confirmed that
+slotting works. The subsequent layout change stays on Core's tab API: actual position and `getTabRectangle`
+move left, while `getTopY`/`getBottomY` retain the small native row for the right-side control's stacking and
+coverage calculations. Its coverage predicate compares only Y, so the left tab ignores that predicate while
+preserving the supplied open/close callbacks. `StorageScreenBase.getUpgradeSlotsRectangle()` supplies the
+left rail boundary, including upgrade switches, which the panel must leave clear. These methods were checked
+against the 26.2 source and the installed Core jar.
+
 ## 27. NeoForge's config screen derives its labels from the *leaf* key, not the path
 
 Round 4: "config item elements have no normal names just opackage names". They were the raw config keys, because

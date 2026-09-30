@@ -84,6 +84,7 @@ public final class VSGameTests {
         TESTS.register("held_wireless_terminal_stays_put", () -> VSGameTests::heldWirelessTerminalStaysPut);
         TESTS.register("kept_mark_keeps_one_stack", () -> VSGameTests::keptMarkKeepsOneStack);
         TESTS.register("moving_a_kept_stack_clears_it", () -> VSGameTests::movingAKeptStackClearsIt);
+        TESTS.register("backpack_upgrade_slots", () -> VSGameTests::backpackUpgradeSlots);
         TESTS.register("workstation_planner_gates", () -> VSGameTests::workstationPlannerGates);
         TESTS.register("workstation_instant_steps", () -> VSGameTests::workstationInstantSteps);
         TESTS.register("workstation_cooking_chain", () -> VSGameTests::workstationCookingChain);
@@ -95,6 +96,20 @@ public final class VSGameTests {
     }
 
     private VSGameTests() {}
+
+    /** Keep the verifier's path Minecraft-only when the optional integration is absent (OVERVIEW §9.1). */
+    private static void backpackUpgradeSlots(GameTestHelper helper) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("sophisticatedbackpacks")) {
+            if (Boolean.getBoolean("vstorage.sophisticatedTests")) {
+                helper.fail("Sophisticated Backpacks is missing; put its jar and Core in mods/");
+            } else {
+                VanillaStorage.LOGGER.info("Skipping backpack_upgrade_slots: Sophisticated Backpacks is absent");
+                helper.succeed();
+            }
+            return;
+        }
+        SophisticatedUpgradeGameTests.backpackUpgradeSlots(helper);
+    }
 
     private static final BlockPos CRAFT_CHEST = new BlockPos(3, 1, 2);
     private static final BlockPos CRAFT_BENCH = new BlockPos(1, 1, 2);

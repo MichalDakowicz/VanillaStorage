@@ -1271,7 +1271,8 @@ so their exposed base coat draws copper by default and the chosen dye when paint
 Instead of fighting Minecraft's one-menu-at-a-time limit, the integration ships as **a Sophisticated
 Backpacks upgrade item**: craft the **Terminal Upgrade** (Storage Chip + Wireless Terminal
 components), slot it into a backpack, link it to a hub, and the backpack UI gains a **thin vertical
-terminal strip beside it** — search field, a narrow item column, quick-deposit button.
+terminal strip to its left** — search field, a compact item grid, quick-deposit button. The backpack's
+upgrade slots stay between the strip and the backpack; its settings tabs stay on the right.
 
 - Exactly the adventurer/builder case you described: tools and keepsakes stay in the backpack,
   network items stay one click away while you build.
@@ -1279,9 +1280,12 @@ terminal strip beside it** — search field, a narrow item column, quick-deposit
   Uplink is up. Out of reach, the strip greys with the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
-- Two layouts: strip (narrow screens) and full side-by-side panel (wide), auto-chosen, overridable.
-  They are the same widget at different column counts; the override is stored **on the upgrade**, so
-  a mining pack and a building pack can want different things.
+- Compact by default: three item columns, capped by the room on the left. The width button allows
+  one to six columns; the override is stored **on the upgrade**, so a mining pack and a building pack
+  can want different things. The footer wraps on narrow screens, and a scrollbar shows when the list
+  continues. At a GUI scale where no column fits, the icon opens the full terminal instead.
+- Hideable: click the header icon to collapse the strip to a small button, and click again to reopen.
+  A closed strip does no network polling. The panel has a connection indicator with a reason on hover.
 - The swap button flips between backpack and terminal in one click, carrying the search text across.
 
 **The spike is answered, and better than the question assumed.** Sophisticated Core's
