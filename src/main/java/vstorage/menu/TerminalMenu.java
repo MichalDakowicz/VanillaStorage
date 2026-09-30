@@ -57,6 +57,7 @@ import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
 import vstorage.routing.NetworkRouter;
 import vstorage.routing.RoutingParticles;
+import vstorage.wireless.WirelessLink;
 
 /**
  * The Storage Terminal's menu (OVERVIEW §7).
@@ -744,6 +745,19 @@ public class TerminalMenu extends AbstractNetworkMenu {
                             this.containerId, keepListPlayer.getData(VSAttachments.KEEP_LIST.get())));
         }
         super.broadcastChanges();
+        this.tickInlineStation();
+        // The result slot cannot be pushed before the client has the menu (see NetworkCraftingGrid#markLive),
+        // so a grid restored from the block resolves its recipe here rather than in the constructor.
+        ServerLevel craftLevel = this.serverLevel();
+        if (this.crafting != null && craftLevel != null) {
+            this.crafting.markLive(craftLevel);
+        }
+        this.syncNetwork();
+    }
+
+    /** Only the selected workstation is ticked by hosts that already own their inventory and network sync. */
+    public void tickInlineStation() {
+        ServerPlayer keepListPlayer = this.serverPlayer();
         if (this.inlineStation != null && keepListPlayer != null) {
             if (++this.inlineValidationTicks >= 20) {
                 this.inlineValidationTicks = 0;
@@ -755,13 +769,6 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 this.inlineStation.broadcastChanges();
             }
         }
-        // The result slot cannot be pushed before the client has the menu (see NetworkCraftingGrid#markLive),
-        // so a grid restored from the block resolves its recipe here rather than in the constructor.
-        ServerLevel craftLevel = this.serverLevel();
-        if (this.crafting != null && craftLevel != null) {
-            this.crafting.markLive(craftLevel);
-        }
-        this.syncNetwork();
     }
 
     /**
@@ -1276,15 +1283,16 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 this.inlineBlock = level.getBlockState(station).getBlock();
                 this.inlineStationTitle = adopted.provider().getDisplayName().getString();
                 vstorage.station.StationSession.selectInline(player, adopted.link(), station, this.pos,
-                        this.level.dimension(), this.wireless, this.crafting != null, null);
+                        this.level.dimension(), this.wireless, this.crafting != null, this.stationWirelessLink());
+                vstorage.station.StationXp.watchFurnace(player, stationMenu);
                 // §7 — never opened with openMenu, so the keep-mark watcher's open event never sees it, and a
                 // kept stack clicked into a furnace through this page would keep its mark in the furnace. Before
                 // the synchronizer, in the order ServerPlayer#initMenu uses: adding a listener broadcasts, and the
                 // synchronizer then sends the full state.
                 vstorage.settings.KeepMarks.watch(this.inlineStation);
                 this.inlineStation.setSynchronizer(new InlineSynchronizer(player));
-                boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
-                        || data.bankedXp(adopted.link().asLong()) > 0;
+                this.onInlineStationSelected(player);
+                boolean banks = vstorage.station.StationXp.banksAt(level, station, data, adopted.link().asLong());
                 if (banks) {
                     vstorage.station.StationXp.send(player, data, adopted.link().asLong());
                 } else {
@@ -1306,11 +1314,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         // the distance on its very first tick and would shut itself. It also has to be able to refuse: the
         // attribute it raises is capped at 64 blocks, and a station further off than that cannot be operated
         // this way at all. Saying so beats opening a screen that closes itself. See StationSession.
-        vstorage.wireless.WirelessLink wirelessLink = this.wireless
-                ? vstorage.item.WirelessTerminalItem.linkHeldBy(player) : null;
-        if (this.wireless && wirelessLink == null) {
-            wirelessLink = vstorage.wireless.WirelessSession.of(player);
-        }
+        vstorage.wireless.WirelessLink wirelessLink = this.stationWirelessLink();
         if (!vstorage.station.StationSession.grant(
                 player, adopted.link(), station, this.pos, this.level.dimension(),
                 this.wireless, this.crafting != null, wirelessLink)) {
@@ -1322,22 +1326,41 @@ public class TerminalMenu extends AbstractNetworkMenu {
         // the whole of it: the button is added when the station's screen is built, so the client has to already
         // know there is a bank by then. Sending afterwards means the screen has been and gone.
         //
-        // Only for a station that can actually produce experience at its own block, or one that already holds a
-        // bank. Round 4: "xp ... appears in every block" — the payload was sent on every remote open, so a
-        // furnace, a chest and an anvil all grew a button reading zero. See VSTags.Blocks.XP_STATIONS for why
-        // that has to be a tag rather than something read off the block.
-        boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
-                || data.bankedXp(adopted.link().asLong()) > 0;
+        // Only stations with an XP source or an existing bank get a claim button. Furnace subclasses now have
+        // a real earned-smelting ledger collector; orb-producing stations retain their pack-configurable tag.
+        // Chests, anvils and other XP consumers still do not grow a misleading zero-valued bank (§4.10).
+        boolean banks = vstorage.station.StationXp.banksAt(level, station, data, adopted.link().asLong());
         if (banks) {
             vstorage.station.StationXp.send(player, data, adopted.link().asLong());
         }
+        this.beforeNativeStationOpen(player);
         java.util.OptionalInt opened = vstorage.station.StationSession.withCarried(
                 player, () -> player.openMenu(adopted.provider()));
         if (opened.isPresent()) {
+            vstorage.station.StationXp.watchFurnace(player, player.containerMenu);
             vstorage.station.StationPanel.send(player);
         } else {
             vstorage.station.StationSession.revoke(player);
         }
+    }
+
+    /** A hosted page uses the link on its host upgrade rather than a terminal held in a player hand. */
+    protected @Nullable WirelessLink stationWirelessLink() {
+        if (!this.wireless) {
+            return null;
+        }
+        var link = vstorage.item.WirelessTerminalItem.linkHeldBy(this.player);
+        return link != null ? link : this.player instanceof ServerPlayer serverPlayer
+                ? vstorage.wireless.WirelessSession.of(serverPlayer) : null;
+    }
+
+    protected void beforeNativeStationOpen(ServerPlayer player) {}
+
+    protected void onInlineStationSelected(ServerPlayer player) {}
+
+    /** Releases station inputs through its native removed handler while leaving the host's cursor alone. */
+    public void closeStationPage(ServerPlayer player) {
+        this.closeInlineStation(player);
     }
 
     private void closeInlineStation(ServerPlayer player) {
@@ -1387,7 +1410,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
             if (type == null) {
                 return;
             }
-            this.inlineStation = type.create(this.containerId, this.player.getInventory());
+            this.inlineStation = this.createInlineClientMenu(type);
             this.inlineStationPos = payload.stationPos();
         }
         this.inlineStationTitle = payload.title();
@@ -1418,6 +1441,21 @@ public class TerminalMenu extends AbstractNetworkMenu {
         this.inlineStation.broadcastChanges();
     }
 
+    protected AbstractContainerMenu createInlineClientMenu(MenuType<?> type) {
+        return type.create(this.containerId, this.player.getInventory());
+    }
+
+    /** Embedded hosts have their own vanilla button handler, so page buttons need a separate trusted route. */
+    public void handle(vstorage.network.payload.StationInlineButtonPayload payload) {
+        ServerPlayer player = this.serverPlayer();
+        if (player != null && this.stillValid(player) && this.inlineStation != null
+                && payload.stationPos() == this.inlineStationPos && this.inlineStillLinked()) {
+            this.inlineStation.clickMenuButton(player, payload.button());
+            this.inlineStation.broadcastChanges();
+            this.broadcastChanges();
+        }
+    }
+
     /** Station slots use their own indexes; terminal inventory clicks are mapped by player inventory index. */
     public void handle(vstorage.network.payload.StationInlineClickPayload payload) {
         ServerPlayer player = this.serverPlayer();
@@ -1434,14 +1472,18 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
         // The station's own copy of the player inventory is reachable by index from this payload too, and its
         // slots are vanilla's — so the held terminal's is refused here as well as in clicked (§4.11).
-        if (validSlot && this.heldTerminalSlot >= 0) {
+        if (validSlot) {
             Slot stationSlot = this.inlineStation.slots.get(payload.slot());
             if (stationSlot.container instanceof Inventory
-                    && stationSlot.getContainerSlot() == this.heldTerminalSlot) {
+                    && this.isStationPlayerSlotLocked(stationSlot.getContainerSlot())) {
                 return;
             }
         }
         this.clickInline(payload.slot(), payload.button(), payload.input(), player);
+    }
+
+    protected boolean isStationPlayerSlotLocked(int slot) {
+        return slot == this.heldTerminalSlot && this.heldTerminalSlot >= 0;
     }
 
     public void handle(vstorage.network.payload.StationInlineRenamePayload payload) {
@@ -1479,6 +1521,14 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return;
         }
         this.inlineStation.setCarried(this.getCarried());
+        if (player instanceof ServerPlayer serverPlayer
+                && this.inlineStation instanceof net.minecraft.world.inventory.AbstractFurnaceMenu
+                && slot == 2 && this.inlineStation.getSlot(2).hasItem()) {
+            var open = vstorage.station.StationSession.of(serverPlayer);
+            var level = this.serverLevel();
+            if (open != null && level != null) vstorage.station.StationXp.send(serverPlayer,
+                    NetworkGraphData.get(level), open.linkPos());
+        }
         this.inlineStation.clicked(slot, button, input, player);
         this.setCarried(this.inlineStation.getCarried());
         if (player instanceof ServerPlayer) {

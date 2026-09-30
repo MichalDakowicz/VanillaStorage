@@ -51,7 +51,9 @@ import vstorage.network.payload.TerminalSyncPayload;
  * menu would not let a legitimate click do. The client asks; it never tells.
  */
 public final class VSPayloads {
-    private static final String VERSION = "1";
+    // Recipe transfer now carries the selected recipe, and strip snapshots carry Craft availability.
+    // Reject older peers during negotiation rather than decoding those changed records with the wrong codec.
+    private static final String VERSION = "2";
 
     private VSPayloads() {}
 
@@ -101,8 +103,12 @@ public final class VSPayloads {
         registrar.playToServer(
                 RecipeTransferPayload.TYPE,
                 RecipeTransferPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
-                        .ifPresent(menu -> menu.handle(payload)));
+                (payload, context) -> {
+                    var terminal = menu(context, TerminalMenu.class, payload.containerId());
+                    if (terminal.isPresent()) terminal.get().handle(payload);
+                    else if (context.player() instanceof ServerPlayer player)
+                        vstorage.compat.sophisticated.SophisticatedSupport.handleRecipeTransfer(player, payload);
+                });
 
         registrar.playToServer(
                 TerminalLayoutPayload.TYPE,
@@ -125,17 +131,17 @@ public final class VSPayloads {
         registrar.playToServer(
                 CraftQueryPayload.TYPE,
                 CraftQueryPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToServer(
                 CraftStartPayload.TYPE,
                 CraftStartPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToClient(
                 CraftPlanPayload.TYPE,
                 CraftPlanPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.applyPlan(payload)));
 
         // §4.7 — a node's setup, both ways under one id: in it is "store this", out it is "this is what I
@@ -179,10 +185,23 @@ public final class VSPayloads {
         registrar.playBidirectional(
                 KeepListPayload.TYPE,
                 KeepListPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
-                        .ifPresent(menu -> menu.handle(payload)),
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
-                        .ifPresent(menu -> menu.applyKeepList(payload.keepList())));
+                (payload, context) -> {
+                    var terminal = menu(context, TerminalMenu.class, payload.containerId());
+                    if (terminal.isPresent()) {
+                        terminal.get().handle(payload);
+                    } else if (context.player() instanceof ServerPlayer player) {
+                        vstorage.compat.sophisticated.SophisticatedSupport.handleKeepList(player, payload);
+                    }
+                },
+                (payload, context) -> {
+                    var terminal = menu(context, TerminalMenu.class, payload.containerId());
+                    if (terminal.isPresent()) {
+                        terminal.get().applyKeepList(payload.keepList());
+                    } else if (vstorage.compat.sophisticated.SophisticatedSupport.ownsTerminal(
+                            context.player(), payload.containerId())) {
+                        vstorage.client.BackpackStripView.applyKeepList(payload.keepList());
+                    }
+                });
         // One way only: the answer to a mark is the slot's own stack changing, which the menu already syncs.
         registrar.playToServer(
                 KeepMarkPayload.TYPE,
@@ -198,37 +217,42 @@ public final class VSPayloads {
         registrar.playToServer(
                 vstorage.network.payload.StationActionPayload.TYPE,
                 vstorage.network.payload.StationActionPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToClient(
                 vstorage.network.payload.StationListPayload.TYPE,
                 vstorage.network.payload.StationListPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.applyStations(payload.stations())));
         registrar.playToClient(
                 vstorage.network.payload.StationInlineSyncPayload.TYPE,
                 vstorage.network.payload.StationInlineSyncPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.applyInlineStation(payload)));
         registrar.playToClient(
                 vstorage.network.payload.StationInlineDeltaPayload.TYPE,
                 vstorage.network.payload.StationInlineDeltaPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.applyInlineDelta(payload)));
+        registrar.playToServer(
+                vstorage.network.payload.StationInlineButtonPayload.TYPE,
+                vstorage.network.payload.StationInlineButtonPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        workstationMenu(context, payload.containerId()).ifPresent(menu -> menu.handle(payload))));
         registrar.playToServer(
                 vstorage.network.payload.StationInlineClickPayload.TYPE,
                 vstorage.network.payload.StationInlineClickPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToServer(
                 vstorage.network.payload.StationInlineRenamePayload.TYPE,
                 vstorage.network.payload.StationInlineRenamePayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToServer(
                 vstorage.network.payload.StationInlineBeaconPayload.TYPE,
                 vstorage.network.payload.StationInlineBeaconPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToServer(
                 vstorage.network.payload.StationPanelActionPayload.TYPE,
@@ -310,6 +334,12 @@ public final class VSPayloads {
 
     /** So the note below is one line per game rather than one per dropped packet. */
     private static boolean loggedDroppedSync;
+
+    /** The active menu id is matched before either an ordinary terminal or a backpack delegate is reached. */
+    private static Optional<TerminalMenu> workstationMenu(IPayloadContext context, int containerId) {
+        return menu(context, TerminalMenu.class, containerId).or(() ->
+                vstorage.compat.sophisticated.SophisticatedSupport.workstationMenu(context.player(), containerId));
+    }
 
     /**
      * The terminal's snapshot, with the one case that strands a screen for ever made visible.

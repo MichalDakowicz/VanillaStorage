@@ -64,6 +64,9 @@ public final class BackpackStrip {
 
         /** Whether the pack's own settings claim this slot, i.e. it is a memory slot with a remembered item. */
         boolean kept(int slot);
+
+        /** Includes the open storage item and any equipment vanilla refuses to let the player remove. */
+        default boolean keepsPlayerSlot(int slot) { return false; }
     }
 
     /**
@@ -99,10 +102,11 @@ public final class BackpackStrip {
 
         boolean mutated = switch (payload.action()) {
             case REFRESH -> false;
-            case WITHDRAW -> withdraw(player, networkLevel, data, network, payload);
+            case REFILL_GRID, CLEAR_GRID, KEEP_SETTINGS -> false; // Handled by the authenticated upgrade before here.
+            case WITHDRAW, WITHDRAW_CARRIED -> withdraw(player, networkLevel, data, network, payload);
             case DEPOSIT_CARRIED -> depositCarried(player, networkLevel, data, network);
             case DEPOSIT_BACKPACK -> depositBag(player, networkLevel, data, network, bag);
-            case DEPOSIT_PLAYER -> depositPlayer(player, networkLevel, data, network);
+            case DEPOSIT_PLAYER -> depositPlayer(player, networkLevel, data, network, bag);
             case OPEN_TERMINAL -> {
                 // Opening a menu closes the backpack, which is the whole of §9.1's swap. Nothing is sent back:
                 // the terminal that is about to open does its own first sync, and a strip payload arriving for
@@ -122,10 +126,15 @@ public final class BackpackStrip {
         }
 
         long revision = data.index().version();
+        boolean canCraft = data.statusOf(network) == NetworkStatus.ACTIVE
+                && vstorage.config.VSConfig.SERVER.artisanBenchEnabled.get()
+                && vstorage.block.entity.ArtisanBenchBlockEntity.hasBench(networkLevel, data, network);
         if (!mutated
                 && payload.action() == StripActionPayload.Action.REFRESH
-                && payload.knownRevision() == revision) {
-            // §10 — a strip open beside an idle network costs one comparison of a long per poll and no packet.
+                && payload.knownRevision() == revision && payload.knowsStatus(data.statusOf(network))
+                && payload.knowsCrafting(canCraft)) {
+            // §10 — an idle poll compares the index and status and sends no packet. Status changes still
+            // have to arrive when no items moved, or online recovery cannot reload the workstation tabs.
             // This is the early-out that keeps a polling client from being worse than the terminal's deltas.
             return;
         }
@@ -140,15 +149,15 @@ public final class BackpackStrip {
                         revision,
                         status == NetworkStatus.ACTIVE
                                 ? NetworkSnapshot.of(networkLevel, data, network)
-                                : java.util.List.of()));
+                                : java.util.List.of(), canCraft));
     }
 
     /**
-     * Takes items out into the player's inventory.
+     * Takes items onto the native menu cursor, or into the inventory when Shift is held.
      *
-     * <p>Always into the inventory rather than onto the cursor: the cursor belongs to Sophisticated's menu and a
-     * withdrawal that landed on it would be indistinguishable from a slot click the backpack screen is about to
-     * handle itself. Anything the inventory will not take goes straight back into the network (§5.6).
+     * <p>Virtual grid clicks consume the UI event before the native slot path, so cursor withdrawal can safely
+     * feed real crafting slots. Cursor capacity is checked before extraction; inventory overflow returns to the
+     * network or drops without losing items (§5.6).
      *
      * <p><b>The reserve is confirmed by clicking again, not by a dialog.</b> §5.3 says a player may always break
      * a reserve manually and never by accident; a modal over a backpack screen would be a modal over somebody
@@ -166,6 +175,17 @@ public final class BackpackStrip {
             return false;
         }
         int wanted = Math.min(Math.max(1, payload.amount()), resource.getMaxStackSize());
+        boolean toCursor = payload.action() == StripActionPayload.Action.WITHDRAW_CARRIED;
+        ItemStack carried = player.containerMenu.getCarried();
+        if (toCursor) {
+            if (!carried.isEmpty() && !resource.equals(ItemResource.of(carried))) {
+                return false;
+            }
+            wanted = Math.min(wanted, resource.getMaxStackSize() - carried.getCount());
+            if (wanted <= 0) {
+                return false;
+            }
+        }
 
         int breach = NetworkRouter.reserveBreach(level, data, network, resource, wanted);
         if (breach > 0 && !payload.confirmed()) {
@@ -184,9 +204,15 @@ public final class BackpackStrip {
         }
 
         int accepted;
-        try (Transaction transaction = Transaction.openRoot()) {
-            accepted = PlayerInventoryWrapper.of(player).insert(resource, result.moved(), transaction);
-            transaction.commit();
+        if (toCursor) {
+            accepted = result.moved();
+            player.containerMenu.setCarried(resource.toStack(carried.getCount() + accepted));
+            player.containerMenu.broadcastChanges();
+        } else {
+            try (Transaction transaction = Transaction.openRoot()) {
+                accepted = PlayerInventoryWrapper.of(player).insert(resource, result.moved(), transaction);
+                transaction.commit();
+            }
         }
         int leftover = result.moved() - accepted;
         if (leftover > 0) {
@@ -256,12 +282,12 @@ public final class BackpackStrip {
 
     /** §7's quick deposit, unchanged: the player's own inventory minus the keep list. */
     private static boolean depositPlayer(
-            ServerPlayer player, ServerLevel level, NetworkGraphData data, int network) {
+            ServerPlayer player, ServerLevel level, NetworkGraphData data, int network, @Nullable Bag bag) {
         KeepList keep = player.getData(VSAttachments.KEEP_LIST.get());
         Inventory inventory = player.getInventory();
         boolean moved = false;
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            if (keep.keepsSlot(inventory, slot)) {
+            if (keep.keepsSlot(inventory, slot) || bag != null && bag.keepsPlayerSlot(slot)) {
                 continue;
             }
             ItemStack stack = inventory.getItem(slot);

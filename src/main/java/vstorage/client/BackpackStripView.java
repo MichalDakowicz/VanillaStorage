@@ -24,9 +24,19 @@ public final class BackpackStripView {
     private static List<NetworkItemEntry> entries = List.of();
     private static NetworkStatus status = NetworkStatus.INERT;
     private static boolean connected;
+    private static boolean canCraft;
     private static String reasonKey = "";
     private static long revision = Long.MIN_VALUE;
     private static boolean synced;
+    private static vstorage.settings.KeepList keepList = vstorage.settings.KeepList.DEFAULT;
+
+    public static vstorage.settings.KeepList keepList() {
+        return keepList;
+    }
+
+    public static void applyKeepList(vstorage.settings.KeepList settings) {
+        keepList = settings;
+    }
 
     /**
      * The strip's search text, handed to the terminal when the player swaps to it.
@@ -40,6 +50,7 @@ public final class BackpackStripView {
         connected = payload.connected();
         reasonKey = payload.reasonKey();
         status = payload.status();
+        canCraft = payload.canCraft();
         if (payload.connected()) {
             entries = payload.entries();
             revision = payload.revision();
@@ -55,9 +66,11 @@ public final class BackpackStripView {
         entries = List.of();
         status = NetworkStatus.INERT;
         connected = false;
+        canCraft = false;
         reasonKey = "";
         revision = Long.MIN_VALUE;
         synced = false;
+        keepList = vstorage.settings.KeepList.DEFAULT;
     }
 
     public static List<NetworkItemEntry> entries() {
@@ -71,6 +84,8 @@ public final class BackpackStripView {
     public static boolean connected() {
         return connected;
     }
+
+    public static boolean canCraft() { return canCraft; }
 
     public static String reasonKey() {
         return reasonKey;

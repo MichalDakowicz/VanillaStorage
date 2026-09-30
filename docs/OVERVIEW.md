@@ -341,6 +341,11 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   own code and stopping it half way would be worse than letting it finish. Whole orbs only: an orb's value is
   fixed when it is created, so one that would overflow the cap is left rather than split. Banked XP persists across
   restarts and is dropped as orbs if the Tool Link is broken.
+- **Furnace XP uses the real smelting ledger**, including smokers and blast furnaces and output removed by
+  automation. Opening a remote furnace, an already-open menu's output change, taking output, or pressing Collect
+  banks earned XP once with vanilla rounding and recipe awards. Collection retires that furnace's ledger, so
+  output pickup and repeat claims cannot pay it again. A claim first makes room in the bank; overflow remains as
+  real XP orbs beside the furnace. This uses menu events, not furnace tickers or network scans.
 - Cost matches the power: iron block + amethyst block + Storage Chip, and `maxToolLinksPerNetwork`
   (default 12) in config.
   - *An earlier draft priced in "the station's own material" as well, which cannot be built.* The supported
@@ -1269,38 +1274,80 @@ so their exposed base coat draws copper by default and the chosen dye when paint
 ### 9.1 Backpack Terminal Upgrade (the split-menu answer)
 
 Instead of fighting Minecraft's one-menu-at-a-time limit, the integration ships as **a Sophisticated
-Backpacks upgrade item**: craft the **Terminal Upgrade** (Storage Chip + Wireless Terminal
-components), slot it into a backpack, link it to a hub, and the backpack UI gains a **thin vertical
-terminal strip beside it** — search field, a narrow item column, quick-deposit button.
+Backpacks upgrade item**: craft the **Terminal Upgrade** (Sophisticated upgrade base + Storage Chip +
+amethyst block), slot it into a backpack, link it to a hub, and the backpack UI gains a **full crafting
+terminal window to its left**. Its open/close toggle stays on the **right**, in the native upgrade-tab row.
+The backpack's upgrade slots remain between the window and the backpack.
+The scrollbar sits two GUI pixels from the upgrade rail. When workstation tabs fit below that rail, their
+second column uses the space beneath it, bringing the terminal closer; overlapping heights reserve both columns.
 
 - Exactly the adventurer/builder case you described: tools and keepsakes stay in the backpack,
   network items stay one click away while you build.
 - Reach follows §4.11 — Resonator range normally, anywhere (and cross-dimension) once a Beacon
-  Uplink is up. Out of reach, the strip greys with the reason.
+  Uplink is up. Out of reach, the terminal shows the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
-- Two layouts: strip (narrow screens) and full side-by-side panel (wide), auto-chosen, overridable.
-  They are the same widget at different column counts; the override is stored **on the upgrade**, so
-  a mining pack and a building pack can want different things.
+- **H / O / A** toggles below the backpack inventory use the standalone terminal's diamond pickaxe, torch and
+  gold helmet icons to keep hotbar, offhand and worn armour during player deposit. Enabled tiles are pressed in.
+  They use the same saved player settings as the standalone terminal. The open backpack's own slot and equipment
+  vanilla refuses to remove remain protected even when these toggles are disabled.
+- The left control rail includes a real **armour/offhand HUD**: four armour slots and an offhand slot, with vanilla
+  equipment restrictions and empty-slot outlines. Its card is included in minimum-window fitting.
+- Full terminal layout: **nine columns and ten rows** of network items by default, search beside the title,
+  detached left control rail and right scrollbar, a status row, then a real 3×3 crafting grid and result in their
+  own well. The terminal's height is independent of the backpack and centers beside it. The backpack provides
+  the player's inventory; the terminal does not duplicate it.
+- **Tool Link workstation tabs** use **two vertical columns of three tiles** below the scrollbar, filling down
+  the first column before the second, with Crafting first. Vanilla stations open their native
+  controls in the crafting well while the backpack, network grid and search remain open. Tall pages scroll;
+  recipe selection, anvil names, enchanting, beacon controls and station XP claims retain their server rules.
+  Up to five stations fit beside Crafting; an overflowing list reserves the last tile for paging four stations
+  at a time. Mouse wheel pages the rail too. The list reloads automatically when the system comes online or
+  wireless reach returns, without reopening the backpack. Selecting Crafting, closing the tab or losing the link releases
+  temporary station inputs through the native menu; the backpack upgrade's crafting grid remains persistent.
+  Modded stations use the existing native-screen fallback and its reach limit (§4.10).
+- Resize from the bottom-left grip, growing away from the backpack. The size button cycles columns; Shift cycles
+  rows. Both dimensions are stored **on the upgrade**, so different packs can keep different layouts. The shared
+  terminal limits are 9–16 columns and 3–12 rows, fitted to the available screen space including both rails.
+  Older narrow-strip preferences normalize to nine columns. At a GUI scale where the complete minimum window
+  cannot fit, the right toggle opens the standalone terminal instead.
+- Hideable: click the native right-side upgrade toggle to close the left window, and click again to reopen.
+  A closed terminal does no network polling. The status row has connection details on hover.
 - The swap button flips between backpack and terminal in one click, carrying the search text across.
 
-**The spike is answered, and better than the question assumed.** Sophisticated Core's
+**The integration uses Core's native upgrade API.** Sophisticated Core's
 `UpgradeGuiManager.registerTab` takes a third-party upgrade's GUI region directly, keyed by our own
 item's registry id — no shim, no mixin, nothing to be added to an allow list. The details are in
-`docs/API-NOTES-26.2.md` §21. So the strip ships as an upgrade tab, and the swap button ships beside
-it rather than instead of it: a column is the right shape for glancing at the network while you build,
-and a whole terminal is the right shape for sorting it out.
+`docs/API-NOTES-26.2.md` §21. The full left window belongs to the native backpack menu, and the swap button
+opens the standalone terminal. Both network crafting and the backpack remain usable side by side.
 
-**What the strip is, exactly.** A search box with §7's full vocabulary, one to six columns of items
-with non-stackables grouped as they are in the terminal, and three buttons: deposit, swap, width.
-Click an item for a stack, right-click for half, both into your inventory; click while carrying
-something and it is deposited instead. There is no cursor withdrawal, because the cursor belongs to
-the backpack's menu.
+**The controls.** A search box with §7's full vocabulary and optional JEI search sync, network items with
+non-stackables grouped as they are in the terminal, plus help, deposit, swap, size and sort controls.
+The normal **Craft mode C button** appears when the network has an Artisan Bench. It opens the same planner,
+with amount, recipe-choice chips, job cancellation and reserve confirmation, while the backpack stays open.
+Click an item for a stack onto the backpack menu's cursor, right-click for half, Ctrl for one, or hold Shift to withdraw
+into your inventory. Click while carrying something to deposit it instead, including over empty network cells.
+Place ingredients into the nine real crafting slots and take the result normally; Shift-crafting is bounded
+by Core's repeat limit. Inputs persist on the upgrade when the window closes or the upgrade is removed.
+Automatic refill draws matching ingredients from the linked network while crafting; its toggle, explicit
+refill, clear-to-network and output destination sit inside the crafting well beside the 3×3 inputs. At the well's
+inner right edge, previous (up) and next (down) flank the current output's icon. Clicking that icon opens matching
+outputs; scrolling reaches longer lists, and choosing one or pressing Escape closes the chooser. Matching-result
+selection changes which valid recipe the same inputs produce; it consumes
+nothing. Shift-click output targets either player inventory (P) or backpack (B). Clear keeps inputs that the
+network cannot accept. Search and reversible Name/Count/Mod sorting use the full terminal's client view.
+JEI's **+ recipe transfer** fills these persistent inputs from the existing grid, unlocked backpack/player slots
+and online network stock. Shift-transfer fills complete sets up to stack limits. Chosen resources retain their
+components; the recipe id selects the intended matching result. Incomplete sets return borrowed items and do
+not replace the grid. Leftover old inputs return to inventory, then non-voiding network storage, then the floor
+if both refuse (§5.6). JEI R/U also sees virtual network items and planner rows, and excludes the full side window
+from its ingredient-list area. Ordinary Sophisticated crafting upgrades retain Core's transfer handler.
 
-- **The column is not made of slots**, the same decision the terminal's grid made and for the same
+- **The network grid is not made of slots**, the same decision the terminal's grid made and for the same
   reason (§10).
-- **The strip asks; nothing pushes.** It polls once a second with the index version it already has,
-  and a server whose index has not moved answers with nothing at all. A closed tab asks nothing.
+- **The terminal asks; nothing pushes.** It polls once a second with the index version it already has,
+  and a server whose index, status and Craft-button availability have not moved answers with nothing at all. Workstations reload once on
+  the transition online, without periodic Tool Link scans. A closed tab asks nothing.
 - **Reserves are confirmed by clicking again** rather than by a dialog (§5.3 still holds: a player
   may always break a reserve, never by accident). A modal over somebody else's screen would be a
   modal over somebody else's screen; the refusal is an actionbar sentence and the second click is
@@ -1460,7 +1507,7 @@ Vanilla-tier, no new resources. Shared **Storage Chip** (amethyst shard + copper
 | **Beacon Uplink** | Resonator + diamond block + 2 amethyst blocks (plus the beacon itself: 164 mineral blocks) |
 | **Echo Anchor** | 4 echo shards + amethyst block + chip |
 | **Backpack Dock** | iron ingot + chip + 3 leather + 4 copper — the materials the tray is drawn in (§4.9) |
-| Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst shard |
+| Backpack Terminal Upgrade | Sophisticated upgrade base + chip + amethyst block |
 | **Cables** (§4.16) | one for one from the block they are the thin form of, and back again — Trim, Link, Tool Link and the three nodes |
 
 Trims are deliberately cheap. The real gates are the hub, the Tool Links, and the beacon tier.
@@ -1478,7 +1525,7 @@ lost the extra plank it only ever needed for that disambiguation.
 
 **Resolved**
 
-1. **Split menu** → shipped as a Sophisticated Backpacks **upgrade** with a thin terminal strip;
+1. **Split menu** → shipped as a Sophisticated Backpacks **upgrade** with a full left-side crafting terminal;
    Sophisticated Core is the API to read during the spike; swap-button fallback guaranteed (§9.1).
 2. **Cluster size** → no 3×3×3 limit. Touching containers are one cluster, unlimited; trims bridge
    gaps; a Tuner right-click excludes a container (§3.1).

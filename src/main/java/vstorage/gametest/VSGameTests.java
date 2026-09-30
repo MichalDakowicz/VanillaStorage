@@ -84,6 +84,7 @@ public final class VSGameTests {
         TESTS.register("held_wireless_terminal_stays_put", () -> VSGameTests::heldWirelessTerminalStaysPut);
         TESTS.register("kept_mark_keeps_one_stack", () -> VSGameTests::keptMarkKeepsOneStack);
         TESTS.register("moving_a_kept_stack_clears_it", () -> VSGameTests::movingAKeptStackClearsIt);
+        TESTS.register("backpack_upgrade_slots", () -> VSGameTests::backpackUpgradeSlots);
         TESTS.register("workstation_planner_gates", () -> VSGameTests::workstationPlannerGates);
         TESTS.register("workstation_instant_steps", () -> VSGameTests::workstationInstantSteps);
         TESTS.register("workstation_cooking_chain", () -> VSGameTests::workstationCookingChain);
@@ -95,6 +96,20 @@ public final class VSGameTests {
     }
 
     private VSGameTests() {}
+
+    /** Keep the verifier's path Minecraft-only when the optional integration is absent (OVERVIEW §9.1). */
+    private static void backpackUpgradeSlots(GameTestHelper helper) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("sophisticatedbackpacks")) {
+            if (Boolean.getBoolean("vstorage.sophisticatedTests")) {
+                helper.fail("Sophisticated Backpacks is missing; put its jar and Core in mods/");
+            } else {
+                VanillaStorage.LOGGER.info("Skipping backpack_upgrade_slots: Sophisticated Backpacks is absent");
+                helper.succeed();
+            }
+            return;
+        }
+        SophisticatedUpgradeGameTests.backpackUpgradeSlots(helper);
+    }
 
     private static final BlockPos CRAFT_CHEST = new BlockPos(3, 1, 2);
     private static final BlockPos CRAFT_BENCH = new BlockPos(1, 1, 2);
@@ -336,6 +351,16 @@ public final class VSGameTests {
             // §5.6: the only path that may void is an explicit Void Overflow cluster, and nothing here is one.
             helper.fail("a full network voided " + result.voided() + " cobblestone with no void sink on it");
         }
+        network.data().settings().setAuthored(network.linkPos(),
+                vstorage.settings.ClusterSettings.DEFAULT.withVoidOverflow(true));
+        var rollback = NetworkRouter.insert(level, network.data(), network.id(), ItemResource.of(Items.COBBLESTONE),
+                64, false, false);
+        if (rollback.moved() != 0 || rollback.voided() != 0)
+            helper.fail("an item return/rollback used a configured void sink instead of refusing");
+        var deposit = NetworkRouter.insert(level, network.data(), network.id(), ItemResource.of(Items.COBBLESTONE),
+                64, false);
+        if (deposit.moved() != 0 || deposit.voided() != 64)
+            helper.fail("intentional deposit stopped honoring configured void overflow");
         helper.succeed();
     }
 

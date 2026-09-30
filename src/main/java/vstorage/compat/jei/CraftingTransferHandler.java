@@ -1,7 +1,7 @@
 package vstorage.compat.jei;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,12 +13,10 @@ import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandlerHelper;
 import mezz.jei.api.recipe.types.IRecipeType;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -85,6 +83,12 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
                     Component.translatable("gui.vstorage.jei.needs_crafting_terminal"));
         }
 
+        return this.transfer(menu.containerId, availability(menu, player), recipe, recipeSlots, maxTransfer, doTransfer);
+    }
+
+    /** Shared recipe placement for both terminal hosts; the host supplies its authenticated material view. */
+    public @Nullable IRecipeTransferError transfer(int containerId, Object2IntMap<ItemResource> budget,
+            RecipeHolder<CraftingRecipe> recipe, IRecipeSlotsView recipeSlots, boolean maxTransfer, boolean doTransfer) {
         CraftingRecipe value = recipe.value();
         PlacementInfo placement = value.placementInfo();
         if (placement.isImpossibleToPlace()) {
@@ -94,7 +98,6 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
 
         // What the player and the network can supply between them, spent down as slots claim from it, so a
         // recipe needing three iron ingots is refused when only two exist rather than three times over.
-        Object2IntMap<Item> budget = availability(menu, player);
         List<ItemResource> chosen = new ArrayList<>(RecipeTransferPayload.SLOT_COUNT);
         for (int slot = 0; slot < RecipeTransferPayload.SLOT_COUNT; slot++) {
             chosen.add(ItemResource.EMPTY);
@@ -122,13 +125,13 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
                         Component.translatable("gui.vstorage.jei.not_placeable"));
             }
 
-            Item picked = pick(ingredients.get(ingredientIndex), budget);
+            ItemResource picked = pick(ingredients.get(ingredientIndex), budget);
             if (picked == null) {
                 // Both numbers, because which one JEI's slot list is indexed by depends on the category: the
                 // position in the drawn 3x3, and the ordinal among the recipe's non-empty slots. See viewsFor.
                 missing.add(new Missing(gridSlot, ordinal));
             } else {
-                chosen.set(gridSlot, ItemResource.of(picked));
+                chosen.set(gridSlot, picked);
             }
             ordinal++;
         }
@@ -140,7 +143,7 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
 
         if (doTransfer) {
             ClientPacketDistributor.sendToServer(
-                    new RecipeTransferPayload(menu.containerId, chosen, maxTransfer));
+                    new RecipeTransferPayload(containerId, chosen, maxTransfer, recipe.id().identifier().toString()));
         }
         return null;
     }
@@ -165,43 +168,42 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
      * the network holds.
      *
      * <p>Counted rather than merely tested, because a slot claiming an item has to make it unavailable to the
-     * next slot. Counting by {@link Item} rather than by resource is deliberate: an ingredient matches item
-     * types, so a damaged and an undamaged pickaxe are the same answer to "is there a pickaxe".
+     * next slot. Keep each resource's components: an ingredient may accept a renamed log, but the server must
+     * ask for that actual log rather than a default-component copy that the inventory does not contain.
      */
-    private static Object2IntMap<Item> availability(TerminalMenu menu, Player player) {
-        Object2IntMap<Item> counts = new Object2IntOpenHashMap<>();
+    private static Object2IntMap<ItemResource> availability(TerminalMenu menu, Player player) {
+        Object2IntMap<ItemResource> counts = new Object2IntLinkedOpenHashMap<>();
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
             if (!stack.isEmpty()) {
-                counts.mergeInt(stack.getItem(), stack.getCount(), Integer::sum);
+                add(counts, ItemResource.of(stack), stack.getCount());
             }
         }
         for (var entry : menu.entries()) {
             long available = entry.count() - entry.offline();
             if (available > 0) {
-                counts.mergeInt(
-                        entry.resource().getItem(),
-                        (int) Math.min(Integer.MAX_VALUE, available),
-                        Integer::sum);
+                add(counts, entry.resource(), available);
             }
         }
         return counts;
     }
 
     /** The first of an ingredient's items that is actually available, spending one from the budget. */
-    private static @Nullable Item pick(Ingredient ingredient, Object2IntMap<Item> budget) {
-        // Ingredients.itemsOf rather than getValues(), which throws for a custom ingredient — and a JEI
-        // transfer is aimed at whatever recipe the player is looking at, modded ones very much included.
-        for (Holder<Item> holder : vstorage.crafting.Ingredients.itemsOf(ingredient)) {
-            Item item = holder.value();
-            int available = budget.getOrDefault(item, 0);
-            if (available > 0) {
-                budget.put(item, available - 1);
-                return item;
+    private static @Nullable ItemResource pick(Ingredient ingredient, Object2IntMap<ItemResource> budget) {
+        // Testing concrete stacks handles NeoForge custom/component ingredients without flattening their
+        // choices into item types. Linked order prefers the real grid/inventory before network alternatives.
+        for (var entry : budget.object2IntEntrySet()) {
+            if (entry.getIntValue() > 0 && ingredient.test(entry.getKey().toStack(1))) {
+                entry.setValue(entry.getIntValue() - 1);
+                return entry.getKey();
             }
         }
         return null;
+    }
+
+    public static void add(Object2IntMap<ItemResource> budget, ItemResource resource, long count) {
+        budget.put(resource, (int) Math.min(Integer.MAX_VALUE, count + budget.getInt(resource)));
     }
 
     /**

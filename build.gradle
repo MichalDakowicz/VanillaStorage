@@ -70,6 +70,12 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // An isolated, opt-in run with the actual Sophisticated jars: an ordinary gametest run must not
+            // silently depend on whatever the dev client happened to leave in run/mods.
+            gameDirectory = file(providers.gradleProperty('vstorageSophisticatedTests').isPresent()
+                    ? 'build/sophisticated-gametest' : 'build/gametest')
+            systemProperty 'vstorage.sophisticatedTests',
+                    providers.gradleProperty('vstorageSophisticatedTests').isPresent().toString()
         }
 
         // Data generation is split because the model/blockstate providers are client assets and the tag, recipe
@@ -202,6 +208,15 @@ var syncDevMods = tasks.register('syncDevMods', Sync) {
 
 tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
     dependsOn syncDevMods
+}
+
+var syncSophisticatedTestMods = tasks.register('syncSophisticatedTestMods', Sync) {
+    onlyIf { providers.gradleProperty('vstorageSophisticatedTests').isPresent() }
+    from(layout.projectDirectory.dir('mods')) { include 'sophisticated*.jar' }
+    into layout.buildDirectory.dir('sophisticated-gametest/mods')
+}
+tasks.named('runGameTestServer').configure {
+    dependsOn syncSophisticatedTestMods
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {

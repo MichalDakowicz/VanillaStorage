@@ -53,6 +53,7 @@ public class VSJeiPlugin implements IModPlugin {
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
         registration.addGuiContainerHandler(TerminalScreen.class, new TerminalGuiHandler());
+        if (vstorage.compat.sophisticated.SophisticatedSupport.loaded()) BackpackJeiHandlers.gui(registration);
 
         // §9.3 — dragging an item out of JEI into one of our filters. Three screens, one handler: they agree on
         // vstorage.client.screen.ItemDropTarget, which names nothing of JEI's, so this file stays the only place
@@ -73,6 +74,7 @@ public class VSJeiPlugin implements IModPlugin {
         registration.addRecipeTransferHandler(
                 new CraftingTransferHandler(registration.getTransferHelper()),
                 mezz.jei.api.constants.RecipeTypes.CRAFTING);
+        if (vstorage.compat.sophisticated.SophisticatedSupport.loaded()) BackpackJeiHandlers.transfers(registration);
     }
 
     @Override

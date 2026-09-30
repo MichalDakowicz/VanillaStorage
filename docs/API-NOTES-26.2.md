@@ -714,6 +714,36 @@ ItemStack)` and `isSlotAccessible(int)`.
   is how the server finds our upgrade in whatever pack the player has open — the security seam for a payload with
   no container id of its own.
 
+### Full crafting window: native right toggle, left contents
+
+Rechecked against Core `26.2-1.4.102.2285` and branch `26.2` for cellar `a9cc7586`:
+
+- `CraftingUpgradeItem`, `CraftingUpgradeWrapper` and `CraftingUpgradeContainer` provide nine persistent inputs
+  and a result. The wrapper stores them in `ModCoreDataComponents.LENIENT_CONTAINER` on the upgrade stack.
+  Override `extractFromStorageOrPlayer(Player, ItemStack)` to source automatic refill from the linked network.
+- The crafting container implements `ICraftingContainer`; Core handles recipe execution, remainders, bounded
+  shift-crafting and its recipe-viewer interface. Its self generic remains `CraftingUpgradeContainer`, so our
+  registry type uses Core's wrapper/container generic parameters even though the factory returns our subclass.
+- Slots are positioned relative to `screen.getLeftPos()/getTopPos()`, while widgets use absolute coordinates.
+  Core already removes `final` from `Slot.x/y`; our access transformer repeats those two rules for compilation.
+- Keep the inherited item button at the constructor's native `Position` when moving an open window left.
+  Draw the right tab frame separately and include both regions in `isMouseOver`. Keep native row Y bounds for
+  Core's coverage calculation and return the left window from `getTabRectangle` for outside-click checks.
+- `ScreenEvent.Init.Post.addListener` installs a root `ContainerEventHandler` reaching the live native tabs.
+  Core's screen otherwise rejects the right-hand parent before discovering left children. Its click handler
+  must return false when the tab has not handled a widget click, leaving real crafting slots to the menu.
+- `SlotSuppliedHandler` caches its returned stack. Headless tests must broadcast between simulated input
+  packets, as the real server does, before testing subsequent crafting clicks.
+- The full left window uses the existing `TerminalGeometry` card/grid/crafting coordinates rather than Core's
+  small tab layout. Its independent height and both detached rails are fitted by Minecraft-free
+  `BackpackTerminalLayout`; only the ten real crafting slots move with it.
+- **Core `TextBox` does not handle mouse clicks.** Its 26.2 source forwards rendering and keyboard input to a
+  private vanilla `EditBox`, but inherits `GuiEventListener.mouseClicked`, which returns false. A root listener
+  alone therefore cannot focus it. The terminal wraps an `EditBox` in `WidgetBase` and forwards focus, click,
+  drag, key, character and preedit events. The signatures were checked against the cached Minecraft 26.2
+  `EditBox.java` and `GuiEventListener.java`, including `onClick(MouseButtonEvent, boolean)` for caret placement
+  and double-click selection. Non-search clicks clear focus without consuming the native slot gesture.
+
 ### One thing the verifier will punish you for
 
 A soft dependency is not "guard the call site". **The JVM verifies a whole class when it loads it**, and
@@ -846,6 +876,44 @@ signature question, it is a two-line override in a file there was no reason to o
 
 **How it was actually found:** by logging `isValid` and the handler's own class name from our side of the slot.
 When a foreign gate refuses in silence, print *which object* refused — the class name was the whole answer.
+
+**September 30 recheck, against the installed builds.** Core `26.2-1.4.102.2285` and Backpacks
+`26.2-3.25.92.2105` accept the existing upgrade tags. The new `backpack_upgrade_slots` gametest constructs
+Backpacks' actual `BackpackContainer`, then performs cursor insertion, removal and shift-click insertion through
+its real menu. Both insertions preserve the hub link and create `BackpackTerminalContainer`. This verifies the
+server path, not the client's mouse handling or tab rendering. Run it with
+`gradlew runGameTestServer -PvstorageSophisticatedTests`; without Backpacks, the ordinary suite logs a skip.
+
+The installed constructors, checked with `javap` after reading the 26.2 source, are
+`BackpackContext.Item(String handlerName, int backpackSlotIndex)` and
+`BackpackContainer(int windowId, Player player, BackpackContext context)`. The main inventory handler is
+`"main"`. Reflection is confined to constructing the fixture, so Backpacks remains absent from the production
+compile dependencies.
+
+**A packet sink makes the foreign menu testable.** `makeMockServerPlayer` has no connection, and Sophisticated
+sends settings packets while constructing its menu. `makeMockServerPlayerInLevel` logs in a player whose dummy
+connection never negotiated Sophisticated's payloads, so it fails the mod channel check instead. A
+`ServerGamePacketListenerImpl(MinecraftServer, Connection, ServerPlayer, CommonListenerCookie)` whose
+`send(Packet<?>)` discards outbound packets supplies the missing fixture boundary without replacing slot logic.
+These constructor and method signatures were verified against the cached 26.2 Minecraft sources.
+
+The fresh dev-client probe then reported `isValid(0)=true` and `mayPlace=true`, and the user confirmed that
+slotting works. The subsequent layout change stays on Core's tab API: actual position and `getTabRectangle`
+move left, while `getTopY`/`getBottomY` retain the small native row for the right-side control's stacking and
+coverage calculations. Its coverage predicate compares only Y, so the left tab ignores that predicate while
+preserving the supplied open/close callbacks. `StorageScreenBase.getUpgradeSlotsRectangle()` supplies the
+left rail boundary, including upgrade switches, which the panel must leave clear. These methods were checked
+against the 26.2 source and the installed Core jar.
+
+**A relocated child needs a root input listener.** The first left-side version drew correctly but none of its
+buttons worked, including the collapsed icon. `StorageScreenBase.containerEventHandlerMouseClicked` calls the
+screen's `getChildAt` first, and `WidgetBase.isMouseOver` accepts only the right-side parent control's rectangle.
+The left tab is never reached. `ScreenEvent.Init.Post.addListener(GuiEventListener)` registers
+`BackpackStripInput` directly on the screen; it exposes the same native tabs through their actual bounds and
+uses `ContainerEventHandler` for nested focus, typing, scrolling, dragging and releases. It resolves tabs from
+the current control on each dispatch because installing an upgrade rebuilds that control without another
+screen init. This listener is installed on every init, independently of the diagnostic probe limit. API checked
+against Core's 26.2 source, NeoForge's cached `ScreenEvent.java` and Minecraft's `ContainerEventHandler.java`.
 
 ## 27. NeoForge's config screen derives its labels from the *leaf* key, not the path
 
@@ -1914,3 +1982,81 @@ entry `64cdb534`.
 - Fuel validity uses NeoForge's `ItemStack#getBurnTime(recipeType, level.fuelValues()) > 0`, the same test the
   furnace uses. `canPlaceItem(1, stack)` alone is insufficient: it also accepts an empty bucket, which is not
   fuel. Blast furnaces and smokers apply their own fuel-duration scaling during actual furnace ticking.
+
+## 53. Backpack-hosted equipment and workstation controls
+
+Verified against cached Minecraft 26.2 sources and Sophisticated Core's `26.2` source for cellar `a9cc7586`:
+
+- `ArmorSlot(Container, LivingEntity, EquipmentSlot, int, int, int, @Nullable Identifier)` uses
+  `ItemStack.canEquip`, limits stacks to one and calls `owner.onEquipItem` from `setByPlayer`.
+  Its `mayPickup` rejects survival removal when `EnchantmentHelper.has(stack,
+  EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)` is true. `ItemStack.enchant(Holder<Enchantment>, int)`
+  supplies binding-curse fixtures. Equipment inventory indexes use `EquipmentSlot.getIndex(Inventory.INVENTORY_SIZE)`.
+- Core's `StorageContainerMenuBase` keeps `public final List<Slot> upgradeSlots` separate from vanilla `slots`.
+  `addUpgradeSlot` assigns indexes after normal inventory slots and separately synchronizes them. A player-slot
+  pickup audit must check both lists; looking only at `slots` omits equipment supplied by an upgrade.
+- `EnchantmentMenu`, `StonecutterMenu` and `LoomMenu` have `(int, Inventory)` client constructors. Their screens
+  call `menu.clickMenuButton(player, id)` before `gameMode.handleInventoryButtonClick(containerId, id)`.
+  Stonecutter and loom recipe selectors are drawn controls, not Screen children. Capturing accepted ids from
+  client menu subclasses preserves the native scroll offset while an embedded host uses a custom button payload.
+- `LecternScreen` sends button ids directly: previous page 1, next page 2, take book 3 and page jump `100 + page`.
+  Its protected `pageBack`, `pageForward`, `forcePage`, `createMenuControls` and `menuControlsTop` let an embedded
+  screen supply those intents without closing its backpack host. `removed` unregisters its slot listener.
+- `AbstractContainerScreen.extractContents` draws contents without `extractCarriedItem`; the backpack remains
+  responsible for the shared cursor. Empty-space native mouse handling can start quick crafting, so embedded
+  slot gestures use explicit station indexes and native control dispatch receives an empty local cursor.
+- Core's `WidgetBase.setVisible(boolean)` hides both drawing and hit tests. `SettingsTabBase` removes hideable
+  children on close and adds them on open. `StorageScreenBase.mouseDragged` first tests each root child's
+  `isMouseOver`; the root input listener must retain dragging outside its original bounds and forward release
+  to its focused tab.
+
+## 54. Backpack JEI transfer and furnace smelting XP banking
+
+Verified against Minecraft 26.2 cached sources, Sophisticated's `26.2` source and the installed Core jar,
+JEI's `26.2` source, and FancyModLoader's `ModList` source:
+
+- JEI `RecipeTransferManager.getHandler` looks up the exact container class and recipe type; it does not walk
+  menu superclasses. `RecipeTransferRegistration.addRecipeTransferHandler` replaces that table cell. GUI
+  container handlers instead match `registeredClass.isInstance(screen)` and accumulate handlers, so a Core
+  `StorageScreenBase<?>` GUI handler augments Backpack/Storage handlers without replacing them.
+- `RecipeTransferPayload` adds the selected recipe id and `StripSyncPayload` adds Craft availability. The
+  payload registrar protocol is now version `2`, so older peers cannot negotiate incompatible record codecs.
+- `ForgePluginFinder` scans `ModList.getAllScanData()` in order; FML builds that list from its sorted mod list.
+  Optional `ordering="AFTER"` dependencies therefore make our handler register after Sophisticated's. Core's
+  `JeiCraftingContainerRecipeTransferHandlerBase<C, R>` constructor takes `(IRecipeTransferHandlerHelper,
+  IStackHelper)` and supplies the normal transfer path for open/first crafting upgrades.
+- `Ingredient.test(ItemStack)` evaluates concrete stacks, including NeoForge custom/component ingredients.
+  Transfer budgets must retain `ItemResource` components instead of choosing a bare Item that may not exist
+  with default components. Core `CraftingUpgradeContainer.setRecipeUsed(ResourceKey<Recipe<?>>)` selects an
+  already-matching result; `RecipeHolder.id().identifier()` supplies the requested id.
+- `AbstractFurnaceBlockEntity.recipesUsed` is a private
+  `Reference2IntOpenHashMap<ResourceKey<Recipe<?>>>`, incremented by `setRecipeUsed` after each real smelt.
+  `getRecipesToAwardAndPopExperience(ServerLevel, Vec3)` creates XP but does **not** clear it.
+  `awardUsedRecipesAndPopExperience(ServerPlayer)` invokes that method at the player's level/position, awards
+  recipes and criteria, then clears the ledger. `FurnaceResultSlot.checkTakeAchievements` calls the latter
+  **before** `EventHooks.firePlayerSmeltedEvent`, so that event is too late to intercept the earned ledger.
+- Vanilla cooking XP is `floor(smeltCount * recipe.experience())`, plus one with probability equal to the
+  fractional part. `ExperienceOrb.award` may merge into existing orbs without an entity-join event, so furnace
+  banking uses the ledger directly rather than relocating/catching its award orbs. A narrow access transformer
+  exposes `recipesUsed`; collecting and retiring it once avoids duplicate payouts. Overflow uses vanilla orbs.
+- `ContainerListener.slotChanged(AbstractContainerMenu, int, ItemStack)` reports already-required menu slot
+  changes; furnace output is slot 2. `addSlotListener` lets remote furnace menus collect on output changes
+  without a new block ticker. The listener checks that its captured remote session is still selected.
+
+## 55. Backpack matching-result chooser foreground and coverage
+
+Verified against Sophisticated Core's cached `26.2` source and installed `26.2-1.4.102.2285` jar:
+
+- `CraftingUpgradeTab` implements `IForegroundRenderable`; `UpgradeSettingsTab` itself does not expose
+  `extractForeground`. `UpgradeSettingsTabControl.extractForeground` invokes only children implementing that
+  interface, after the storage screen's normal contents. A custom chooser must implement it explicitly.
+- `CraftingUpgradeContainer.getMatchedCraftingResults()` returns the real matching output stacks.
+  `selectCraftingResult(int)` validates the index and sends Core's selection update; previous/next methods wrap
+  only when multiple outputs match. Selecting an output does not execute crafting or consume inputs.
+- `StorageScreenBase.isHovering` consults `UpgradeSettingsTabControl.slotIsNotCoveredAt`, which asks every
+  upgrade tab. Core's native crafting chooser overrides this to prevent interaction with slots behind its
+  popup. The custom chooser combines that hook with root click dispatch and its own JEI hover identity.
+- Core's `getUpgradeSlotsRectangle()` returns screen-coordinate `Rect2i` bounds beginning at
+  `leftPos - UPGRADE_INVENTORY_OFFSET - (upgradeSwitches.isEmpty() ? 0 : 4)` and `topPos`, with the native
+  upgrade rail's full height. Minecraft 26.2 `Rect2i.getX/getY/getWidth/getHeight` expose those bounds.
+  Compact placement can use the area below the rail while still protecting its switches and upgrade slots.

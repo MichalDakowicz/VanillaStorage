@@ -139,14 +139,14 @@ public final class StationPanel {
         if (adopted == null || !StationSession.grantNext(player, adopted.link(), target, open)) {
             return;
         }
-        boolean banks = level.getBlockState(target).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
-                || data.bankedXp(adopted.link().asLong()) > 0;
+        boolean banks = StationXp.banksAt(level, target, data, adopted.link().asLong());
         if (banks) {
             StationXp.send(player, data, adopted.link().asLong());
         } else {
             PacketDistributor.sendToPlayer(player, new vstorage.network.payload.StationBankPayload(0, false, false));
         }
         if (StationSession.withCarried(player, () -> player.openMenu(adopted.provider())).isPresent()) {
+            StationXp.watchFurnace(player, player.containerMenu);
             send(player);
         } else {
             StationSession.revoke(player);

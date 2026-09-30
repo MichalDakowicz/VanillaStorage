@@ -6,6 +6,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import vstorage.VanillaStorage;
+import vstorage.network.graph.NetworkStatus;
 
 /**
  * "Do this with the network", from the terminal strip beside a backpack (OVERVIEW §9.1).
@@ -19,26 +20,27 @@ import vstorage.VanillaStorage;
  * move nothing.
  *
  * <p>{@code knownRevision} is what keeps a polling client from costing the server a snapshot per poll (§10). The
- * strip asks on a slow timer; the server compares one long and replies with nothing when the index has not moved.
+ * strip asks on a slow timer; the server replies with nothing only when index, status and Craft availability match.
  *
  * @param action        what to do
  * @param resource      the item, for withdrawals. Ignored otherwise
- * @param amount        how much, clamped server-side to a stack and to what exists
+ * @param amount        withdrawal count, clamped server-side; for REFRESH, status ordinal plus one in the low
+ *                      four bits and known Craft availability in bit four; zero means unknown status
  * @param confirmed     the player accepted breaking an item reserve (§5.3), by clicking the row a second time.
  *                      Meaningless unless a reserve is actually breached
  * @param knownRevision the index version the client's list was built from, or {@code Long.MIN_VALUE} when it
- *                      has none. A refresh naming the current version is answered with silence
+ *                      has none. A refresh matching the current version and status is answered with silence
  */
 public record StripActionPayload(
         Action action, ItemResource resource, int amount, boolean confirmed, long knownRevision)
         implements CustomPacketPayload {
 
-    /** What the strip can ask for. Deliberately smaller than a terminal's: it is a column, not a screen. */
+    /** Network actions for the compact crafting terminal; native crafting slots use Core's menu protocol. */
     public enum Action {
         /** "Send the list if it has changed." The only thing a client sends on a timer. */
         REFRESH,
 
-        /** Take items out into the player's inventory. The strip has no grid of its own to put them in. */
+        /** Take items out into the player's inventory (Shift-click). */
         WITHDRAW,
 
         /** Put what the player is holding on their cursor into the network. */
@@ -61,6 +63,18 @@ public record StripActionPayload(
          * own rule — which is exactly what "flips between backpack and terminal" means.
          */
         OPEN_TERMINAL,
+
+        /** Top occupied crafting inputs up from the linked network. */
+        REFILL_GRID,
+
+        /** Return crafting inputs to the network, keeping anything that cannot fit. */
+        CLEAR_GRID,
+
+        /** Take items onto the backpack menu's cursor for placement in crafting inputs. */
+        WITHDRAW_CARRIED,
+
+        /** Read the player's keep toggles even when the upgrade has not been linked yet. */
+        KEEP_SETTINGS,
     }
 
     public static final Type<StripActionPayload> TYPE = new Type<>(VanillaStorage.id("strip_action"));
@@ -83,6 +97,22 @@ public record StripActionPayload(
     public static StripActionPayload refresh(long knownRevision) {
         return new StripActionPayload(Action.REFRESH, ItemResource.EMPTY, 0, false, knownRevision);
     }
+
+    /** Status must participate: going online need not change the item index revision. */
+    public static StripActionPayload refresh(long knownRevision, NetworkStatus knownStatus) {
+        return new StripActionPayload(Action.REFRESH, ItemResource.EMPTY, knownStatus.ordinal() + 1, false, knownRevision);
+    }
+
+    public boolean knowsStatus(NetworkStatus status) {
+        return (this.amount & 15) == status.ordinal() + 1;
+    }
+
+    public static StripActionPayload refresh(long revision, NetworkStatus status, boolean canCraft) {
+        return new StripActionPayload(Action.REFRESH, ItemResource.EMPTY,
+                status.ordinal() + 1 | (canCraft ? 16 : 0), false, revision);
+    }
+
+    public boolean knowsCrafting(boolean canCraft) { return ((this.amount & 16) != 0) == canCraft; }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

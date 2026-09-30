@@ -1,6 +1,16 @@
 package vstorage.compat.sophisticated;
 
 import java.util.Set;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.UUID;
+import java.util.Optional;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import vstorage.menu.TerminalMenu;
+import vstorage.network.payload.KeepListPayload;
+import vstorage.registry.VSAttachments;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -31,10 +41,14 @@ import vstorage.wireless.WirelessLink;
  * spike S1, and it is a better answer than the question assumed.
  */
 public final class SophisticatedHooks {
+    private record Page(ServerPlayer player, BackpackWorkstationMenu menu) {}
+    private static final Map<UUID, Page> PAGES = new HashMap<>();
     private SophisticatedHooks() {}
 
     /** The upgrade's container type, registered under the upgrade item's own id. */
-    public static final UpgradeContainerType<BackpackTerminalUpgradeWrapper, BackpackTerminalContainer>
+    public static final UpgradeContainerType<
+                    net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeWrapper,
+                    net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeContainer>
             CONTAINER_TYPE = new UpgradeContainerType<>(BackpackTerminalContainer::new);
 
     /**
@@ -51,6 +65,9 @@ public final class SophisticatedHooks {
             UpgradeContainerRegistry.register(VanillaStorage.id("backpack_terminal_upgrade"), CONTAINER_TYPE);
             VanillaStorage.LOGGER.info("Backpack terminal strip registered with Sophisticated Core");
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedHooks::onStorageOpened);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedHooks::onServerTick);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedHooks::onStorageClosed);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedHooks::onServerStopped);
         });
     }
 
@@ -142,10 +159,105 @@ public final class SophisticatedHooks {
             return;
         }
         WirelessLink link = container.getUpgradeWrapper().link();
-        BackpackStrip.handle(player, payload, link, bagOf(menu));
+        if (payload.action() == StripActionPayload.Action.KEEP_SETTINGS) {
+            PacketDistributor.sendToPlayer(player,
+                    new KeepListPayload(menu.containerId, player.getData(VSAttachments.KEEP_LIST.get())));
+            return;
+        }
+        if (payload.action() == StripActionPayload.Action.REFILL_GRID
+                || payload.action() == StripActionPayload.Action.CLEAR_GRID) {
+            container.manageGrid(player, payload.action() == StripActionPayload.Action.CLEAR_GRID);
+            BackpackStrip.handle(player, StripActionPayload.refresh(Long.MIN_VALUE), link, bagOf(menu, player));
+            return;
+        }
+        BackpackStrip.handle(player, payload, link, bagOf(menu, player));
+    }
+
+    static boolean ownsTerminal(Player player, int containerId) {
+        return player.containerMenu.containerId == containerId
+                && player.containerMenu instanceof StorageContainerMenuBase<?> menu && containerIn(menu) != null;
+    }
+
+    static void handleRecipeTransfer(ServerPlayer player, vstorage.network.payload.RecipeTransferPayload payload) {
+        if (player.containerMenu.containerId != payload.containerId()
+                || !(player.containerMenu instanceof StorageContainerMenuBase<?> menu)) return;
+        var crafting = containerIn(menu);
+        if (crafting != null) BackpackRecipeTransfer.fill(player, menu, crafting, payload);
+    }
+
+    static void handleKeepList(ServerPlayer player, KeepListPayload payload) {
+        if (ownsTerminal(player, payload.containerId())) {
+            player.setData(VSAttachments.KEEP_LIST.get(), payload.keepList());
+            PacketDistributor.sendToPlayer(player, payload);
+        }
+    }
+
+    static Optional<TerminalMenu> workstationMenu(Player player, int containerId) {
+        if (player.containerMenu.containerId != containerId
+                || !(player.containerMenu instanceof StorageContainerMenuBase<?> menu)) {
+            return Optional.empty();
+        }
+        var container = containerIn(menu);
+        if (container == null || !container.isOpen()) {
+            return Optional.empty();
+        }
+        BackpackWorkstationMenu delegate = container.workstations(menu);
+        if (player instanceof ServerPlayer serverPlayer) {
+            Page previous = PAGES.get(player.getUUID());
+            if (previous != null && previous.menu() != delegate) {
+                PAGES.remove(player.getUUID());
+                previous.menu().closeStationPage(serverPlayer);
+            }
+        }
+        return Optional.ofNullable(delegate);
+    }
+
+    static void trackPage(ServerPlayer player, BackpackWorkstationMenu menu) {
+        Page previous = PAGES.put(player.getUUID(), new Page(player, menu));
+        if (previous != null && previous.menu() != menu) {
+            previous.menu().closeStationPage(player);
+        }
+    }
+
+    private static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        if (PAGES.isEmpty()) {
+            return;
+        }
+        var iterator = PAGES.values().iterator();
+        while (iterator.hasNext()) {
+            var page = iterator.next();
+            if (!page.menu().stillValid(page.player()) || page.menu().inlineStation() == null) {
+                page.menu().closeStationPage(page.player());
+                iterator.remove();
+            } else {
+                page.menu().tickInlineStation();
+            }
+        }
+    }
+
+    private static void onStorageClosed(net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Page page = PAGES.remove(player.getUUID());
+            if (page != null) {
+                page.menu().closeStationPage(player);
+            }
+        }
+    }
+
+    private static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+        PAGES.clear();
     }
 
     private static @Nullable BackpackTerminalContainer containerIn(StorageContainerMenuBase<?> menu) {
+        if (menu.getOpenContainer().orElse(null) instanceof BackpackTerminalContainer open) {
+            return open;
+        }
+        for (UpgradeContainerBase<?, ?> upgrade : menu.getUpgradeContainers().values()) {
+            if (upgrade instanceof BackpackTerminalContainer container && container.isOpen()) {
+                return container;
+            }
+        }
+        // A closed tab can still request the full-screen fallback when the side window will not fit.
         for (UpgradeContainerBase<?, ?> upgrade : menu.getUpgradeContainers().values()) {
             if (upgrade instanceof BackpackTerminalContainer container) {
                 return container;
@@ -166,11 +278,17 @@ public final class SophisticatedHooks {
      * the slots; they are simply blocked, and writing an empty stack into one would be a change to a slot the
      * player cannot see.
      */
-    private static BackpackStrip.Bag bagOf(StorageContainerMenuBase<?> menu) {
+    private static BackpackStrip.Bag bagOf(StorageContainerMenuBase<?> menu, Player player) {
         IStorageWrapper wrapper = menu.getStorageWrapper();
         InventoryHandler inventory = wrapper.getInventoryHandler();
         MemorySettingsCategory memory = wrapper.getSettingsHandler().getTypeCategory(MemorySettingsCategory.class);
         Set<Integer> remembered = memory == null ? Set.of() : Set.copyOf(memory.getSlotIndexes());
+        Set<Integer> lockedPlayerSlots = new java.util.HashSet<>();
+        for (var slot : java.util.stream.Stream.concat(menu.slots.stream(), menu.upgradeSlots.stream()).toList()) {
+            if (slot.container == player.getInventory() && !slot.mayPickup(player)) {
+                lockedPlayerSlots.add(slot.getSlotIndex());
+            }
+        }
 
         return new BackpackStrip.Bag() {
             @Override
@@ -192,6 +310,9 @@ public final class SophisticatedHooks {
             public boolean kept(int slot) {
                 return remembered.contains(slot) || !inventory.isSlotAccessible(slot);
             }
+
+            @Override
+            public boolean keepsPlayerSlot(int slot) { return lockedPlayerSlots.contains(slot); }
         };
     }
 }

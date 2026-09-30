@@ -55,8 +55,8 @@ public final class VSDataComponents {
                     .networkSynchronized(WirelessLink.STREAM_CODEC));
 
     /**
-     * OVERVIEW §9.1 — how wide the backpack terminal strip draws, in item columns. Zero means "decide from the
-     * screen".
+     * OVERVIEW §9.1 — the backpack terminal's requested grid width. Zero uses the screen-fitting nine-column
+     * default. The registered id stays stable for upgrades saved with the earlier strip layout.
      *
      * <p>On the upgrade rather than on the player, unlike the terminal's own layout (§14 2.4), because the strip
      * belongs to a backpack: two packs with two different jobs — a mining pack and a building pack — are the case
@@ -65,6 +65,12 @@ public final class VSDataComponents {
      */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> STRIP_COLUMNS =
             DATA_COMPONENTS.registerComponentType("strip_columns", builder -> builder
+                    .persistent(com.mojang.serialization.Codec.INT)
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT));
+
+    /** The full side terminal's independent grid height; zero uses the screen-fitting ten-row default (§9.1). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> STRIP_ROWS =
+            DATA_COMPONENTS.registerComponentType("strip_rows", builder -> builder
                     .persistent(com.mojang.serialization.Codec.INT)
                     .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT));
 

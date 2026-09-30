@@ -16,6 +16,20 @@ ${mod_description}
     ordering="NONE"
     side="BOTH"
 
+# JEI scans plugins in mod load order. Our handler replaces only crafting transfer and delegates all
+# ordinary Sophisticated upgrade transfers to Core; it must register after their handlers (§9.3).
+[[dependencies.${mod_id}]]
+    modId="sophisticatedbackpacks"
+    type="optional"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="sophisticatedstorage"
+    type="optional"
+    ordering="AFTER"
+    side="BOTH"
+
 [[dependencies.${mod_id}]]
     modId="minecraft"
     type="required"

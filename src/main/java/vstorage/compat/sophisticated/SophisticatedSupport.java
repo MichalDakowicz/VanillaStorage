@@ -7,6 +7,10 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import vstorage.network.payload.StripActionPayload;
+import net.minecraft.world.entity.player.Player;
+import vstorage.menu.TerminalMenu;
+import java.util.Optional;
+import vstorage.network.payload.KeepListPayload;
 
 /**
  * The one door between Vanilla Storage and Sophisticated (OVERVIEW §9.1, §9.2).
@@ -121,5 +125,24 @@ public final class SophisticatedSupport {
         if (loaded()) {
             SophisticatedHooks.handleStrip(player, payload);
         }
+    }
+
+    /** Native descriptors keep optional Core types out of payload registration and dedicated-server loading. */
+    public static Optional<TerminalMenu> workstationMenu(Player player, int containerId) {
+        return loaded() ? SophisticatedHooks.workstationMenu(player, containerId) : Optional.empty();
+    }
+
+    public static void handleKeepList(ServerPlayer player, KeepListPayload payload) {
+        if (loaded()) {
+            SophisticatedHooks.handleKeepList(player, payload);
+        }
+    }
+
+    public static boolean ownsTerminal(Player player, int containerId) {
+        return loaded() && SophisticatedHooks.ownsTerminal(player, containerId);
+    }
+
+    public static void handleRecipeTransfer(ServerPlayer player, vstorage.network.payload.RecipeTransferPayload payload) {
+        if (loaded()) SophisticatedHooks.handleRecipeTransfer(player, payload);
     }
 }

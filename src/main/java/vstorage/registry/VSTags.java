@@ -57,7 +57,7 @@ public final class VSTags {
         public static final TagKey<Block> UNLINKABLE_STATIONS = block("unlinkable_stations");
 
         /**
-         * OVERVIEW §4.10 — stations whose screen grows a <b>Claim XP</b> button when opened remotely.
+         * OVERVIEW §4.10 — orb-producing stations whose screen grows a <b>Claim XP</b> button remotely.
          *
          * <p>An allow list, unlike {@link #UNLINKABLE_STATIONS}, and the asymmetry is the point. "Can this be
          * linked" is answerable from the block itself — it has a menu or it does not — but "does operating this
@@ -74,6 +74,8 @@ public final class VSTags {
          * <p>A modded station that awards orbs at its own block needs adding here to bank them. That is a real
          * limitation and it is a tag rather than a guess on purpose; a bank that already holds something is
          * always claimable regardless, so nothing can become permanently stuck.
+         * Furnace subclasses are now recognized separately by {@code StationXp.banksAt}: they bank their
+         * earned-smelting ledger, rather than relying on the orb-at-station rule represented by this tag.
          */
         public static final TagKey<Block> XP_STATIONS = block("xp_stations");
 

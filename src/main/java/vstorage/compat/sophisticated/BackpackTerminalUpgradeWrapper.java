@@ -1,21 +1,28 @@
 package vstorage.compat.sophisticated;
 
 import java.util.function.Consumer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
-import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeWrapperBase;
+import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeWrapper;
 import org.jspecify.annotations.Nullable;
+import vstorage.network.NetworkGraphData;
 import vstorage.registry.VSDataComponents;
+import vstorage.settings.TerminalLayout;
+import vstorage.routing.NetworkRouter;
 import vstorage.wireless.WirelessLink;
+import vstorage.wireless.WirelessReach;
 
 /**
  * The installed Backpack Terminal Upgrade's state (OVERVIEW §9.1).
  *
- * <p>There is barely any: a link to a hub and a column preference, both of them components on the upgrade stack
- * rather than fields of their own. That is not laziness — it is the same call {@link WirelessLink} made for the
- * Wireless Terminal, and for the same reason. <b>An upgrade in a backpack in a chest in an unloaded chunk is an
- * item stack and nothing else</b>: it has no block entity, no saved data, and no tick in which to be refreshed,
- * so anything it needs to remember has to be a component or it does not survive being put down.
+ * <p>The hub link, grid dimensions and Core's nine crafting inputs all live in components on the upgrade
+ * stack. An upgrade in an unloaded backpack is only an item stack, so this keeps ingredients across closing,
+ * removal and reload without introducing a second inventory owner.
  *
  * <p>The wrapper is therefore a view over that stack, created fresh whenever Sophisticated builds one, and every
  * write goes back through {@link #save()} so the stack in the pack is the truth rather than a copy of it.
@@ -24,11 +31,10 @@ import vstorage.wireless.WirelessLink;
  * a screen, and a screen that is not open should cost a backpack in your inventory precisely nothing (§10). The
  * strip asks the server when it is looking; nothing asks on its behalf when it is not.
  */
-public class BackpackTerminalUpgradeWrapper
-        extends UpgradeWrapperBase<BackpackTerminalUpgradeWrapper, BackpackTerminalUpgradeItem> {
+public class BackpackTerminalUpgradeWrapper extends CraftingUpgradeWrapper {
 
-    /** The widest the strip may be drawn, in item columns. Past this it is a terminal, not a strip. */
-    public static final int MAX_COLUMNS = 6;
+    /** Maximum network-grid columns, shared with the standalone terminal. */
+    public static final int MAX_COLUMNS = TerminalLayout.MAX_COLUMNS;
 
     public BackpackTerminalUpgradeWrapper(
             IStorageWrapper storageWrapper, ItemStack upgrade, Consumer<ItemStack> upgradeSaveHandler) {
@@ -48,13 +54,49 @@ public class BackpackTerminalUpgradeWrapper
     /**
      * Stores a column preference.
      *
-     * <p>Clamped here rather than trusted, because the value arrives from a client: this is the only number in
-     * the whole feature a player can send, and an unclamped one would let a packet ask for a strip four thousand
-     * columns wide.
+     * <p>Clamped here rather than trusted, because dimensions arrive from a client. The server stores only a
+     * supported preference; the client then fits it to the available space beside its current backpack.
      */
     public void setColumns(int columns) {
-        this.upgrade.set(VSDataComponents.STRIP_COLUMNS.get(), Math.clamp(columns, 0, MAX_COLUMNS));
+        this.upgrade.set(VSDataComponents.STRIP_COLUMNS.get(), columns == 0 ? 0
+                : Math.clamp(columns, TerminalLayout.MIN_COLUMNS, MAX_COLUMNS));
         this.save();
+    }
+
+    public int rows() {
+        return this.upgrade.getOrDefault(VSDataComponents.STRIP_ROWS.get(), 0);
+    }
+
+    public void setRows(int rows) {
+        this.upgrade.set(VSDataComponents.STRIP_ROWS.get(), rows == 0 ? 0
+                : Math.clamp(rows, TerminalLayout.MIN_ROWS, TerminalLayout.MAX_ROWS));
+        this.save();
+    }
+
+    /** Results go to the player, matching the full terminal, while its real crafting grid stays on the upgrade. */
+    @Override
+    public boolean shouldShiftClickIntoStorage() {
+        return this.upgrade.getOrDefault(ModCoreDataComponents.SHIFT_CLICK_INTO_STORAGE, false);
+    }
+
+    @Override
+    public boolean shouldRefillCraftingGridNBT() {
+        return this.upgrade.getOrDefault(ModCoreDataComponents.REFILL_CRAFTING_GRID, true);
+    }
+
+    /** Core handles recipes and remainders; only the refill source changes from backpack to linked network. */
+    @Override
+    public boolean extractFromStorageOrPlayer(Player player, ItemStack stack) {
+        if (!(player instanceof ServerPlayer serverPlayer) || this.link() == null) {
+            return false;
+        }
+        WirelessReach.Result reach = WirelessReach.resolve(serverPlayer.level(), this.link(), serverPlayer);
+        ServerLevel level = WirelessReach.networkLevel(serverPlayer.level(), this.link());
+        if (!reach.connected() || level == null) {
+            return false;
+        }
+        return NetworkRouter.extract(level, NetworkGraphData.get(level), reach.network(), ItemResource.of(stack),
+                1, player.blockPosition().asLong(), false, false).moved() == 1;
     }
 
     /**
