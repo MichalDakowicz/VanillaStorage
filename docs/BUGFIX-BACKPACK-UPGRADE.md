@@ -61,7 +61,7 @@ and uses its scrollbar, so it does not require another screen or cover the craft
 Crafting extends Core's `CraftingUpgradeItem`, `CraftingUpgradeWrapper` and `CraftingUpgradeContainer`. Its
 existing component inventory persists ingredients on the upgrade; Core executes recipes and remainders. Only
 automatic ingredient refill changes source, using the linked network after checking current wireless reach.
-The ten real slots use Core's normal menu sync while network entries remain virtual. Our access transformer
+Crafting and the five equipment slots use Core's normal menu sync while network entries remain virtual. Our access transformer
 mirrors Core's existing `public-f` rules for `Slot.x/y`, allowing placement of those crafting slots.
 
 The full-layout build and all 15 installed-mod GameTests pass. Six layout tests cover independent full height,
@@ -77,3 +77,28 @@ The Cellar alternative is no longer needed for slot compatibility: opening backp
 would need a menu that owns both inventories, including Backpack's upgrade and memory behavior. It is broader
 than installing the current terminal upgrade into a Sophisticated Storage block, which already uses the same
 Core API. The working backpack upgrade now provides the requested hideable left-side crafting terminal.
+
+## Workstation tabs, keep controls and equipment HUD
+
+The full backpack terminal now includes Tool Link tabs, H/O/A keep switches below the backpack inventory,
+and an equipment card under its left control rail. Equipment uses vanilla ArmorSlot and the real player offhand;
+bulk deposit also honors native pickup restrictions, including binding curse and the open backpack's own slot.
+
+Vanilla workstation pages reuse TerminalMenu's native server delegation. BackpackWorkstationMenu is never
+opened as a second menu: it proxies the host cursor and broadcasts only the selected station. Payloads require
+the current backpack menu id, an open terminal upgrade, its server-side wireless link and a currently adopted
+Tool Link. Native recipe buttons have a separate payload because their vanilla packet reaches the backpack's
+button handler. Client menus capture the accepted native button id, retaining scrolled recipe offsets.
+Lectern page/book controls and anvil/beacon actions use the authenticated station route. Station XP claims stay
+on the host rail; nested station screens do not add a second offscreen claim button.
+
+The server tracks only open delegated pages, returns station inputs on tab/menu close or invalidation, and clears
+tracking on server stop. Closing a page preserves the host cursor and the upgrade's persistent crafting grid.
+Station lists are requested when the tab opens, without periodic network walks. Modded native screens retain
+their existing reach-limited fallback, preserving cursor and reach grant across the host menu switch.
+
+Installed-backpack checks cover real helmet equipping, default and disabled H/O/A deposits, binding curse,
+stale menu ids, owner-slot protection, native stonecutter selection/output, forged station positions, item
+conservation on page close, station removal and rejection after tab close. Headless tests do not verify visual
+placement or client gesture routing. Restart the dev client and check station tabs, recipe controls, H/O/A,
+equipment pickup/equip and left-window resizing; close/reopen the tab while a station holds ingredients.

@@ -1982,3 +1982,30 @@ entry `64cdb534`.
 - Fuel validity uses NeoForge's `ItemStack#getBurnTime(recipeType, level.fuelValues()) > 0`, the same test the
   furnace uses. `canPlaceItem(1, stack)` alone is insufficient: it also accepts an empty bucket, which is not
   fuel. Blast furnaces and smokers apply their own fuel-duration scaling during actual furnace ticking.
+
+## 53. Backpack-hosted equipment and workstation controls
+
+Verified against cached Minecraft 26.2 sources and Sophisticated Core's `26.2` source for cellar `a9cc7586`:
+
+- `ArmorSlot(Container, LivingEntity, EquipmentSlot, int, int, int, @Nullable Identifier)` uses
+  `ItemStack.canEquip`, limits stacks to one and calls `owner.onEquipItem` from `setByPlayer`.
+  Its `mayPickup` rejects survival removal when `EnchantmentHelper.has(stack,
+  EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)` is true. `ItemStack.enchant(Holder<Enchantment>, int)`
+  supplies binding-curse fixtures. Equipment inventory indexes use `EquipmentSlot.getIndex(Inventory.INVENTORY_SIZE)`.
+- Core's `StorageContainerMenuBase` keeps `public final List<Slot> upgradeSlots` separate from vanilla `slots`.
+  `addUpgradeSlot` assigns indexes after normal inventory slots and separately synchronizes them. A player-slot
+  pickup audit must check both lists; looking only at `slots` omits equipment supplied by an upgrade.
+- `EnchantmentMenu`, `StonecutterMenu` and `LoomMenu` have `(int, Inventory)` client constructors. Their screens
+  call `menu.clickMenuButton(player, id)` before `gameMode.handleInventoryButtonClick(containerId, id)`.
+  Stonecutter and loom recipe selectors are drawn controls, not Screen children. Capturing accepted ids from
+  client menu subclasses preserves the native scroll offset while an embedded host uses a custom button payload.
+- `LecternScreen` sends button ids directly: previous page 1, next page 2, take book 3 and page jump `100 + page`.
+  Its protected `pageBack`, `pageForward`, `forcePage`, `createMenuControls` and `menuControlsTop` let an embedded
+  screen supply those intents without closing its backpack host. `removed` unregisters its slot listener.
+- `AbstractContainerScreen.extractContents` draws contents without `extractCarriedItem`; the backpack remains
+  responsible for the shared cursor. Empty-space native mouse handling can start quick crafting, so embedded
+  slot gestures use explicit station indexes and native control dispatch receives an empty local cursor.
+- Core's `WidgetBase.setVisible(boolean)` hides both drawing and hit tests. `SettingsTabBase` removes hideable
+  children on close and adds them on open. `StorageScreenBase.mouseDragged` first tests each root child's
+  `isMouseOver`; the root input listener must retain dragging outside its original bounds and forward release
+  to its focused tab.

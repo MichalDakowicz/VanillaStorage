@@ -37,7 +37,7 @@ final class BackpackStripInput implements ContainerEventHandler {
 
     @Override
     public boolean isMouseOver(double mouseX, double mouseY) {
-        return this.children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY)
+        return this.dragging || this.children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY)
                 || ((BackpackTerminalTab) child).isSearchFocused());
     }
 
@@ -50,10 +50,17 @@ final class BackpackStripInput implements ContainerEventHandler {
             return false;
         }
         this.setFocused(child.get());
-        if (event.button() == 0) {
+        if (event.button() == 0 || event.button() == 1) {
             this.setDragging(true);
         }
         return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        GuiEventListener child = this.getFocused();
+        this.dragging = false;
+        return child != null && child.mouseReleased(event);
     }
 
     @Override

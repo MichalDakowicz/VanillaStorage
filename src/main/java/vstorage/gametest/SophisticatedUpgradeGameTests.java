@@ -135,8 +135,8 @@ final class SophisticatedUpgradeGameTests {
         }
 
         BackpackTerminalContainer crafting = terminal(menu);
-        if (crafting.getSlots().size() != 10) {
-            helper.fail("terminal upgrade lacks nine inputs and one real result slot");
+        if (crafting.getSlots().size() != 15) {
+            helper.fail("terminal upgrade lacks crafting inputs, result or five equipment slots");
             return;
         }
         crafting.setIsOpen(true);
@@ -219,7 +219,107 @@ final class SophisticatedUpgradeGameTests {
                     + ", result=" + crafting.getSlots().get(9).getItem());
             return;
         }
+        equipmentAndKeepList(helper, player, menu, crafting);
+        workstation(helper, player, menu, crafting, chest, storageLink);
         helper.succeed();
+    }
+
+    private static void equipmentAndKeepList(GameTestHelper helper, ServerPlayer player,
+            StorageContainerMenuBase<?> menu, BackpackTerminalContainer crafting) {
+        var helmet = crafting.getSlots().get(10);
+        if (helmet.mayPlace(new ItemStack(Items.DIRT))) helper.fail("armor HUD accepts a non-armor item");
+        menu.setCarried(new ItemStack(Items.IRON_HELMET));
+        menu.clicked(helmet.index, 0, ContainerInput.PICKUP, player);
+        if (!menu.getCarried().isEmpty() || !helmet.getItem().is(Items.IRON_HELMET))
+            helper.fail("armor HUD did not equip the real player armor slot");
+        player.getInventory().setItem(1, new ItemStack(Items.COBBLESTONE, 2));
+        player.getInventory().setItem(9, new ItemStack(Items.DIRT, 3));
+        player.getInventory().setItem(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND,
+                new ItemStack(Items.TORCH, 4));
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.DEPOSIT_PLAYER, 0));
+        if (player.getInventory().getItem(1).getCount() != 2 || !helmet.getItem().is(Items.IRON_HELMET)
+                || player.getInventory().getItem(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND).getCount() != 4
+                || !player.getInventory().getItem(9).isEmpty()) helper.fail("H/O/A defaults did not protect equipment and hotbar");
+        var depositAll = vstorage.settings.KeepList.DEFAULT.withHotbar(false).withOffhand(false).withArmour(false);
+        SophisticatedSupport.handleKeepList(player, new vstorage.network.payload.KeepListPayload(menu.containerId + 1, depositAll));
+        if (!player.getData(vstorage.registry.VSAttachments.KEEP_LIST.get()).equals(vstorage.settings.KeepList.DEFAULT))
+            helper.fail("stale backpack id changed the player's keep settings");
+        SophisticatedSupport.handleKeepList(player, new vstorage.network.payload.KeepListPayload(menu.containerId, depositAll));
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.DEPOSIT_PLAYER, 0));
+        if (!player.getInventory().getItem(1).isEmpty() || !helmet.getItem().isEmpty()
+                || !player.getInventory().getItem(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND).isEmpty()
+                || player.getInventory().getItem(0).isEmpty()) helper.fail("disabled H/O/A failed deposit or moved the open backpack");
+        ItemStack cursed = new ItemStack(Items.IRON_HELMET);
+        cursed.enchant(helper.getLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.BINDING_CURSE), 1);
+        helmet.setByPlayer(cursed);
+        if (helmet.mayPickup(player)) helper.fail("armor HUD bypasses binding curse");
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.DEPOSIT_PLAYER, 0));
+        if (!ItemStack.matches(helmet.getItem(), cursed)) helper.fail("bulk deposit bypasses binding curse");
+    }
+
+    private static void workstation(GameTestHelper helper, ServerPlayer player, StorageContainerMenuBase<?> menu,
+            BackpackTerminalContainer crafting, ChestBlockEntity chest, BlockPos storageLink) {
+        helper.setBlock(new BlockPos(1, 1, 2), VSBlocks.TOOL_LINK.get());
+        helper.setBlock(new BlockPos(1, 1, 3), Blocks.STONECUTTER);
+        var level = helper.getLevel();
+        var data = NetworkGraphData.get(level);
+        data.flushPendingUpdates();
+        chest.clearContent();
+        chest.setItem(0, new ItemStack(Items.STONE, 5));
+        data.index().refresh(level, storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        long stationPos = helper.absolutePos(new BlockPos(1, 1, 3)).asLong();
+        var page = SophisticatedSupport.workstationMenu(player, menu.containerId).orElseThrow();
+        if (SophisticatedSupport.workstationMenu(player, menu.containerId + 1).isPresent())
+            helper.fail("stale backpack id resolved a workstation delegate");
+        page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.OPEN, storageLink.asLong()));
+        if (page.inlineStation() != null) helper.fail("a forged station position opened a page");
+        page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.OPEN, stationPos));
+        if (!(page.inlineStation() instanceof net.minecraft.world.inventory.StonecutterMenu stonecutter)
+                || player.containerMenu != menu) helper.fail("opening a workstation replaced the backpack menu");
+        var station = page.inlineStation();
+        SophisticatedSupport.handleStrip(player, new StripActionPayload(StripActionPayload.Action.WITHDRAW_CARRIED,
+                ItemResource.of(Items.STONE), 3, false, Long.MIN_VALUE));
+        page.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, stationPos, 0, 0,
+                ContainerInput.PICKUP));
+        if (!menu.getCarried().isEmpty() || station.getSlot(0).getItem().getCount() != 3 || chest.getItem(0).getCount() != 2)
+            helper.fail("network ingredient transfer into a workstation did not conserve items");
+        page.handle(new vstorage.network.payload.StationInlineButtonPayload(menu.containerId, stationPos + 1, 0));
+        if (!station.getSlot(1).getItem().isEmpty()) helper.fail("stale station button changed the selected recipe");
+        page.handle(new vstorage.network.payload.StationInlineButtonPayload(menu.containerId, stationPos, 0));
+        ItemStack result = station.getSlot(1).getItem().copy();
+        if (result.isEmpty()) helper.fail("native workstation button did not select a stonecutting recipe");
+        page.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, stationPos, 1, 0,
+                ContainerInput.PICKUP));
+        if (!ItemStack.matches(menu.getCarried(), result) || station.getSlot(0).getItem().getCount() != 2)
+            helper.fail("native workstation output did not use the backpack cursor or consume one input");
+        for (var slot : station.slots) {
+            if (slot.container == player.getInventory() && slot.getContainerSlot() == 0) {
+                page.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, stationPos,
+                        slot.index, 0, ContainerInput.PICKUP));
+            }
+        }
+        if (player.getInventory().getItem(0).isEmpty() || !ItemStack.matches(menu.getCarried(), result))
+            helper.fail("workstation payload bypassed the backpack's locked owner slot");
+        page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0L));
+        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 2
+                || !ItemStack.matches(menu.getCarried(), result) || player.containerMenu != menu)
+            helper.fail("leaving a workstation lost inputs, cursor or the backpack menu");
+        page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.OPEN, stationPos));
+        menu.setCarried(new ItemStack(Items.STONE));
+        page.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, stationPos, 0, 0,
+                ContainerInput.PICKUP));
+        helper.setBlock(new BlockPos(1, 1, 3), Blocks.AIR);
+        for (int tick = 0; tick < 20; tick++) page.tickInlineStation();
+        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 3)
+            helper.fail("broken workstation page did not close and return its input");
+        crafting.setIsOpen(false);
+        if (SophisticatedSupport.workstationMenu(player, menu.containerId).isPresent())
+            helper.fail("a closed backpack tab accepted workstation actions");
     }
 
     private static BackpackTerminalContainer terminal(StorageContainerMenuBase<?> menu) {

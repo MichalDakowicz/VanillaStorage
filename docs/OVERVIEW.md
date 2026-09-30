@@ -1280,10 +1280,21 @@ The backpack's upgrade slots remain between the window and the backpack.
   Uplink is up. Out of reach, the terminal shows the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
+- **H / O / A** buttons below the backpack inventory keep hotbar, offhand and worn armour during player deposit.
+  They use the same saved player settings as the standalone terminal. The open backpack's own slot and equipment
+  vanilla refuses to remove remain protected even when these toggles are disabled.
+- The left control rail includes a real **armour/offhand HUD**: four armour slots and an offhand slot, with vanilla
+  equipment restrictions and empty-slot outlines. Its card is included in minimum-window fitting.
 - Full terminal layout: **nine columns and ten rows** of network items by default, search beside the title,
   detached left control rail and right scrollbar, a status row, then a real 3×3 crafting grid and result in their
   own well. The terminal's height is independent of the backpack and centers beside it. The backpack provides
   the player's inventory; the terminal does not duplicate it.
+- **Tool Link workstation tabs** sit below the scrollbar, with Crafting first. Vanilla stations open their native
+  controls in the crafting well while the backpack, network grid and search remain open. Tall pages scroll;
+  recipe selection, anvil names, enchanting, beacon controls and station XP claims retain their server rules.
+  Extra station tabs page through a bounded rail. Selecting Crafting, closing the tab or losing the link releases
+  temporary station inputs through the native menu; the backpack upgrade's crafting grid remains persistent.
+  Modded stations use the existing native-screen fallback and its reach limit (§4.10).
 - Resize from the bottom-left grip, growing away from the backpack. The size button cycles columns; Shift cycles
   rows. Both dimensions are stored **on the upgrade**, so different packs can keep different layouts. The shared
   terminal limits are 9–16 columns and 3–12 rows, fitted to the available screen space including both rails.
@@ -1306,7 +1317,7 @@ into your inventory. Click while carrying something to deposit it instead, inclu
 Place ingredients into the nine real crafting slots and take the result normally; Shift-crafting is bounded
 by Core's repeat limit. Inputs persist on the upgrade when the window closes or the upgrade is removed.
 Automatic refill draws matching ingredients from the linked network while crafting; its toggle, explicit
-refill, clear-to-network and matching-result cycle controls sit beside the grid. Clear keeps inputs that the
+refill, clear-to-network and matching-result cycle controls sit beside the grid and in the left rail. Clear keeps inputs that the
 network cannot accept. Search and reversible Name/Count/Mod sorting use the full terminal's client view.
 
 - **The network grid is not made of slots**, the same decision the terminal's grid made and for the same

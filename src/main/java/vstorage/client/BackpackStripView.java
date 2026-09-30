@@ -27,6 +27,15 @@ public final class BackpackStripView {
     private static String reasonKey = "";
     private static long revision = Long.MIN_VALUE;
     private static boolean synced;
+    private static vstorage.settings.KeepList keepList = vstorage.settings.KeepList.DEFAULT;
+
+    public static vstorage.settings.KeepList keepList() {
+        return keepList;
+    }
+
+    public static void applyKeepList(vstorage.settings.KeepList settings) {
+        keepList = settings;
+    }
 
     /**
      * The strip's search text, handed to the terminal when the player swaps to it.
@@ -58,6 +67,7 @@ public final class BackpackStripView {
         reasonKey = "";
         revision = Long.MIN_VALUE;
         synced = false;
+        keepList = vstorage.settings.KeepList.DEFAULT;
     }
 
     public static List<NetworkItemEntry> entries() {

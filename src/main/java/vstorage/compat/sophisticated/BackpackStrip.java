@@ -64,6 +64,9 @@ public final class BackpackStrip {
 
         /** Whether the pack's own settings claim this slot, i.e. it is a memory slot with a remembered item. */
         boolean kept(int slot);
+
+        /** Includes the open storage item and any equipment vanilla refuses to let the player remove. */
+        default boolean keepsPlayerSlot(int slot) { return false; }
     }
 
     /**
@@ -99,11 +102,11 @@ public final class BackpackStrip {
 
         boolean mutated = switch (payload.action()) {
             case REFRESH -> false;
-            case REFILL_GRID, CLEAR_GRID -> false; // Handled by the authenticated upgrade container before here.
+            case REFILL_GRID, CLEAR_GRID, KEEP_SETTINGS -> false; // Handled by the authenticated upgrade before here.
             case WITHDRAW, WITHDRAW_CARRIED -> withdraw(player, networkLevel, data, network, payload);
             case DEPOSIT_CARRIED -> depositCarried(player, networkLevel, data, network);
             case DEPOSIT_BACKPACK -> depositBag(player, networkLevel, data, network, bag);
-            case DEPOSIT_PLAYER -> depositPlayer(player, networkLevel, data, network);
+            case DEPOSIT_PLAYER -> depositPlayer(player, networkLevel, data, network, bag);
             case OPEN_TERMINAL -> {
                 // Opening a menu closes the backpack, which is the whole of §9.1's swap. Nothing is sent back:
                 // the terminal that is about to open does its own first sync, and a strip payload arriving for
@@ -274,12 +277,12 @@ public final class BackpackStrip {
 
     /** §7's quick deposit, unchanged: the player's own inventory minus the keep list. */
     private static boolean depositPlayer(
-            ServerPlayer player, ServerLevel level, NetworkGraphData data, int network) {
+            ServerPlayer player, ServerLevel level, NetworkGraphData data, int network, @Nullable Bag bag) {
         KeepList keep = player.getData(VSAttachments.KEEP_LIST.get());
         Inventory inventory = player.getInventory();
         boolean moved = false;
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            if (keep.keepsSlot(inventory, slot)) {
+            if (keep.keepsSlot(inventory, slot) || bag != null && bag.keepsPlayerSlot(slot)) {
                 continue;
             }
             ItemStack stack = inventory.getItem(slot);

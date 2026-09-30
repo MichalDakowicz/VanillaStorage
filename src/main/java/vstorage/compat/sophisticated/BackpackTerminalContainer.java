@@ -5,6 +5,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ArmorSlot;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerType;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.crafting.CraftingUpgradeContainer;
@@ -17,7 +23,7 @@ import vstorage.wireless.WirelessReach;
  * The menu-side half of the Backpack Terminal Upgrade (OVERVIEW §9.1).
  *
  * <p>Core's crafting container supplies nine persistent inputs, a real result slot, recipe handling and JEI's
- * crafting interface. Network entries remain virtual so menu sync stays bounded by ten crafting slots rather
+ * crafting interface. Network entries remain virtual so menu sync stays bounded by fifteen crafting/equipment slots rather
  * than the size of the network. Width and crafting preferences use Core's settings channel; network operations
  * use our authenticated payload path and recheck wireless reach on the server.
  */
@@ -25,6 +31,7 @@ public class BackpackTerminalContainer extends CraftingUpgradeContainer {
 
     private static final String COLUMNS = "columns";
     private static final String ROWS = "rows";
+    private @org.jspecify.annotations.Nullable BackpackWorkstationMenu workstations;
 
     public BackpackTerminalContainer(
             Player player,
@@ -32,6 +39,30 @@ public class BackpackTerminalContainer extends CraftingUpgradeContainer {
             CraftingUpgradeWrapper wrapper,
             UpgradeContainerType<CraftingUpgradeWrapper, CraftingUpgradeContainer> type) {
         super(player, upgradeContainerId, wrapper, type);
+        EquipmentSlot[] armour = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        Identifier[] outlines = {InventoryMenu.EMPTY_ARMOR_SLOT_HELMET, InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE,
+                InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS, InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS};
+        for (int i = 0; i < armour.length; i++) {
+            this.slots.add(new ArmorSlot(player.getInventory(), player, armour[i],
+                    armour[i].getIndex(Inventory.INVENTORY_SIZE), -2000, 0, outlines[i]));
+        }
+        this.slots.add(new Slot(player.getInventory(), Inventory.SLOT_OFFHAND, -2000, 0) {
+            @Override
+            public void setByPlayer(ItemStack stack, ItemStack previous) {
+                player.onEquipItem(EquipmentSlot.OFFHAND, previous, stack);
+                super.setByPlayer(stack, previous);
+            }
+
+            @Override
+            public Identifier getNoItemIcon() {
+                return InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD;
+            }
+        });
+    }
+
+    @Override
+    public boolean mergeIntoStorageFirst(Slot slot) {
+        return !(slot.container instanceof Inventory) && super.mergeIntoStorageFirst(slot);
     }
 
     @Override
@@ -68,6 +99,22 @@ public class BackpackTerminalContainer extends CraftingUpgradeContainer {
 
     public int rows() {
         return this.getUpgradeWrapper().rows();
+    }
+
+    /** Lazy because Core constructs an upgrade container before its owner becomes the player's open menu. */
+    @org.jspecify.annotations.Nullable BackpackWorkstationMenu workstations(net.minecraft.world.inventory.AbstractContainerMenu owner) {
+        var link = this.getUpgradeWrapper().link();
+        if (link == null) {
+            return null;
+        }
+        if (this.workstations != null && !this.workstations.linkedTo(link)) {
+            if (this.getPlayer() instanceof ServerPlayer player) this.workstations.closeStationPage(player);
+            this.workstations = null;
+        }
+        if (this.workstations == null) {
+            this.workstations = new BackpackWorkstationMenu(owner, this, link);
+        }
+        return this.workstations;
     }
 
     /** Send both axes together so dragging the full terminal's grip does not reopen the backpack menu. */

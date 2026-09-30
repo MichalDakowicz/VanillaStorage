@@ -101,8 +101,11 @@ public final class StationBankView {
 
     private static void onScreenInit(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
-        if (net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof vstorage.client.screen.TerminalScreen) {
-            // Nested vanilla station screen belongs to the terminal page; terminal owns its Claim XP control.
+        var minecraft = net.minecraft.client.Minecraft.getInstance();
+        if (minecraft.gui.screen() instanceof vstorage.client.screen.TerminalScreen
+                || minecraft.player != null && vstorage.compat.sophisticated.SophisticatedSupport.ownsTerminal(
+                        minecraft.player, minecraft.player.containerMenu.containerId)) {
+            // Nested native pages belong to their terminal host; that host owns its Claim XP control.
             return;
         }
         if (!active || !(screen instanceof AbstractContainerScreen<?> container)) {

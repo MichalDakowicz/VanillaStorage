@@ -145,6 +145,11 @@ public final class StationSession {
         revoke(player);
     }
 
+    /** A backpack host closing for a modded native station must not revoke the new station's reach grant. */
+    public static void keepAcrossMenuSwitch(ServerPlayer player) {
+        SKIP_NEXT_CLOSE.add(player.getUUID());
+    }
+
     /**
      * Takes the granted reach back and forgets the session.
      *
