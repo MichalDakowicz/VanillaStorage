@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import mezz.jei.api.constants.RecipeTypes;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.RecipeIngredientRole;
@@ -27,6 +28,7 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 import vstorage.menu.TerminalMenu;
+import vstorage.client.screen.AutocraftTarget;
 import vstorage.network.payload.RecipeTransferPayload;
 
 /**
@@ -46,6 +48,9 @@ import vstorage.network.payload.RecipeTransferPayload;
  * <p>With no materials for a slot, JEI is told <em>which</em> slot is short rather than "cannot transfer": a
  * transfer that fails should point at the ingredient you are missing, which is usually the only thing you
  * wanted to know.
+ *
+ * <p>In Craft mode the same button selects an autocrafting preview instead. That path needs only the recipe's
+ * output and id; ingredients and sub-recipes are resolved by the server planner rather than this grid fill.
  */
 public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalMenu, RecipeHolder<CraftingRecipe>> {
     private final IRecipeTransferHandlerHelper helper;
@@ -78,12 +83,37 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
             Player player,
             boolean maxTransfer,
             boolean doTransfer) {
+        AutocraftTarget target = VSJeiPlugin.autocraftTarget(menu);
+        if (target != null && target.autocraftActive()) {
+            return this.transferAutocraft(target, recipe, recipeSlots, doTransfer);
+        }
         if (!menu.hasCraftingGrid()) {
             return this.helper.createUserErrorWithTooltip(
                     Component.translatable("gui.vstorage.jei.needs_crafting_terminal"));
         }
 
         return this.transfer(menu.containerId, availability(menu, player), recipe, recipeSlots, maxTransfer, doTransfer);
+    }
+
+    /** Plans the selected output without claiming any inputs from the physical crafting grid. */
+    public @Nullable IRecipeTransferError transferAutocraft(AutocraftTarget target,
+            RecipeHolder<CraftingRecipe> recipe, IRecipeSlotsView recipeSlots, boolean doTransfer) {
+        ItemStack output = recipeSlots.getSlotViews(RecipeIngredientRole.OUTPUT).stream()
+                .map(IRecipeSlotView::getDisplayedItemStack).flatMap(Optional::stream)
+                .filter(stack -> !stack.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
+        if (output.isEmpty()) {
+            return this.helper.createUserErrorWithTooltip(Component.translatable("gui.vstorage.jei.no_output"));
+        }
+        if (doTransfer) {
+            target.requestAutocraft(ItemResource.of(output), recipe.id().identifier());
+            return null;
+        }
+        return new IRecipeTransferError() {
+            @Override public Type getType() { return Type.COSMETIC; }
+            @Override public void getTooltip(ITooltipBuilder tooltip) {
+                tooltip.add(Component.translatable("gui.vstorage.jei.autocraft"));
+            }
+        };
     }
 
     /** Shared recipe placement for both terminal hosts; the host supplies its authenticated material view. */

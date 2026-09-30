@@ -86,6 +86,7 @@ public final class VSGameTests {
         TESTS.register("moving_a_kept_stack_clears_it", () -> VSGameTests::movingAKeptStackClearsIt);
         TESTS.register("backpack_upgrade_slots", () -> VSGameTests::backpackUpgradeSlots);
         TESTS.register("workstation_planner_gates", () -> VSGameTests::workstationPlannerGates);
+        TESTS.register("autocraft_without_grid_items", () -> VSGameTests::autocraftWithoutGridItems);
         TESTS.register("workstation_instant_steps", () -> VSGameTests::workstationInstantSteps);
         TESTS.register("workstation_cooking_chain", () -> VSGameTests::workstationCookingChain);
         TESTS.register("workstation_interrupted_cooking", () -> VSGameTests::workstationInterruptedCooking);
@@ -115,6 +116,71 @@ public final class VSGameTests {
     private static final BlockPos CRAFT_BENCH = new BlockPos(1, 1, 2);
     private static final BlockPos CRAFT_LINK = new BlockPos(2, 1, 2);
     private static final BlockPos CRAFT_STATION = new BlockPos(2, 1, 3);
+
+    /** A recipe-viewer selection previews and crafts a missing output without a physical crafting grid. */
+    private static void autocraftWithoutGridItems(GameTestHelper helper) {
+        WirelessSession session = openWireless(helper, CRAFT_CHEST);
+        if (session == null) return;
+        ServerLevel level = helper.getLevel();
+        NetworkGraphData data = NetworkGraphData.get(level);
+        helper.setBlock(CRAFT_BENCH, VSBlocks.ARTISAN_BENCH.get());
+        var bench = (vstorage.block.entity.ArtisanBenchBlockEntity)
+                level.getBlockEntity(helper.absolutePos(CRAFT_BENCH));
+        bench.upgradeSlots().setItem(vstorage.crafting.CraftingUpgrade.SUB_RECIPE.ordinal(),
+                new ItemStack(VSItems.upgrade(vstorage.crafting.CraftingUpgrade.SUB_RECIPE).get()));
+        fill(helper, CRAFT_CHEST, Items.OAK_LOG, 2);
+        data.flushPendingUpdates();
+        long link = helper.absolutePos(new BlockPos(3, 1, 1)).asLong();
+        data.index().refresh(level, link, data.clusters().membersOf(link));
+
+        var answers = new vstorage.network.payload.CraftPlanPayload[1];
+        ServerPlayer player = session.player();
+        player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(level.getServer(),
+                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND), player,
+                net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                        && custom.payload() instanceof vstorage.network.payload.CraftPlanPayload plan) {
+                    answers[0] = plan;
+                }
+            }
+        };
+        TerminalMenu menu = session.menu();
+        if (menu.hasCraftingGrid()) {
+            helper.fail("setup: the recipe-viewer host unexpectedly has a crafting grid");
+            return;
+        }
+        var resource = ItemResource.of(Items.CHEST);
+        var recipe = net.minecraft.resources.Identifier.withDefaultNamespace("chest");
+        menu.requestCraftPlan(resource, recipe);
+        var selection = java.util.Objects.requireNonNull(menu.takeCraftSelection());
+        menu.handle(new vstorage.network.payload.CraftQueryPayload(menu.containerId, selection.resource(), 1,
+                selection.resource(), selection.recipe(), false));
+        var answer = answers[0];
+        int network = data.networkAt(helper.absolutePos(CRAFT_BENCH));
+        if (answer == null || !answer.isComplete() || answer.rows().isEmpty()
+                || !recipe.equals(answer.rows().getFirst().recipe())) {
+            helper.fail("the selected chest recipe did not produce a complete preview from logs");
+            return;
+        }
+        if (countIn(helper, CRAFT_CHEST, Items.OAK_LOG) != 2
+                || countIn(helper, CRAFT_CHEST, Items.CHEST) != 0 || !data.jobs().jobsOn(data, network).isEmpty()) {
+            helper.fail("opening the preview moved ingredients or started a job");
+            return;
+        }
+        menu.handle(new vstorage.network.payload.CraftStartPayload(menu.containerId, resource, 1, false));
+        if (data.jobs().jobsOn(data, network).size() != 1) {
+            helper.fail("pressing Craft did not queue the selected recipe");
+            return;
+        }
+        long tick = level.getGameTime();
+        for (int step = 0; step < 4; step++) data.jobs().tick(level, data, tick + step * 20);
+        if (countIn(helper, CRAFT_CHEST, Items.CHEST) != 1 || countIn(helper, CRAFT_CHEST, Items.OAK_LOG) != 0) {
+            helper.fail("autocrafting did not produce exactly one chest from two logs");
+            return;
+        }
+        helper.succeed();
+    }
 
     /** The original bug is visible without a job: linked station recipes were never in the planner's index. */
     private static void workstationPlannerGates(GameTestHelper helper) {

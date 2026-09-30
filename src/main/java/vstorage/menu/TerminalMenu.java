@@ -205,6 +205,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** The last plan the server answered with, or null. Held here so it survives the screen being rebuilt. */
     private @Nullable CraftPlanPayload plan;
 
+    /** Kept on the menu because returning from JEI rebuilds the host screen and its planner. */
+    public record CraftSelection(ItemResource resource, Identifier recipe) {}
+
+    private @Nullable CraftSelection pendingCraftSelection;
+
     /**
      * Whether this menu was opened from a Wireless Terminal rather than from a block (§4.11).
      *
@@ -685,6 +690,18 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     public void applyPlan(@Nullable CraftPlanPayload plan) {
         this.plan = plan;
+    }
+
+    public void requestCraftPlan(ItemResource resource, Identifier recipe) {
+        if (!resource.isEmpty()) {
+            this.pendingCraftSelection = new CraftSelection(resource, recipe);
+        }
+    }
+
+    public @Nullable CraftSelection takeCraftSelection() {
+        CraftSelection selection = this.pendingCraftSelection;
+        this.pendingCraftSelection = null;
+        return selection;
     }
 
     /** The reserve break awaiting confirmation, or {@code null}. */
