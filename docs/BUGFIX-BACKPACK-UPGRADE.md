@@ -94,7 +94,8 @@ on the host rail; nested station screens do not add a second offscreen claim but
 
 The server tracks only open delegated pages, returns station inputs on tab/menu close or invalidation, and clears
 tracking on server stop. Closing a page preserves the host cursor and the upgrade's persistent crafting grid.
-Station lists are requested when the tab opens, without periodic network walks. Modded native screens retain
+Station lists are requested once the opened tab receives an online snapshot, and again after each recovery,
+without periodic network walks. Modded native screens retain
 their existing reach-limited fallback, preserving cursor and reach grant across the host menu switch.
 
 Installed-backpack checks cover real helmet equipping, default and disabled H/O/A deposits, binding curse,
@@ -102,3 +103,51 @@ stale menu ids, owner-slot protection, native stonecutter selection/output, forg
 conservation on page close, station removal and rejection after tab close. Headless tests do not verify visual
 placement or client gesture routing. Restart the dev client and check station tabs, recipe controls, H/O/A,
 equipment pickup/equip and left-window resizing; close/reopen the tab while a station holds ingredients.
+
+## Two-row workstation rail and online recovery
+
+The workstation shortcuts now fill two rows of three native-size tiles. Crafting stays first; five stations fit
+without paging, while larger lists reserve the final tile for four-station pages. Next-page clicks and wheel
+scrolling use aligned offsets, including after the station list shrinks. Screen fitting reserves the full rail
+width so its second and third columns cannot cover the backpack's upgrade slots.
+
+Opening the tab waits for an online network snapshot before asking for stations. Losing connection clears the
+shortcuts, and every transition back online requests a fresh list once. This also covers opening the backpack
+while the network is unavailable. The existing item poll now compares the client's known status as well as its
+item revision, so recovery cannot be suppressed by an unchanged item list. REFRESH uses its previously unused
+amount field to send the known status; the payload's wire shape stays unchanged.
+
+Game-free regressions cover reaching every station across complete and partial pages, wrapping, shorter lists,
+wheel bounds, exactly two rows and screen fitting. The installed-backpack test also checks idle poll silence,
+status-only refresh, losing/regaining wireless reach and requesting stations after recovery. Visual client
+validation remains pending: open offline, restore the system, then check automatic tabs and both shortcut rows.
+
+## JEI transfer, normal crafting-terminal controls and furnace XP
+
+The backpack previously inherited Core's JEI transfer, which only searches real backpack/player slots. The
+network-aware handler now fills the upgrade's persistent 3×3 using existing inputs, unlocked local slots and
+network resources. It stages whole recipe sets, preserves components, handles shaped placement and max transfer,
+selects the requested matching result and returns old inputs safely. Returns bypass configured void sinks.
+JEI uses exact owner menu classes, so optional AFTER ordering places this handler after Sophisticated's plugins;
+when our upgrade is closed, it delegates to Core's ordinary handler. Virtual grid and planner rows expose R/U
+identities and the full window is included in JEI exclusion areas.
+
+The side controls now include the normal terminal's Artisan Bench Craft mode and its existing planner, plus
+help, sort, size, deposit, swap, refill, clear, auto-refill, output destination and previous/next matching result.
+Crafting controls occupy two columns beside the scrollbar; the crafting well contains real slots and output.
+The Craft button appears/disappears with the linked bench even if item counts do not change. Workstation pages
+retain their two-row shortcuts and XP claim control.
+
+Furnace, smoker and blast-furnace banks use vanilla's earned-smelting ledger. Vanilla's public XP pop method
+does not clear that ledger, and its award-and-clear method spawns XP at the player; combining them would pay
+twice. An access transformer exposes the ledger so it can be banked and retired once, preserving vanilla
+rounding and recipe awards. Collection follows opening, native output changes, output pickup and claiming;
+there is no added furnace ticker. Claims collect earned XP even after hoppers removed output, recheck reach
+and adoption, and cannot pay an empty ledger twice. Full-bank overflow remains as XP beside the station.
+
+Installed-mod regressions cover shaped network transfer, max transfer, failed/stale requests, protected owner
+slots, Craft-button metadata and a real Artisan Bench plan; ten genuinely smelted ingots bank seven XP, output
+pickup does not pay twice, output sync updates the bank, repeated claims pay once, and full-bank overflow remains
+in the world. The ordinary world suite also verifies rollback insertion refuses a configured void sink while
+intentional deposits still honor it. Live client checks remain pending: JEI +/Shift+, R/U, Craft planner input,
+side controls, both workstation rows, offline-to-online recovery and furnace bank/claim display.

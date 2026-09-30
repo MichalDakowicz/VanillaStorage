@@ -141,4 +141,8 @@ public final class SophisticatedSupport {
     public static boolean ownsTerminal(Player player, int containerId) {
         return loaded() && SophisticatedHooks.ownsTerminal(player, containerId);
     }
+
+    public static void handleRecipeTransfer(ServerPlayer player, vstorage.network.payload.RecipeTransferPayload payload) {
+        if (loaded()) SophisticatedHooks.handleRecipeTransfer(player, payload);
+    }
 }

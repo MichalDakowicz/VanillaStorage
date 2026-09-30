@@ -50,7 +50,7 @@ class BackpackTerminalLayoutTest {
     @Test
     void minimumMustFitCompleteCardAndBothDetachedRails() {
         int right = TerminalGeometry.panelWidth(TerminalLayout.MIN_COLUMNS)
-                + BackpackTerminalLayout.LEFT_RAIL + BackpackTerminalLayout.RAIL + BackpackTerminalLayout.MARGIN;
+                + BackpackTerminalLayout.LEFT_RAIL + BackpackTerminalLayout.RIGHT_RAIL + BackpackTerminalLayout.MARGIN;
         int height = BackpackTerminalLayout.MIN_HEIGHT
                 + 2 * BackpackTerminalLayout.MARGIN;
         assertTrue(BackpackTerminalLayout.fit(right, height, 0, 176, 0, 0).fits());

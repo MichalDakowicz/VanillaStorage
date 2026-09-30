@@ -34,13 +34,15 @@ import vstorage.network.sync.NetworkItemEntry;
  * @param status    the network's own status, so an empty list can say whether the network is inert or just empty
  * @param revision  the index version this list was built from; the client sends it back on its next poll
  * @param entries   the whole list, unordered and unfiltered — sorting and search are the client's (§10)
+ * @param canCraft  whether a linked, enabled Artisan Bench makes the normal Craft mode available
  */
 public record StripSyncPayload(
         boolean connected,
         String reasonKey,
         NetworkStatus status,
         long revision,
-        List<NetworkItemEntry> entries)
+        List<NetworkItemEntry> entries,
+        boolean canCraft)
         implements CustomPacketPayload {
 
     public static final Type<StripSyncPayload> TYPE = new Type<>(VanillaStorage.id("strip_sync"));
@@ -57,7 +59,14 @@ public record StripSyncPayload(
                     StripSyncPayload::revision,
                     NetworkItemEntry.STREAM_CODEC.apply(ByteBufCodecs.list()),
                     StripSyncPayload::entries,
+                    ByteBufCodecs.BOOL,
+                    StripSyncPayload::canCraft,
                     StripSyncPayload::new);
+
+    public StripSyncPayload(boolean connected, String reasonKey, NetworkStatus status, long revision,
+            List<NetworkItemEntry> entries) {
+        this(connected, reasonKey, status, revision, entries, false);
+    }
 
     /** A refusal: no list, one sentence, and the reach state that produced it. */
     public static StripSyncPayload refused(String reasonKey) {

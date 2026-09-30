@@ -2009,3 +2009,36 @@ Verified against cached Minecraft 26.2 sources and Sophisticated Core's `26.2` s
   children on close and adds them on open. `StorageScreenBase.mouseDragged` first tests each root child's
   `isMouseOver`; the root input listener must retain dragging outside its original bounds and forward release
   to its focused tab.
+
+## 54. Backpack JEI transfer and furnace smelting XP banking
+
+Verified against Minecraft 26.2 cached sources, Sophisticated's `26.2` source and the installed Core jar,
+JEI's `26.2` source, and FancyModLoader's `ModList` source:
+
+- JEI `RecipeTransferManager.getHandler` looks up the exact container class and recipe type; it does not walk
+  menu superclasses. `RecipeTransferRegistration.addRecipeTransferHandler` replaces that table cell. GUI
+  container handlers instead match `registeredClass.isInstance(screen)` and accumulate handlers, so a Core
+  `StorageScreenBase<?>` GUI handler augments Backpack/Storage handlers without replacing them.
+- `RecipeTransferPayload` adds the selected recipe id and `StripSyncPayload` adds Craft availability. The
+  payload registrar protocol is now version `2`, so older peers cannot negotiate incompatible record codecs.
+- `ForgePluginFinder` scans `ModList.getAllScanData()` in order; FML builds that list from its sorted mod list.
+  Optional `ordering="AFTER"` dependencies therefore make our handler register after Sophisticated's. Core's
+  `JeiCraftingContainerRecipeTransferHandlerBase<C, R>` constructor takes `(IRecipeTransferHandlerHelper,
+  IStackHelper)` and supplies the normal transfer path for open/first crafting upgrades.
+- `Ingredient.test(ItemStack)` evaluates concrete stacks, including NeoForge custom/component ingredients.
+  Transfer budgets must retain `ItemResource` components instead of choosing a bare Item that may not exist
+  with default components. Core `CraftingUpgradeContainer.setRecipeUsed(ResourceKey<Recipe<?>>)` selects an
+  already-matching result; `RecipeHolder.id().identifier()` supplies the requested id.
+- `AbstractFurnaceBlockEntity.recipesUsed` is a private
+  `Reference2IntOpenHashMap<ResourceKey<Recipe<?>>>`, incremented by `setRecipeUsed` after each real smelt.
+  `getRecipesToAwardAndPopExperience(ServerLevel, Vec3)` creates XP but does **not** clear it.
+  `awardUsedRecipesAndPopExperience(ServerPlayer)` invokes that method at the player's level/position, awards
+  recipes and criteria, then clears the ledger. `FurnaceResultSlot.checkTakeAchievements` calls the latter
+  **before** `EventHooks.firePlayerSmeltedEvent`, so that event is too late to intercept the earned ledger.
+- Vanilla cooking XP is `floor(smeltCount * recipe.experience())`, plus one with probability equal to the
+  fractional part. `ExperienceOrb.award` may merge into existing orbs without an entity-join event, so furnace
+  banking uses the ledger directly rather than relocating/catching its award orbs. A narrow access transformer
+  exposes `recipesUsed`; collecting and retiring it once avoids duplicate payouts. Overflow uses vanilla orbs.
+- `ContainerListener.slotChanged(AbstractContainerMenu, int, ItemStack)` reports already-required menu slot
+  changes; furnace output is slot 2. `addSlotListener` lets remote furnace menus collect on output changes
+  without a new block ticker. The listener checks that its captured remote session is still selected.

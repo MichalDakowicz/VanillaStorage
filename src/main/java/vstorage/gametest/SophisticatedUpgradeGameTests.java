@@ -219,6 +219,7 @@ final class SophisticatedUpgradeGameTests {
                     + ", result=" + crafting.getSlots().get(9).getItem());
             return;
         }
+        recipeTransfer(helper, player, menu, crafting, chest, storageLink);
         equipmentAndKeepList(helper, player, menu, crafting);
         workstation(helper, player, menu, crafting, chest, storageLink);
         helper.succeed();
@@ -270,6 +271,7 @@ final class SophisticatedUpgradeGameTests {
         data.index().refresh(level, storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
         long stationPos = helper.absolutePos(new BlockPos(1, 1, 3)).asLong();
         var page = SophisticatedSupport.workstationMenu(player, menu.containerId).orElseThrow();
+        refreshAfterRecovery(helper, player, menu, linkOf(crafting), data.index().version());
         if (SophisticatedSupport.workstationMenu(player, menu.containerId + 1).isPresent())
             helper.fail("stale backpack id resolved a workstation delegate");
         page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
@@ -317,6 +319,7 @@ final class SophisticatedUpgradeGameTests {
         for (int tick = 0; tick < 20; tick++) page.tickInlineStation();
         if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 3)
             helper.fail("broken workstation page did not close and return its input");
+        furnaceXp(helper, player, menu, crafting, stationPos);
         crafting.setIsOpen(false);
         if (SophisticatedSupport.workstationMenu(player, menu.containerId).isPresent())
             helper.fail("a closed backpack tab accepted workstation actions");
@@ -325,6 +328,204 @@ final class SophisticatedUpgradeGameTests {
     private static BackpackTerminalContainer terminal(StorageContainerMenuBase<?> menu) {
         return (BackpackTerminalContainer) menu.getUpgradeContainers().values().stream()
                 .filter(BackpackTerminalContainer.class::isInstance).findFirst().orElseThrow();
+    }
+
+    private static void recipeTransfer(GameTestHelper helper, ServerPlayer player, StorageContainerMenuBase<?> menu,
+            BackpackTerminalContainer crafting, ChestBlockEntity chest, BlockPos storageLink) {
+        for (int i = 1; i < 36; i++) player.getInventory().setItem(i, ItemStack.EMPTY);
+        chest.clearContent();
+        chest.setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+        crafting.getSlots().get(8).set(new ItemStack(Items.DIRT, 2));
+        var data = NetworkGraphData.get(helper.getLevel());
+        data.index().refresh(helper.getLevel(), storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        var wanted = new java.util.ArrayList<ItemResource>(java.util.Collections.nCopies(9, ItemResource.EMPTY));
+        for (int i : new int[]{0, 1, 3, 4}) wanted.set(i, ItemResource.of(Items.OAK_PLANKS));
+        var transfer = new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false,
+                "minecraft:crafting_table");
+        SophisticatedSupport.handleRecipeTransfer(player, new vstorage.network.payload.RecipeTransferPayload(
+                menu.containerId + 1, wanted, false));
+        if (chest.getItem(0).getCount() != 8 || !crafting.getSlots().get(8).getItem().is(Items.DIRT))
+            helper.fail("stale JEI transfer changed backpack inputs or network items");
+        SophisticatedSupport.handleRecipeTransfer(player, transfer);
+        if (chest.getItem(0).getCount() != 4 || player.getInventory().countItem(Items.DIRT) != 2
+                || !crafting.getSlots().get(8).getItem().isEmpty()
+                || !crafting.getSlots().get(9).getItem().is(Items.CRAFTING_TABLE))
+            helper.fail("JEI network transfer did not replace old inputs and resolve a shaped recipe");
+        // Max transfer counts the existing grid too, then stops at two complete sets without creating items.
+        SophisticatedSupport.handleRecipeTransfer(player, new vstorage.network.payload.RecipeTransferPayload(
+                menu.containerId, wanted, true, "minecraft:crafting_table"));
+        for (int i : new int[]{0, 1, 3, 4}) if (crafting.getSlots().get(i).getItem().getCount() != 2)
+            helper.fail("JEI max transfer did not fill two complete shaped recipe sets");
+        if (!chest.getItem(0).isEmpty()) helper.fail("JEI max transfer left an available complete recipe behind");
+        var before = crafting.getSlots().subList(0, 9).stream().map(slot -> slot.getItem().copy()).toList();
+        var impossible = new java.util.ArrayList<>(wanted);
+        impossible.set(4, ItemResource.of(Items.DIAMOND));
+        SophisticatedSupport.handleRecipeTransfer(player,
+                new vstorage.network.payload.RecipeTransferPayload(menu.containerId, impossible, false));
+        for (int i = 0; i < 9; i++) if (!ItemStack.matches(before.get(i), crafting.getSlots().get(i).getItem()))
+            helper.fail("failed JEI transfer replaced or lost persistent inputs");
+        var locked = new java.util.ArrayList<ItemResource>(java.util.Collections.nCopies(9, ItemResource.EMPTY));
+        locked.set(0, ItemResource.of(player.getInventory().getItem(0)));
+        SophisticatedSupport.handleRecipeTransfer(player,
+                new vstorage.network.payload.RecipeTransferPayload(menu.containerId, locked, false));
+        if (player.getInventory().getItem(0).isEmpty()) helper.fail("JEI transfer consumed the locked owner backpack");
+        SophisticatedSupport.handleStrip(player, new StripActionPayload(StripActionPayload.Action.CLEAR_GRID,
+                ItemResource.EMPTY, 0, false, Long.MIN_VALUE));
+        chest.clearContent();
+        var namedLog = new ItemStack(Items.OAK_LOG);
+        namedLog.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("JEI component fixture"));
+        chest.setItem(0, namedLog.copy());
+        data.index().refresh(helper.getLevel(), storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        var componentRecipe = new java.util.ArrayList<ItemResource>(java.util.Collections.nCopies(9, ItemResource.EMPTY));
+        componentRecipe.set(0, ItemResource.of(namedLog));
+        SophisticatedSupport.handleRecipeTransfer(player, new vstorage.network.payload.RecipeTransferPayload(
+                menu.containerId, componentRecipe, false, "minecraft:oak_planks"));
+        if (!ItemStack.matches(crafting.getSlots().getFirst().getItem(), namedLog)
+                || !chest.getItem(0).isEmpty() || !crafting.getSlots().get(9).getItem().is(Items.OAK_PLANKS))
+            helper.fail("JEI transfer stripped components or requested a nonexistent default-component ingredient");
+        SophisticatedSupport.handleStrip(player, new StripActionPayload(StripActionPayload.Action.CLEAR_GRID,
+                ItemResource.EMPTY, 0, false, Long.MIN_VALUE));
+    }
+
+    private static void furnaceXp(GameTestHelper helper, ServerPlayer player, StorageContainerMenuBase<?> menu,
+            BackpackTerminalContainer crafting, long stationPos) {
+        var level = helper.getLevel();
+        var data = NetworkGraphData.get(level);
+        BlockPos furnacePos = BlockPos.of(stationPos);
+        long toolLink = helper.absolutePos(new BlockPos(1, 1, 2)).asLong();
+        helper.setBlock(new BlockPos(1, 1, 3), Blocks.FURNACE);
+        var furnace = (net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity) level.getBlockEntity(furnacePos);
+        furnace.setItem(0, new ItemStack(Items.IRON_ORE, 10));
+        furnace.setItem(1, new ItemStack(Items.COAL, 2));
+        for (int i = 0; i < 2200; i++) net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity.serverTick(
+                level, furnacePos, level.getBlockState(furnacePos), furnace);
+        if (furnace.getItem(2).getCount() != 10) helper.fail("setup: furnace did not smelt ten iron ingots");
+        int originalXp = player.totalExperience;
+        var page = SophisticatedSupport.workstationMenu(player, menu.containerId).orElseThrow();
+        page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.OPEN, stationPos));
+        if (!(page.inlineStation() instanceof net.minecraft.world.inventory.FurnaceMenu)
+                || data.bankedXp(toolLink) != 7 || !furnace.recipesUsed.isEmpty()
+                || player.totalExperience != originalXp)
+            helper.fail("remote furnace open did not bank seven earned XP exactly once");
+        menu.setCarried(ItemStack.EMPTY);
+        page.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, stationPos, 2, 0,
+                ContainerInput.PICKUP));
+        if (!menu.getCarried().is(Items.IRON_INGOT) || menu.getCarried().getCount() != 10
+                || data.bankedXp(toolLink) != 7 || player.totalExperience != originalXp)
+            helper.fail("furnace result pickup lost output or paid banked XP twice");
+        vstorage.station.StationXp.claim(player);
+        vstorage.station.StationXp.claim(player);
+        if (data.bankedXp(toolLink) != 0 || player.totalExperience != originalXp + 7)
+            helper.fail("repeat furnace XP claim duplicated or lost experience");
+        // A claim harvests newly cooked XP too, even if automation already removed the output stack.
+        furnace.setItem(0, new ItemStack(Items.IRON_ORE, 10));
+        furnace.setItem(1, new ItemStack(Items.COAL, 2));
+        for (int i = 0; i < 2200; i++) net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity.serverTick(
+                level, furnacePos, level.getBlockState(furnacePos), furnace);
+        page.inlineStation().broadcastChanges();
+        if (data.bankedXp(toolLink) != 7 || !furnace.recipesUsed.isEmpty())
+            helper.fail("furnace output sync did not refresh its XP bank without polling");
+        furnace.setItem(2, ItemStack.EMPTY);
+        vstorage.station.StationXp.claim(player);
+        if (data.bankedXp(toolLink) != 0 || !furnace.recipesUsed.isEmpty() || player.totalExperience != originalXp + 14)
+            helper.fail("XP claim missed furnace ledger after output was removed by automation");
+        furnace.setItem(0, new ItemStack(Items.IRON_ORE, 10));
+        furnace.setItem(1, new ItemStack(Items.COAL, 2));
+        for (int i = 0; i < 2200; i++) net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity.serverTick(
+                level, furnacePos, level.getBlockState(furnacePos), furnace);
+        furnace.setItem(2, ItemStack.EMPTY);
+        if (furnace.recipesUsed.isEmpty()) helper.fail("setup: automated extraction did not leave earned furnace XP");
+        vstorage.station.StationXp.claim(player);
+        if (data.bankedXp(toolLink) != 0 || !furnace.recipesUsed.isEmpty() || player.totalExperience != originalXp + 21)
+            helper.fail("XP claim did not harvest the real furnace ledger after automated output extraction");
+        int cap = vstorage.config.VSConfig.SERVER.xpBankCap.get();
+        data.bankXp(toolLink, cap);
+        furnace.setItem(0, new ItemStack(Items.IRON_ORE, 10));
+        furnace.setItem(1, new ItemStack(Items.COAL, 2));
+        for (int i = 0; i < 2200; i++) net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity.serverTick(
+                level, furnacePos, level.getBlockState(furnacePos), furnace);
+        vstorage.station.StationXp.send(player, data, toolLink);
+        int overflow = level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class,
+                new net.minecraft.world.phys.AABB(furnacePos).inflate(2)).stream()
+                .mapToInt(net.minecraft.world.entity.ExperienceOrb::getValue).sum();
+        if (data.bankedXp(toolLink) != cap || overflow != 7 || !furnace.recipesUsed.isEmpty())
+            helper.fail("full furnace XP bank did not preserve its seven-point overflow as real orbs");
+        page.closeStationPage(player);
+        vstorage.station.StationXp.claim(player);
+        if (data.bankedXp(toolLink) != cap) helper.fail("closed furnace session accepted an XP claim");
+        data.takeBankedXp(toolLink);
+    }
+
+    private static WirelessLink linkOf(BackpackTerminalContainer crafting) {
+        return java.util.Objects.requireNonNull(crafting.getUpgradeWrapper().link());
+    }
+
+    private static void refreshAfterRecovery(GameTestHelper helper, ServerPlayer player,
+            StorageContainerMenuBase<?> menu, WirelessLink link, long revision) {
+        var packets = new java.util.ArrayList<Packet<?>>();
+        var previousConnection = player.connection;
+        player.connection = new ServerGamePacketListenerImpl(helper.getLevel().getServer(),
+                new Connection(PacketFlow.SERVERBOUND), player,
+                CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(Packet<?> packet) { packets.add(packet); }
+        };
+        try {
+            SophisticatedSupport.handleStrip(player, StripActionPayload.refresh(revision,
+                    vstorage.network.graph.NetworkStatus.ACTIVE));
+            if (!packets.isEmpty()) helper.fail("unchanged online polling sent a redundant snapshot");
+            SophisticatedSupport.handleStrip(player, StripActionPayload.refresh(revision,
+                    vstorage.network.graph.NetworkStatus.INERT));
+            if (packets.size() != 1) helper.fail("online recovery with unchanged items did not send a snapshot");
+            packets.clear();
+            player.setPos(link.pos().getX() + 10000, link.pos().getY(), link.pos().getZ());
+            SophisticatedSupport.handleStrip(player, StripActionPayload.refresh(revision,
+                    vstorage.network.graph.NetworkStatus.ACTIVE));
+            if (packets.size() != 1) helper.fail("loss of wireless reach did not report offline state");
+            packets.clear();
+            player.setPos(link.pos().getX() + 0.5, link.pos().getY() + 1, link.pos().getZ() + 0.5);
+            SophisticatedSupport.handleStrip(player, StripActionPayload.refresh(Long.MIN_VALUE,
+                    vstorage.network.graph.NetworkStatus.INERT));
+            if (packets.size() != 1) helper.fail("wireless recovery did not send a fresh online snapshot");
+            var recovered = SophisticatedSupport.workstationMenu(player, menu.containerId).orElseThrow();
+            recovered.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.LIST, 0L));
+            if (packets.size() != 2) helper.fail("online backpack could not reload its workstation list");
+            helper.setBlock(new BlockPos(0, 1, 1), VSBlocks.ARTISAN_BENCH.get());
+            var data = NetworkGraphData.get(helper.getLevel());
+            data.flushPendingUpdates();
+            BlockPos storageLink = helper.absolutePos(new BlockPos(3, 1, 1));
+            var chest = (ChestBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(new BlockPos(3, 1, 2)));
+            chest.setItem(1, new ItemStack(Items.OAK_LOG));
+            // This fixture runs on tick zero; topology flush invalidates stock before the staggered scanner runs.
+            data.index().refresh(helper.getLevel(), storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+            packets.clear();
+            SophisticatedSupport.handleStrip(player, StripActionPayload.refresh(data.index().version(),
+                    vstorage.network.graph.NetworkStatus.ACTIVE, false));
+            if (packets.size() != 1 || !(packets.getFirst()
+                    instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket snapshot)
+                    || !(snapshot.payload() instanceof vstorage.network.payload.StripSyncPayload strip)
+                    || !strip.canCraft()) helper.fail("backpack did not report its linked Artisan Bench Craft control");
+            packets.clear();
+            recovered.handle(new vstorage.network.payload.CraftQueryPayload(menu.containerId,
+                    ItemResource.of(Items.OAK_PLANKS), 4, ItemResource.EMPTY, vstorage.network.sync.PlanEntry.NO_RECIPE, false));
+            if (packets.size() != 1 || !(packets.getFirst()
+                    instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket response)
+                    || !(response.payload() instanceof vstorage.network.payload.CraftPlanPayload plan)
+                    || !plan.isComplete()) helper.fail("backpack Craft control did not resolve an Artisan Bench plan: "
+                            + packets.stream().map(packet -> packet instanceof
+                                    net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                                    ? custom.payload().toString() : packet.getClass().getSimpleName()).toList()
+                            + " valid=" + recovered.stillValid(player) + " owner=" + menu.stillValid(player)
+                            + " anchor=" + recovered.pos() + " reach=" + WirelessReach.resolve(player.level(), link, player)
+                            + " stock=" + data.index().aggregate(data.wiring().linksIn(data.networkAt(recovered.pos()))));
+            helper.setBlock(new BlockPos(0, 1, 1), Blocks.AIR);
+            chest.setItem(1, ItemStack.EMPTY);
+            data.flushPendingUpdates();
+        } finally {
+            player.connection = previousConnection;
+        }
     }
 
     private static StripActionPayload action(StripActionPayload.Action action, int amount) {

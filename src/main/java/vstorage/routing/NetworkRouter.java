@@ -91,6 +91,12 @@ public final class NetworkRouter {
             ItemResource resource,
             int amount,
             boolean simulate) {
+        return insert(level, data, network, resource, amount, simulate, true);
+    }
+
+    /** Returns/rollback must reject even at a configured void sink; only intentional deposits may discard (§5.6). */
+    public static Result insert(ServerLevel level, NetworkGraphData data, int network, ItemResource resource,
+            int amount, boolean simulate, boolean allowVoid) {
         if (amount <= 0 || resource.isEmpty() || data.statusOf(network) != NetworkStatus.ACTIVE) {
             return Result.NOTHING;
         }
@@ -176,7 +182,7 @@ public final class NetworkRouter {
 
         int voided = 0;
         int leftover = amount - moved;
-        if (leftover > 0 && !voidSinks.isEmpty()) {
+        if (allowVoid && leftover > 0 && !voidSinks.isEmpty()) {
             // The only place in the mod that destroys an item, and only because a player ticked a box that
             // asked twice (§5.4). Everything else rejects.
             voided = leftover;

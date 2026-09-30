@@ -351,6 +351,16 @@ public final class VSGameTests {
             // §5.6: the only path that may void is an explicit Void Overflow cluster, and nothing here is one.
             helper.fail("a full network voided " + result.voided() + " cobblestone with no void sink on it");
         }
+        network.data().settings().setAuthored(network.linkPos(),
+                vstorage.settings.ClusterSettings.DEFAULT.withVoidOverflow(true));
+        var rollback = NetworkRouter.insert(level, network.data(), network.id(), ItemResource.of(Items.COBBLESTONE),
+                64, false, false);
+        if (rollback.moved() != 0 || rollback.voided() != 0)
+            helper.fail("an item return/rollback used a configured void sink instead of refusing");
+        var deposit = NetworkRouter.insert(level, network.data(), network.id(), ItemResource.of(Items.COBBLESTONE),
+                64, false);
+        if (deposit.moved() != 0 || deposit.voided() != 64)
+            helper.fail("intentional deposit stopped honoring configured void overflow");
         helper.succeed();
     }
 

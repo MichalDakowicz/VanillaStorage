@@ -36,6 +36,7 @@ import vstorage.client.BackpackStripView;
 import vstorage.client.screen.TerminalCell;
 import vstorage.client.screen.TerminalView;
 import vstorage.client.screen.SearchBridge;
+import vstorage.client.screen.PlannerOverlay;
 import vstorage.client.screen.VSPanel;
 import vstorage.config.VSConfig;
 import vstorage.menu.NetworkCraftingGrid;
@@ -43,6 +44,7 @@ import vstorage.network.graph.NetworkStatus;
 import vstorage.network.payload.StripActionPayload;
 import vstorage.registry.VSBlocks;
 import vstorage.settings.BackpackTerminalLayout;
+import vstorage.settings.BackpackStationTabs;
 import vstorage.settings.TerminalGeometry;
 import vstorage.settings.TerminalLayout;
 import vstorage.settings.KeepList;
@@ -96,15 +98,20 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     private final ItemColumn column;
     private final ScrollBar scrollbar;
     private final List<ButtonBase> rail = new ArrayList<>(5);
-    private final List<ButtonBase> craftingControls = new ArrayList<>(4);
+    private final List<ButtonBase> craftingControls = new ArrayList<>(6);
+    private final ButtonBase craftToggle;
+    private @Nullable PlannerOverlay planner;
+    private boolean craftMode;
+    private long plannerRevision = Long.MIN_VALUE;
     private final ResizeGrip grip;
     private final ButtonBase claimXp;
     private final List<ButtonBase> keepControls = new ArrayList<>(3);
-    private final List<ButtonBase> stationControls = new ArrayList<>(3);
+    private final List<ButtonBase> stationControls = new ArrayList<>(BackpackStationTabs.TILES);
     private @Nullable BackpackWorkstationMenu stationMenu;
     private @Nullable BackpackWorkstationPage stationPage;
     private boolean stationActive;
     private int stationOffset;
+    private boolean stationsOnline;
     private final Position nativePosition;
 
     private int columns = TerminalLayout.MIN_COLUMNS;
@@ -174,6 +181,15 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                     this.rebuild();
                 }, () -> false)));
         this.rail.add(this.addHideableChild(new WidthButton(this)));
+        this.craftToggle = this.addHideableChild(new TextButton(this,
+                () -> Component.translatable("gui.vstorage.craft.toggle.short"),
+                List.of(Component.translatable("gui.vstorage.craft.toggle")), shift -> {
+                    this.craftMode = !this.craftMode;
+                    this.search.setFocused(false);
+                    this.setFocused(null);
+                    if (!this.craftMode && this.planner != null) this.planner.close();
+                }, () -> this.craftMode));
+        this.rail.add(this.craftToggle);
         this.rail.add(this.addHideableChild(new TextButton(this, () -> Component.literal("↓"),
                 List.of(Component.translatable("gui.vstorage.strip.deposit"),
                         Component.translatable("gui.vstorage.strip.deposit.shift").withStyle(ChatFormatting.GRAY)),
@@ -204,8 +220,14 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         this.craftingControls.add(this.addHideableChild(new IconButton(this, new ItemStack(Items.REDSTONE_TORCH),
                 List.of(Component.translatable("gui.vstorage.strip.auto_refill")),
                 shift -> this.getContainer().setRefillCraftingGrid(!this.getContainer().shouldRefillCraftingGrid()))));
-        this.rail.add(this.craftingControls.get(2));
-        this.rail.add(this.craftingControls.get(3));
+        this.craftingControls.add(this.addHideableChild(new TextButton(this,
+                () -> Component.literal(this.getContainer().shouldShiftClickIntoStorage() ? "B" : "P"),
+                List.of(Component.translatable("gui.vstorage.strip.output_target")),
+                shift -> this.getContainer().setShiftClickIntoStorage(!this.getContainer().shouldShiftClickIntoStorage()),
+                () -> this.getContainer().shouldShiftClickIntoStorage())));
+        this.craftingControls.add(this.addHideableChild(new TextButton(this, () -> Component.literal("‹"),
+                List.of(Component.translatable("gui.vstorage.strip.recipe.previous")),
+                shift -> this.getContainer().selectPreviousCraftingResult(), () -> false)));
         this.claimXp = this.addHideableChild(new TextButton(this, () -> Component.literal("XP"),
                 List.of(Component.translatable("gui.vstorage.stations.claim.tooltip")),
                 shift -> ClientPacketDistributor.sendToServer(new vstorage.network.payload.StationClaimPayload()), () -> false));
@@ -218,8 +240,9 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                         case 0 -> "gui.vstorage.keep.hotbar"; case 1 -> "gui.vstorage.keep.offhand";
                         default -> "gui.vstorage.keep.armour";
                     })), shift -> this.toggleKeep(toggle), () -> this.kept(toggle))));
-            final int page = i;
-            this.stationControls.add(this.addHideableChild(new StationButton(this, page)));
+        }
+        for (int i = 0; i < BackpackStationTabs.TILES; i++) {
+            this.stationControls.add(this.addHideableChild(new StationButton(this, i)));
         }
         this.grip = this.addHideableChild(new ResizeGrip(this));
 
@@ -258,18 +281,18 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                 this.rows * CELL + TerminalGeometry.WELL_PAD * 2);
         this.craftingTop = this.y + TerminalGeometry.craftingTop(this.rows);
         for (int i = 0; i < this.craftingControls.size(); i++) {
-            this.craftingControls.get(i).setPosition(i < 2
-                    ? new Position(this.gridLeft() + NetworkCraftingGrid.GRID_BUTTONS_OFFSET_X,
-                            this.craftingTop + 9 + i * (BUTTON + 1))
-                    : new Position(this.bodyRight() + GAP, this.craftingTop + (i - 2) * (BUTTON + GAP)));
+            this.craftingControls.get(i).setPosition(new Position(this.bodyRight() + GAP + (1 + i % 2) * (BUTTON + GAP),
+                    gridTop + i / 2 * (BUTTON + GAP)));
         }
         for (int i = 0; i < this.rail.size(); i++) {
             this.rail.get(i).setPosition(new Position(this.x + TerminalGeometry.RAIL_LEFT, gridTop + i * (BUTTON + GAP)));
         }
-        this.claimXp.setPosition(new Position(this.x + TerminalGeometry.RAIL_LEFT, gridTop + 5 * (BUTTON + GAP)));
+        this.claimXp.setPosition(new Position(this.bodyRight() + GAP + BUTTON + GAP, gridTop));
+        for (int i = 0; i < this.stationControls.size(); i++) {
+            this.stationControls.get(i).setPosition(new Position(this.bodyRight() + GAP + BackpackStationTabs.x(i),
+                    this.craftingTop + BackpackStationTabs.y(i)));
+        }
         for (int i = 0; i < 3; i++) {
-            this.stationControls.get(i).setPosition(new Position(this.bodyRight() + GAP,
-                    this.craftingTop + i * (BUTTON + GAP)));
             this.keepControls.get(i).setPosition(new Position(this.screen.getLeftPos() + this.screen.getImageWidth()
                     - 3 * (BUTTON + GAP) + GAP + i * (BUTTON + GAP),
                     Math.min(this.screen.height - BUTTON - GAP,
@@ -417,8 +440,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
     private @Nullable StationEntry stationAt(int tile) {
         List<StationEntry> rows = this.stationRows();
-        this.stationOffset = Math.clamp(this.stationOffset, 0, Math.max(0, rows.size() - 1));
-        int index = this.stationOffset + tile - 1;
+        this.stationOffset = BackpackStationTabs.pageStart(rows.size(), this.stationOffset);
+        int index = BackpackStationTabs.stationIndex(tile, rows.size(), this.stationOffset);
         return index >= 0 && index < rows.size() ? rows.get(index) : null;
     }
 
@@ -433,7 +456,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             this.page = page;
             this.setOnClick(button -> {
                 if (this.more()) {
-                    this.tab.stationOffset = (this.tab.stationOffset + 1) % this.tab.stationRows().size();
+                    this.tab.stationOffset = BackpackStationTabs.nextPage(this.tab.stationRows().size(), this.tab.stationOffset);
                     return;
                 }
                 StationEntry station = this.tab.stationAt(this.page);
@@ -444,7 +467,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             });
         }
 
-        private boolean more() { return this.page == 2 && this.tab.stationRows().size() > 2; }
+        private boolean more() { return BackpackStationTabs.moreTile(this.page, this.tab.stationRows().size()); }
 
         @Override
         protected void extractBg(GuiGraphicsExtractor graphics, Minecraft minecraft, int mouseX, int mouseY) {
@@ -488,14 +511,41 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         if (!this.isOpen) {
             return;
         }
+        boolean online = BackpackStripView.synced() && BackpackStripView.connected()
+                && BackpackStripView.status() == NetworkStatus.ACTIVE;
+        if (online && !this.stationsOnline) {
+            // The open-time request can be refused while the network boots or the player is out of reach.
+            // Retry once on recovery, rather than walking every Tool Link on each polling tick (§10).
+            BackpackWorkstationMenu resolvedMenu = this.getContainer().workstations(this.screen.getMenu());
+            if (resolvedMenu != this.stationMenu || resolvedMenu != null && this.stationPage == null) {
+                this.stationMenu = resolvedMenu;
+                this.stationPage = resolvedMenu == null ? null : new BackpackWorkstationPage(resolvedMenu);
+                this.planner = resolvedMenu == null ? null : new PlannerOverlay(resolvedMenu, this.font);
+                this.plannerRevision = Long.MIN_VALUE;
+                this.layout();
+            }
+            this.requestStations();
+        } else if (!online && this.stationsOnline && this.stationMenu != null) {
+            this.stationMenu.applyStations(List.of());
+        }
+        this.stationsOnline = online;
+        this.craftToggle.setVisible(BackpackStripView.canCraft());
+        if (!BackpackStripView.canCraft()) {
+            this.craftMode = false;
+            if (this.planner != null) this.planner.close();
+        }
+        if (this.stationMenu != null && BackpackStripView.revision() != this.plannerRevision) {
+            this.stationMenu.applySync(new vstorage.network.payload.TerminalSyncPayload(
+                    this.screen.getMenu().containerId, true, BackpackStripView.status(), BackpackStripView.entries(),
+                    BackpackStripView.canCraft(), true));
+            this.plannerRevision = BackpackStripView.revision();
+        }
+        if (this.planner != null) this.planner.tick();
         if (this.stationPage != null) this.stationPage.tick();
         boolean active = this.stationMenu != null && this.stationMenu.inlineStation() != null;
         if (active != this.stationActive) {
             this.stationActive = active;
-            for (int i = 0; i < 2; i++) {
-                this.craftingControls.get(i).setVisible(!active);
-            }
-            for (int i = 2; i < 4; i++) this.craftingControls.get(i).setVisible(!active);
+            this.craftingControls.forEach(button -> button.setVisible(!active));
             this.layout();
         }
         this.claimXp.setVisible(active && vstorage.client.StationBankView.active());
@@ -507,7 +557,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             }
         }
         if (this.ticks % POLL_TICKS == 0 || !BackpackStripView.synced()) {
-            ClientPacketDistributor.sendToServer(StripActionPayload.refresh(BackpackStripView.revision()));
+            ClientPacketDistributor.sendToServer(StripActionPayload.refresh(
+                    BackpackStripView.revision(), BackpackStripView.status(), BackpackStripView.canCraft()));
         }
         if (BackpackStripView.revision() != this.builtFrom) {
             this.rebuild();
@@ -542,6 +593,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     @Override
     protected void onTabOpen() {
         super.onTabOpen();
+        this.stationsOnline = false;
         this.layout();
         if (VSConfig.CLIENT.jeiSearchSync.get()) {
             String external = SearchBridge.pull();
@@ -554,7 +606,9 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         this.send(StripActionPayload.Action.KEEP_SETTINGS, ItemResource.EMPTY, 0, false);
         this.stationMenu = this.getContainer().workstations(this.screen.getMenu());
         this.stationPage = this.stationMenu == null ? null : new BackpackWorkstationPage(this.stationMenu);
-        this.requestStations();
+        this.planner = this.stationMenu == null ? null : new PlannerOverlay(this.stationMenu, this.font);
+        this.plannerRevision = Long.MIN_VALUE;
+        if (this.stationMenu != null) this.stationMenu.applyStations(List.of());
         this.layout();
     }
 
@@ -574,7 +628,11 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                         Long.MIN_VALUE, "", "", List.of(), List.of()));
         this.stationPage = null;
         this.stationActive = false;
-        for (int i = 0; i < 4; i++) this.craftingControls.get(i).setVisible(true);
+        this.stationsOnline = false;
+        this.craftingControls.forEach(button -> button.setVisible(true));
+        if (this.planner != null) this.planner.close();
+        this.planner = null;
+        this.craftMode = false;
         this.claimXp.setVisible(false);
         // A hidden search box must stop receiving keyboard input through the root listener's focus chain.
         this.setFocused(null);
@@ -603,6 +661,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         this.unfocusSearchOutside(event.x(), event.y());
+        if (this.isOpen && this.planner != null && this.planner.isOpen())
+            return this.planner.click(event.x(), event.y(), this.bodyLeft(), this.y, this.contentWidth);
         if (this.isOpen && this.stationActive && this.stationPage != null
                 && this.stationPage.click(event, doubleClick)) {
             this.setFocused(null);
@@ -623,12 +683,19 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (this.isOpen && this.planner != null && this.planner.isOpen() && this.planner.keyPressed(event.key())) return true;
+        if (this.isOpen && this.planner != null && this.planner.isOpen() && event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            this.planner.close();
+            return true;
+        }
         if (this.isOpen && !this.isSearchFocused() && this.stationPage != null && this.stationPage.key(event)) return true;
         return super.keyPressed(event);
     }
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (this.isOpen && this.planner != null && this.planner.isOpen()
+                && this.planner.charTyped((char) event.codepoint())) return true;
         if (this.isOpen && !this.isSearchFocused() && this.stationPage != null && this.stationPage.character(event)) return true;
         return super.charTyped(event);
     }
@@ -644,10 +711,10 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
+        if (this.isOpen && this.planner != null && this.planner.isOpen()) return this.planner.scroll(deltaY);
         if (this.isOpen && this.stationPage != null && this.stationPage.scroll(mouseX, mouseY, deltaY)) return true;
         if (this.isOpen && this.stationControls.stream().anyMatch(button -> button.isMouseOver(mouseX, mouseY))) {
-            this.stationOffset = Math.clamp(this.stationOffset - (int) Math.signum(deltaY), 0,
-                    Math.max(0, this.stationRows().size() - 1));
+            this.stationOffset = BackpackStationTabs.scrollPage(this.stationRows().size(), this.stationOffset, deltaY);
             return true;
         }
         if (this.isOpen && (this.column.isMouseOver(mouseX, mouseY) || this.scrollbar.isMouseOver(mouseX, mouseY))) {
@@ -665,6 +732,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (this.isOpen && this.planner != null && this.planner.isOpen()) return true;
         if (this.isOpen && this.stationPage != null && this.stationPage.drag(event, dragX, dragY)) return true;
         if (this.isDragging() && this.getFocused() == this.grip) {
             return this.grip.mouseDragged(event, dragX, dragY);
@@ -711,6 +779,10 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         }
 
         ItemResource resource = cell.resource();
+        if (this.craftMode && this.planner != null && BackpackStripView.canCraft()) {
+            this.planner.open(resource);
+            return;
+        }
         int max = resource.getMaxStackSize();
         int amount = minecraft.hasControlDown() ? 1
                 : event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT ? Math.max(1, max / 2) : max;
@@ -791,6 +863,27 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             graphics.fill(button.getX() + BUTTON - 5, button.getY() + BUTTON - 5,
                     button.getX() + BUTTON - 2, button.getY() + BUTTON - 2, VSPanel.GOOD);
         }
+        if (this.isOpen && this.planner != null && this.planner.isOpen())
+            this.planner.draw(graphics, this.bodyLeft(), this.y, this.contentWidth);
+    }
+
+    public record HoveredCell(ItemResource resource, int x, int y) {}
+
+    public boolean terminalOpen() { return this.isOpen; }
+
+    /** Virtual cells and planner rows are explicit JEI identities; real crafting slots remain Core's. */
+    public @Nullable HoveredCell hoveredCell(double mouseX, double mouseY) {
+        if (!this.isOpen) return null;
+        if (this.planner != null && this.planner.isOpen()) {
+            var cell = this.planner.hovered(mouseX, mouseY, this.bodyLeft(), this.y, this.contentWidth);
+            return cell == null ? null : new HoveredCell(cell.resource(), cell.x(), cell.y());
+        }
+        if (this.showHelp) return null;
+        int index = this.cellAt(mouseX, mouseY);
+        if (index < 0 || this.visible.get(index).isGroup()) return null;
+        return new HoveredCell(this.visible.get(index).resource(),
+                this.gridLeft() + index % this.columns * CELL,
+                this.column.getY() + (index / this.columns - this.scrollRow) * CELL);
     }
 
     /** The cell under the mouse, or -1. */
@@ -925,6 +1018,12 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     public void extractTooltip(Screen tooltipScreen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(tooltipScreen, graphics, mouseX, mouseY);
         if (!this.isOpen) {
+            return;
+        }
+        if (this.planner != null && this.planner.isOpen()) {
+            var cell = this.planner.hovered(mouseX, mouseY, this.bodyLeft(), this.y, this.contentWidth);
+            if (cell != null) graphics.setTooltipForNextFrame(this.font,
+                    List.of(cell.resource().getHoverName()), Optional.empty(), mouseX, mouseY);
             return;
         }
         if (mouseX >= this.nativePosition.x() && mouseX < this.nativePosition.x() + DEFAULT_WIDTH

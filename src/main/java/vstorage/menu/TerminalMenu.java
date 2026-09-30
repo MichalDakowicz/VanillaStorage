@@ -1284,6 +1284,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 this.inlineStationTitle = adopted.provider().getDisplayName().getString();
                 vstorage.station.StationSession.selectInline(player, adopted.link(), station, this.pos,
                         this.level.dimension(), this.wireless, this.crafting != null, this.stationWirelessLink());
+                vstorage.station.StationXp.watchFurnace(player, stationMenu);
                 // §7 — never opened with openMenu, so the keep-mark watcher's open event never sees it, and a
                 // kept stack clicked into a furnace through this page would keep its mark in the furnace. Before
                 // the synchronizer, in the order ServerPlayer#initMenu uses: adding a listener broadcasts, and the
@@ -1291,8 +1292,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 vstorage.settings.KeepMarks.watch(this.inlineStation);
                 this.inlineStation.setSynchronizer(new InlineSynchronizer(player));
                 this.onInlineStationSelected(player);
-                boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
-                        || data.bankedXp(adopted.link().asLong()) > 0;
+                boolean banks = vstorage.station.StationXp.banksAt(level, station, data, adopted.link().asLong());
                 if (banks) {
                     vstorage.station.StationXp.send(player, data, adopted.link().asLong());
                 } else {
@@ -1326,12 +1326,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
         // the whole of it: the button is added when the station's screen is built, so the client has to already
         // know there is a bank by then. Sending afterwards means the screen has been and gone.
         //
-        // Only for a station that can actually produce experience at its own block, or one that already holds a
-        // bank. Round 4: "xp ... appears in every block" — the payload was sent on every remote open, so a
-        // furnace, a chest and an anvil all grew a button reading zero. See VSTags.Blocks.XP_STATIONS for why
-        // that has to be a tag rather than something read off the block.
-        boolean banks = level.getBlockState(station).is(vstorage.registry.VSTags.Blocks.XP_STATIONS)
-                || data.bankedXp(adopted.link().asLong()) > 0;
+        // Only stations with an XP source or an existing bank get a claim button. Furnace subclasses now have
+        // a real earned-smelting ledger collector; orb-producing stations retain their pack-configurable tag.
+        // Chests, anvils and other XP consumers still do not grow a misleading zero-valued bank (§4.10).
+        boolean banks = vstorage.station.StationXp.banksAt(level, station, data, adopted.link().asLong());
         if (banks) {
             vstorage.station.StationXp.send(player, data, adopted.link().asLong());
         }
@@ -1339,6 +1337,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         java.util.OptionalInt opened = vstorage.station.StationSession.withCarried(
                 player, () -> player.openMenu(adopted.provider()));
         if (opened.isPresent()) {
+            vstorage.station.StationXp.watchFurnace(player, player.containerMenu);
             vstorage.station.StationPanel.send(player);
         } else {
             vstorage.station.StationSession.revoke(player);
@@ -1522,6 +1521,14 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return;
         }
         this.inlineStation.setCarried(this.getCarried());
+        if (player instanceof ServerPlayer serverPlayer
+                && this.inlineStation instanceof net.minecraft.world.inventory.AbstractFurnaceMenu
+                && slot == 2 && this.inlineStation.getSlot(2).hasItem()) {
+            var open = vstorage.station.StationSession.of(serverPlayer);
+            var level = this.serverLevel();
+            if (open != null && level != null) vstorage.station.StationXp.send(serverPlayer,
+                    NetworkGraphData.get(level), open.linkPos());
+        }
         this.inlineStation.clicked(slot, button, input, player);
         this.setCarried(this.inlineStation.getCarried());
         if (player instanceof ServerPlayer) {

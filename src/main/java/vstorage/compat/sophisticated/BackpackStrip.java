@@ -126,10 +126,15 @@ public final class BackpackStrip {
         }
 
         long revision = data.index().version();
+        boolean canCraft = data.statusOf(network) == NetworkStatus.ACTIVE
+                && vstorage.config.VSConfig.SERVER.artisanBenchEnabled.get()
+                && vstorage.block.entity.ArtisanBenchBlockEntity.hasBench(networkLevel, data, network);
         if (!mutated
                 && payload.action() == StripActionPayload.Action.REFRESH
-                && payload.knownRevision() == revision) {
-            // §10 — a strip open beside an idle network costs one comparison of a long per poll and no packet.
+                && payload.knownRevision() == revision && payload.knowsStatus(data.statusOf(network))
+                && payload.knowsCrafting(canCraft)) {
+            // §10 — an idle poll compares the index and status and sends no packet. Status changes still
+            // have to arrive when no items moved, or online recovery cannot reload the workstation tabs.
             // This is the early-out that keeps a polling client from being worse than the terminal's deltas.
             return;
         }
@@ -144,7 +149,7 @@ public final class BackpackStrip {
                         revision,
                         status == NetworkStatus.ACTIVE
                                 ? NetworkSnapshot.of(networkLevel, data, network)
-                                : java.util.List.of()));
+                                : java.util.List.of(), canCraft));
     }
 
     /**

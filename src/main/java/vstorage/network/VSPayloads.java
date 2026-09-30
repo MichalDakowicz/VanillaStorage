@@ -51,7 +51,9 @@ import vstorage.network.payload.TerminalSyncPayload;
  * menu would not let a legitimate click do. The client asks; it never tells.
  */
 public final class VSPayloads {
-    private static final String VERSION = "1";
+    // Recipe transfer now carries the selected recipe, and strip snapshots carry Craft availability.
+    // Reject older peers during negotiation rather than decoding those changed records with the wrong codec.
+    private static final String VERSION = "2";
 
     private VSPayloads() {}
 
@@ -101,8 +103,12 @@ public final class VSPayloads {
         registrar.playToServer(
                 RecipeTransferPayload.TYPE,
                 RecipeTransferPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
-                        .ifPresent(menu -> menu.handle(payload)));
+                (payload, context) -> {
+                    var terminal = menu(context, TerminalMenu.class, payload.containerId());
+                    if (terminal.isPresent()) terminal.get().handle(payload);
+                    else if (context.player() instanceof ServerPlayer player)
+                        vstorage.compat.sophisticated.SophisticatedSupport.handleRecipeTransfer(player, payload);
+                });
 
         registrar.playToServer(
                 TerminalLayoutPayload.TYPE,
@@ -125,17 +131,17 @@ public final class VSPayloads {
         registrar.playToServer(
                 CraftQueryPayload.TYPE,
                 CraftQueryPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToServer(
                 CraftStartPayload.TYPE,
                 CraftStartPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
         registrar.playToClient(
                 CraftPlanPayload.TYPE,
                 CraftPlanPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.applyPlan(payload)));
 
         // §4.7 — a node's setup, both ways under one id: in it is "store this", out it is "this is what I

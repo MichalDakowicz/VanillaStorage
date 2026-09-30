@@ -32,7 +32,7 @@ import vstorage.network.sync.PlanEntry;
  * change of amount and every chip click re-asks the server, because a plan is arithmetic and simulating it costs
  * nothing (§4.6).
  */
-final class PlannerOverlay {
+public final class PlannerOverlay {
     private static final int WIDTH = 224;
     private static final int HEIGHT = 152;
 
@@ -137,12 +137,12 @@ final class PlannerOverlay {
     /** Whether a reserve-breaking Craft has been pressed once and is waiting for the second press (§5.3). */
     private boolean confirmArmed;
 
-    PlannerOverlay(TerminalMenu menu, Font font) {
+    public PlannerOverlay(TerminalMenu menu, Font font) {
         this.menu = menu;
         this.font = font;
     }
 
-    boolean isOpen() {
+    public boolean isOpen() {
         return !this.target.isEmpty();
     }
 
@@ -153,7 +153,7 @@ final class PlannerOverlay {
      * "can I make a diamond pickaxe" opened a plan for sixty-four of them and every row was red. One is the
      * question the player asked; the stepper is right there for the rest.
      */
-    void open(ItemResource resource) {
+    public void open(ItemResource resource) {
         this.target = resource;
         this.setAmount(1);
         this.amountFocused = false;
@@ -163,7 +163,7 @@ final class PlannerOverlay {
         this.ask(ItemResource.EMPTY, PlanEntry.NO_RECIPE);
     }
 
-    void close() {
+    public void close() {
         this.target = ItemResource.EMPTY;
         this.confirmArmed = false;
         this.amountFocused = false;
@@ -176,7 +176,7 @@ final class PlannerOverlay {
      * <p>Deliberately not a real-time clock: ticks stop when the game is paused, which is the behaviour a
      * "no answer came back" message wants.
      */
-    void tick() {
+    public void tick() {
         this.ticks++;
         if (this.waiting >= 0 && this.menu.plan() == null) {
             this.waiting++;
@@ -208,7 +208,7 @@ final class PlannerOverlay {
 
     // ---------------------------------------------------------------- drawing
 
-    void draw(GuiGraphicsExtractor graphics, int left, int top, int panelWidth) {
+    public void draw(GuiGraphicsExtractor graphics, int left, int top, int panelWidth) {
         graphics.nextStratum();
         int x = left + (panelWidth - WIDTH) / 2;
         int y = top + 20;
@@ -485,7 +485,7 @@ final class PlannerOverlay {
     // ------------------------------------------------------------------ input
 
     /** Every click while the overlay is up belongs to it. Returns true when it was consumed meaningfully. */
-    boolean click(double mouseX, double mouseY, int left, int top, int panelWidth) {
+    public boolean click(double mouseX, double mouseY, int left, int top, int panelWidth) {
         int x = left + (panelWidth - WIDTH) / 2;
         int y = top + 20;
         int localX = (int) mouseX - x;
@@ -568,7 +568,7 @@ final class PlannerOverlay {
      *
      * @return true when the key was consumed and the screen must not act on it
      */
-    boolean keyPressed(int key) {
+    public boolean keyPressed(int key) {
         if (!this.amountFocused) {
             return false;
         }
@@ -586,7 +586,7 @@ final class PlannerOverlay {
     }
 
     /** A typed character. Digits only: the field is a number, so nothing else is accepted rather than shown. */
-    boolean charTyped(char typed) {
+    public boolean charTyped(char typed) {
         if (!this.amountFocused) {
             return false;
         }
@@ -683,7 +683,7 @@ final class PlannerOverlay {
         this.close();
     }
 
-    boolean scroll(double scrollY) {
+    public boolean scroll(double scrollY) {
         CraftPlanPayload plan = this.menu.plan();
         if (plan == null) {
             return true;
@@ -702,7 +702,7 @@ final class PlannerOverlay {
      * drawn *over* the item grid means highlighting a grid cell that has nothing to do with the row you asked
      * about.
      */
-    record Hovered(ItemResource resource, int x, int y) {}
+    public record Hovered(ItemResource resource, int x, int y) {}
 
     /**
      * The item under the mouse, for JEI and for tooltips. Null when the mouse is not over a row's icon.
@@ -717,7 +717,7 @@ final class PlannerOverlay {
      * there; {@code VSJeiPlugin} only ever asked the terminal about its grid. What was missing was the
      * rectangle and one line in {@code TerminalScreen.hoveredCell}.
      */
-    @Nullable Hovered hovered(double mouseX, double mouseY, int left, int top, int panelWidth) {
+    public @Nullable Hovered hovered(double mouseX, double mouseY, int left, int top, int panelWidth) {
         CraftPlanPayload plan = this.menu.plan();
         if (plan == null) {
             return null;

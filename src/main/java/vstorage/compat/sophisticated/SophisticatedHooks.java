@@ -178,6 +178,13 @@ public final class SophisticatedHooks {
                 && player.containerMenu instanceof StorageContainerMenuBase<?> menu && containerIn(menu) != null;
     }
 
+    static void handleRecipeTransfer(ServerPlayer player, vstorage.network.payload.RecipeTransferPayload payload) {
+        if (player.containerMenu.containerId != payload.containerId()
+                || !(player.containerMenu instanceof StorageContainerMenuBase<?> menu)) return;
+        var crafting = containerIn(menu);
+        if (crafting != null) BackpackRecipeTransfer.fill(player, menu, crafting, payload);
+    }
+
     static void handleKeepList(ServerPlayer player, KeepListPayload payload) {
         if (ownsTerminal(player, payload.containerId())) {
             player.setData(VSAttachments.KEEP_LIST.get(), payload.keepList());

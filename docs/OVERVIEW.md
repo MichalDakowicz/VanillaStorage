@@ -341,6 +341,11 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   own code and stopping it half way would be worse than letting it finish. Whole orbs only: an orb's value is
   fixed when it is created, so one that would overflow the cap is left rather than split. Banked XP persists across
   restarts and is dropped as orbs if the Tool Link is broken.
+- **Furnace XP uses the real smelting ledger**, including smokers and blast furnaces and output removed by
+  automation. Opening a remote furnace, an already-open menu's output change, taking output, or pressing Collect
+  banks earned XP once with vanilla rounding and recipe awards. Collection retires that furnace's ledger, so
+  output pickup and repeat claims cannot pay it again. A claim first makes room in the bank; overflow remains as
+  real XP orbs beside the furnace. This uses menu events, not furnace tickers or network scans.
 - Cost matches the power: iron block + amethyst block + Storage Chip, and `maxToolLinksPerNetwork`
   (default 12) in config.
   - *An earlier draft priced in "the station's own material" as well, which cannot be built.* The supported
@@ -1289,10 +1294,12 @@ The backpack's upgrade slots remain between the window and the backpack.
   detached left control rail and right scrollbar, a status row, then a real 3×3 crafting grid and result in their
   own well. The terminal's height is independent of the backpack and centers beside it. The backpack provides
   the player's inventory; the terminal does not duplicate it.
-- **Tool Link workstation tabs** sit below the scrollbar, with Crafting first. Vanilla stations open their native
+- **Tool Link workstation tabs** use **two rows of three tiles** below the scrollbar, with Crafting first. Vanilla stations open their native
   controls in the crafting well while the backpack, network grid and search remain open. Tall pages scroll;
   recipe selection, anvil names, enchanting, beacon controls and station XP claims retain their server rules.
-  Extra station tabs page through a bounded rail. Selecting Crafting, closing the tab or losing the link releases
+  Up to five stations fit beside Crafting; an overflowing list reserves the last tile for paging four stations
+  at a time. Mouse wheel pages the rail too. The list reloads automatically when the system comes online or
+  wireless reach returns, without reopening the backpack. Selecting Crafting, closing the tab or losing the link releases
   temporary station inputs through the native menu; the backpack upgrade's crafting grid remains persistent.
   Modded stations use the existing native-screen fallback and its reach limit (§4.10).
 - Resize from the bottom-left grip, growing away from the backpack. The size button cycles columns; Shift cycles
@@ -1312,18 +1319,29 @@ opens the standalone terminal. Both network crafting and the backpack remain usa
 
 **The controls.** A search box with §7's full vocabulary and optional JEI search sync, network items with
 non-stackables grouped as they are in the terminal, plus help, deposit, swap, size and sort controls.
+The normal **Craft mode C button** appears when the network has an Artisan Bench. It opens the same planner,
+with amount, recipe-choice chips, job cancellation and reserve confirmation, while the backpack stays open.
 Click an item for a stack onto the backpack menu's cursor, right-click for half, Ctrl for one, or hold Shift to withdraw
 into your inventory. Click while carrying something to deposit it instead, including over empty network cells.
 Place ingredients into the nine real crafting slots and take the result normally; Shift-crafting is bounded
 by Core's repeat limit. Inputs persist on the upgrade when the window closes or the upgrade is removed.
 Automatic refill draws matching ingredients from the linked network while crafting; its toggle, explicit
-refill, clear-to-network and matching-result cycle controls sit beside the grid and in the left rail. Clear keeps inputs that the
+refill, clear-to-network, output destination and previous/next matching-result controls sit on the side, outside
+the crafting well. Matching-result selection changes which valid recipe the same inputs produce; it consumes
+nothing. Shift-click output targets either player inventory (P) or backpack (B). Clear keeps inputs that the
 network cannot accept. Search and reversible Name/Count/Mod sorting use the full terminal's client view.
+JEI's **+ recipe transfer** fills these persistent inputs from the existing grid, unlocked backpack/player slots
+and online network stock. Shift-transfer fills complete sets up to stack limits. Chosen resources retain their
+components; the recipe id selects the intended matching result. Incomplete sets return borrowed items and do
+not replace the grid. Leftover old inputs return to inventory, then non-voiding network storage, then the floor
+if both refuse (§5.6). JEI R/U also sees virtual network items and planner rows, and excludes the full side window
+from its ingredient-list area. Ordinary Sophisticated crafting upgrades retain Core's transfer handler.
 
 - **The network grid is not made of slots**, the same decision the terminal's grid made and for the same
   reason (§10).
 - **The terminal asks; nothing pushes.** It polls once a second with the index version it already has,
-  and a server whose index has not moved answers with nothing at all. A closed tab asks nothing.
+  and a server whose index, status and Craft-button availability have not moved answers with nothing at all. Workstations reload once on
+  the transition online, without periodic Tool Link scans. A closed tab asks nothing.
 - **Reserves are confirmed by clicking again** rather than by a dialog (§5.3 still holds: a player
   may always break a reserve, never by accident). A modal over somebody else's screen would be a
   modal over somebody else's screen; the refusal is an actionbar sentence and the second click is
