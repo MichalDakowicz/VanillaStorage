@@ -2060,3 +2060,157 @@ Verified against Sophisticated Core's cached `26.2` source and installed `26.2-1
   `leftPos - UPGRADE_INVENTORY_OFFSET - (upgradeSwitches.isEmpty() ? 0 : 4)` and `topPos`, with the native
   upgrade rail's full height. Minecraft 26.2 `Rect2i.getX/getY/getWidth/getHeight` expose those bounds.
   Compact placement can use the area below the rail while still protecting its switches and upgrade slots.
+
+## 56. JEI crafting display placement
+
+Verified against JEI's official `26.2` source, `Library/.../gui/helpers/CraftingGridHelper.java`, for cellar
+`d142d7fb`. `createInputSlots` always declares nine views, including blanks. Shapeless recipes use a 1×1
+display for one ingredient, 2×2 for two through four, and 3×3 for five through nine. `getCraftingIndex`
+centres one-column and one-row patterns and offsets 3×2 patterns down one row. The terminal's top-left
+row-major placement is valid for crafting but cannot be reused when choosing JEI's missing-ingredient views.
+
+## 57. Backpack player-slot deposit input and validation
+
+Verified against Sophisticated Core's official `26.2` source, `client/gui/StorageScreenBase.java`:
+`isMouseOverSlot(Slot, double, double)` is public and delegates to `isHovering`, including modal-overlay and
+upgrade-tab coverage checks. Use this rather than the previous frame's hovered-slot cache to identify a
+player-inventory shift-click. `Slot.container`, `index`, `mayPickup(Player)`, `setByPlayer(ItemStack)` and
+`setChanged()` are the existing inventory API used by the standalone terminal as well. Core's actual backpack
+owner slot refuses pickup; server validation must recheck that permission and reject crafting result slots.
+`ScreenEvent.MouseButtonPressed.Pre.getMouseButtonEvent()` exposes coordinates, button and modifiers and can
+cancel native handling after sending a request; this is also the existing workstation input path.
+
+## 58. Invisible Core title label blocks backpack search hit testing
+
+Verified against official Sophisticated Core `26.2` source:
+`SettingsTabBase.addLabel` adds a `Label` before the custom hideable children, even when its title is empty.
+The label's `maxWidthSupplier` spans the tab header; `Label.isMouseOver` checks that supplied width and
+`font.lineHeight`, not the text's width. `CompositeWidgetBase.mouseClicked` tries only the first child returned
+by `getChildAt` and does not continue when that child's click returns false. The empty label therefore masks
+most of the custom EditBox. Excluding decorative labels in the terminal tab's `getChildAt` restores the actual
+search child's click, focus and drag paths; the real native crafting slots retain the unhandled-click fallback.
+
+## 59. Native backpack return context
+
+Verified against official Sophisticated Backpacks/Core `26.2` sources and the installed Backpacks
+`26.2-3.25.92.2105` API. `BackpackContainer.getBackpackContext()` returns its native item/block/sub-backpack
+context. Reopening uses `SophisticatedMenuProvider(MenuConstructor, Component, false)`, constructs a new
+`BackpackContainer(int, Player, BackpackContext)`, and writes the context into the opening buffer.
+The installed build exposes `BackpackContext.toBuffer(FriendlyByteBuf)`; recent official source also exposes
+`toBuffer(FriendlyByteBuf, Player)` for linked-storage snapshots. Select the available signature reflectively.
+Before reopening, `canInteractWith(Player)` and the resolved wrapper's `getContentsUuid()` check access and identity.
+The installed-mod game test covers resize, a substituted backpack, the original crafting grid and session cleanup.
+
+## 60. Backpack contents and upgrade preservation during manual Uncraft
+
+Official `BackpackWrapper.fromStack(ItemStack)` resolves the UUID-backed wrapper. Core
+`InventoryHandler.getInternalStack(int)` exposes hidden/partitioned stacks; `setStackInSlotInternal(int, ItemStack)`
+updates those contents and their normal save notifications without a partition rejecting the clear.
+`IStorageWrapper.getUpgradeHandler()` provides the installed upgrade stacks. Snapshot all items and upgrades
+before clearing any slot, then return the exact component-bearing stacks after extracting the source backpack.
+Fresh stacks with no contents UUID need no handler initialization. Real-backpack regression verifies a named
+diamond stack and linked terminal upgrade survive Uncraft with full network/player storage and cannot be paid twice.
+
+Official backpack recipe costs are eight iron/gold/diamonds per upgrade, one whole netherite ingot for smithing,
+and four leather/four string for the base teardown; ordinary returns use the configured efficiency.
+The five optional uncraft JSON files are guarded by `neoforge:mod_loaded` and the salvage-enabled condition.
+Newer Core registers `sophisticatedcore:linked_storage_endpoint`, whose `LinkedStorageEndpointData` contains
+`UUID groupId` and `UUID endpointId`. `BackpackWrapper.fromStack` can resolve the group's canonical host for
+such an item; refuse Uncraft before calling that wrapper rather than unloading a shared group inventory.
+
+## 61. Inventory Essentials shift-drag quick-move path
+
+Verified against TwelveIterations/InventoryEssentials official `26.2` sources:
+`InventoryEssentialsClient.onMouseDrag` calls `InventoryControls.dragTransfer`; its client implementation calls
+`MultiPlayerGameMode.handleContainerInput(menuId, slotIndex, 0, ContainerInput.QUICK_MOVE, Player)` directly.
+The server-supported controls inherit this drag path. It never emits a new mouse press, so a
+`ScreenEvent.MouseButtonPressed.Pre` hook cannot redirect it. Minecraft 26.2's cached source confirms that
+`handleContainerInput` performs local prediction and sends the native click afterward. A client-only HEAD
+injection redirects eligible System quick-moves before both, using the existing validated slot-transfer payload.
+Backpack mode, other menus, result slots and carried-item gestures continue natively. Live gesture testing remains required.
+
+## 62. Mouse Tweaks bypasses the game-mode quick-move hook
+
+Verified against YaLTeR/MouseTweaks official `master` sources and the installed 26.2-2.31 jar's matching
+`GuiContainerHandler.clickSlot` signature/call: shift-drag invokes
+`AbstractContainerScreenAccessor.mousetweaks$invokeSlotClicked(Slot, int, int, ContainerInput.QUICK_MOVE)`.
+Virtual dispatch reaches Sophisticated Core's overridden `StorageScreenBase.slotClicked`, whose private
+`handleInventoryMouseClick` predicts through `menu.clicked` and sends `ServerboundContainerClickPacket`
+directly. It never calls `MultiPlayerGameMode.handleContainerInput`. Core's official `26.2` source and
+installed 1.5.6.2385 signatures agree on both methods. Intercepting only the game mode therefore leaves this
+second path unprotected, even when Inventory Essentials is installed too.
+
+The optional client-only `@Pseudo` string-target mixin now cancels eligible System quick-moves at Core's
+`slotClicked` HEAD using the same authenticated transfer as the game-mode hook. Neither native prediction
+nor its packet can run afterward. Twelve eligible-transfer probe lines per launch identify `screen`,
+`game_mode` or `mouse_press` in the live log; they do not run per tick. The user confirmed ordinary Shift-click
+works but Shift-drag fails with Portion 4; attribution to this second path awaits the live Portion 5 retest.
+
+## 63. Item count decorations are unconstrained text
+
+Verified against the cached Minecraft/NeoForge 26.2 `GuiGraphicsExtractor` source: `itemDecorations(Font,
+ItemStack, int, int, String)` draws the native durability bar, cooldown, count and NeoForge item decorators.
+Its private `itemCount` right-aligns at x+17 without fitting the text to the icon. Passing an empty string
+suppresses visible count text while retaining the other decorations. `Font.width(String)` measures active
+glyphs, `Font.lineHeight` is public, and the extractor pose supports push/translate/scale/pop.
+
+`VSPanel.countedItemDecorations` now draws the native decorations with empty count text, then scales only
+the network count. Its default scale is 0.75, reduced as needed for the measured width plus one shadow pixel;
+the complete label stays inside the sixteen-pixel icon. `ItemCountText` covers K/M/B/T/Q/E and rounding
+promotes units instead of creating 1000K. Exact values remain in hover tooltips.
+
+## 64. Hub container names require item display-name arguments
+
+Verified in Sophisticated Storage's official `26.2` `WoodStorageBlockItem.getName` / `getDisplayName` and
+`assets/sophisticatedstorage/lang/en_us.json`: barrel and chest translations contain two `%s` placeholders.
+`Block.getName()` supplies neither. `ItemStack.getHoverName()` invokes the block item's display-name method,
+which supplies two arguments even when no wood is selected. Hub dominant-container names now use that path.
+The real-mod game test asserts both translation arguments exist. Hub priority columns also now use separate
+clipped baselines instead of two seventeen-pixel columns; full values remain in tooltips.
+
+## 65. Insert fallbacks share one transaction
+
+An index snapshot reports potential capacity; a real handler may reject it because of locks, filters or
+changes since scanning. A three-round replan limit therefore cannot guarantee reaching a later accepting
+chest. `InsertPlanner.withFallbacks` orders both passes once and retains every destination, with independent
+request-bounded capacity caps. `NetworkRouter` stops execution once satisfied and records actual movement.
+All attempts share one root transaction, including simulation, so later fallback attempts see earlier
+inserts and cannot count the same capacity twice. Each candidate is tried at most once per pass; there is
+no retry loop or per-tick network walk. Touched clusters refresh after commit.
+
+## 66. Confirmed salvage can invoke a native linked grindstone
+
+Verified against cached Minecraft/NeoForge 26.2 `GrindstoneMenu`: slot 0 is input, slot 2 is result;
+setting an input computes output through `CommonHooks.onGrindstoneChange`. Result `Slot.onTake` invokes
+`CommonHooks.onGrindstoneTake`, awards native XP at the station via `ContainerLevelAccess`, and clears inputs.
+Preview uses copied inputs without taking a result. Commit owns one physical source before native take,
+rechecks output, then delivers the already-resolved productive salvage yield. Refused native takes return
+the source. Manual queue edits find the adopted grindstone; periodic preview only validates that cached
+station. Automation keeps the base resolver's enchantment refusal.
+
+`StationSession.withInlineSelection` scopes synchronous orb capture to the actual participant and Tool Link,
+restores previous selection in `finally`, and changes neither menu nor reach. Bank overflow remains real
+orbs. Protocol version 7 covers the new preview-warning enum member. The real-world regression checks
+warning transmission, preview non-mutation, materials, native banked XP, repeated attempts and overflow.
+
+## 67. Easy Anvils replaces block and menu identifiers
+
+Verified against Fuzss/easy-anvils official `26.2.x` sources: `BlockConversionHandler` registers converted
+blocks as `easyanvils:<original namespace>/<original path>`; `ModRegistry` registers menu `easyanvils:repair`.
+`ModAnvilMenu` extends `AnvilMenu`, retains native slot layout and persistent block-entity inventory, and has
+a standard `(int, Inventory)` client constructor. `ModAnvilScreen` extends `AnvilScreen`; its EditBox and
+existing terminal rename payload work with the native delegate. Its own rename packet ignores a non-anvil
+active host menu, so the terminal's validated inline rename path performs the server update.
+
+Both block and menu namespace gates now admit this known compatible native menu. Other modded menus retain
+the existing fallback. The isolated runner loads the profile's Easy Anvils and PuzzlesLib jars and checks
+the actual converted block, native menu identity, input, rename, result take and return to terminal.
+
+## 68. Hub tab width needs an upper bound
+
+The Hub tab strip previously allocated each natural label width plus padding and only distributed positive
+spare space. It never contracted when measured widths exceeded the panel. `TabWidths.fit` now divides the
+fixed content width, excluding gaps, while retaining at least 24 pixels per Hub tab. Natural label widths
+are retained when they fit; wider labels share the remaining width proportionally. `VSPanel.tab` already
+clips labels to tab width minus six pixels. The Hub tooltip pass now reveals each complete translated name.
+Bounds and selectable areas are covered with normal, wide and extreme-width inputs without loading Minecraft.

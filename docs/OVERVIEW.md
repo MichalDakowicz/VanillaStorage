@@ -152,6 +152,9 @@ Terminal plus a 3×3 grid backed by the network: ingredients pulled from the net
 back. JEI/EMI recipe transfer fills the grid from network contents. Shift-craft crafts to the limit
 of available materials. Favourites bar for your eight most-used recipes.
 
+Recipe transfer replaces the previous pattern, reusing its real inputs before taking from the player's
+inventory and network. Unused old inputs return to storage; an incomplete replacement leaves the grid intact.
+
 **A section of its own** *(round 5)*: a header, a well, and the long arrow into the result, rather than nine
 slots floating between the item grid and the inventory with nothing saying where the network ended and the
 workbench began. Two small buttons sit between the 3×3 and the arrow, because both are gestures nobody would
@@ -193,6 +196,10 @@ fluids.
   the path. Choices are remembered per player as preferences for next time.
 - Red nodes tell you exactly what is missing and how much.
 - Nothing runs until you press **Craft** and confirm the summarised plan.
+
+Requested autocraft outputs appear at the top of the currently open terminal or backpack terminal once the
+job first produces them. Newer outputs lead; intermediate ingredients retain the selected sort. Search still
+filters all rows. These display pins survive a network resync and end when the terminal is reopened.
 
 **Upgrades** (crafted items slotted into the Artisan Bench, capacity 4 by default):
 
@@ -336,7 +343,7 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
 - **XP-producing stations claim, they do not drop.** A remote grindstone (or furnace) cannot throw
   orbs at a player who is 400 blocks away, so the Tool Link banks the XP and the station's screen
   grows a **Collect XP** button showing the stored amount. Disenchanting for XP is therefore a
-  grindstone operation, exactly as in vanilla — the Salvage Bench never converts enchantments (§4.14).
+  grindstone operation, exactly as in vanilla — confirmed manual salvage can invoke a linked grindstone first (§4.14).
 - **Banked XP cap: 1,395 points** (`toolLink.xpBankCap`) — exactly the experience of levels 0→30, so
   a full enchantment's worth always fits and you are never punished for disenchanting one good item
   before walking home. When the bank is full the station refuses further XP-producing operations with
@@ -493,15 +500,18 @@ none of them metal — is still refused.
 - `efficiency < 1.0` is enforced in code; setting it to 1 or higher clamps to 0.99.
 - `vstorage:unsalvageable` tag blocks the obvious abuse cases and irreplaceables (elytra, totem,
   shulker-related, anything a pack author adds). Items with no crafting recipe return nothing.
-- **Enchantments and names are never destroyed.** The bench **refuses** enchanted or renamed items
-  outright, with the reason in the GUI ("Enchanted — use a grindstone first"). **Curses are the
+- **Renamed items are refused. Enchantments require a grindstone.** Manual salvage and uncraft may
+  automatically disenchant through an adopted grindstone on the same active network. Preview warns
+  before confirmation; native grindstone rules, hooks and XP payout apply, with XP banked on that
+  grindstone's Tool Link for collection. Without a linked grindstone, enchanted items remain refused.
+  Automation always refuses removable enchantments. **Curses are the
   exception**: a grindstone strips everything *except* curses, so "use a grindstone first" is
   impossible advice for a cursed item and refusing it would make it permanently unsalvageable. An
   item carrying curses and nothing else is treated as unenchanted — nothing is lost by it, since a
   curse has no XP value at a grindstone and cannot be moved to another item. Driven by the
   `#minecraft:curse` tag, so a modded curse counts too. Disenchanting and its
   XP payout stay a grindstone operation, remote grindstones included, where the XP is claimed with a
-  button (§4.10). The bench has no XP mechanic at all.
+  button (§4.10). Salvage itself adds no XP.
 - **Upgrade and trim materials come back in full, not scaled.** Vanilla cannot recover them, so
   losing them to a durability multiplier would feel like a punishment:
   - **Armour trim (decoration)** — the trim material is always returned, at 100%, regardless of
@@ -566,18 +576,17 @@ useless leather backpacks behind.
 
 - **One click, one tier.** Queue the same backpack four times to walk it down to base — each step is
   its own confirmed row with its own yield, so you can stop at any tier you actually want.
-- **Contents and upgrades are never destroyed.** A non-empty backpack is refused with a
-  **"Move contents to network"** button right there in the warning; installed upgrades must be
-  removed first (or pulled out by the same button). A downgrade that would shrink capacity below the
-  contents cannot be started at all. This is the one hard rule of the feature.
-  - Contents are caught generically, because vanilla has `minecraft:container` and
-    `minecraft:bundle_contents` and every container item uses one of them. **Upgrades are caught by the chain
-    itself**: an uncraft recipe carries a `blocked_by` list of data-component ids that must be absent, and the
-    step is refused if the item has any of them. That is the only shape that works — a Sophisticated backpack
-    keeps its installed upgrades in a component of Sophisticated's own, reached through their storage wrapper,
-    and this mod may not name a Sophisticated type in code it runs without Sophisticated installed. It also
-    means a pack author adding a chain for modded gear names that gear's own components and needs nothing
-    from us.
+- **Contents and upgrades are never destroyed.** Manual Uncraft warns when a Sophisticated backpack contains
+  items or installed upgrades. Confirming automatically unloads both before stepping down one tier or tearing
+  down the base backpack. They go to the network, then the player's inventory, then the floor if both are full;
+  configured void sinks cannot consume these returns. Preview never changes contents. The empty lower-tier
+  backpack and materials follow afterward, so capacity never shrinks around stored items.
+  Linked-storage endpoints must be unlinked through their owning mod first; Uncraft refuses them without
+  resolving or changing their shared group inventory.
+  - Generic container components still use the existing refusal and **Move contents to network** action.
+    Sophisticated backpack contents and upgrades live behind their storage UUID, so their optional wrapper
+    adapter reads and unloads the native handlers, including hidden inventory slots. Other modded chains can
+    name protected component IDs in `blocked_by`; those remain refusals until safely emptied by their own adapter.
 - Efficiency and rounding follow §4.14 — including its tier-material rule, so netherite (or any modded
   tier material) always comes back whole while the ordinary materials are lossy. Upgrade-then-downgrade
   loops still never pay.
@@ -954,10 +963,14 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
     crafting section's own header and well cost a row, which is the price of it reading as a bench rather than
     as a short shelf of the network. The clamp only ever shrinks: growing back when the window is enlarged
     would overwrite a size the player chose by hand. *(Added round 5.)*
-- Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. Two-way sync with JEI/EMI
-  search.
+- Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. The button above the scrollbar,
+  beside search, cycles **both ways (↔), separate (×), Terminal → JEI (→), JEI → Terminal (←)**. Its tooltip
+  states the active direction. The choice is shared by standalone and backpack terminals and saved locally.
+  Selecting an incoming mode adopts JEI's query immediately; outgoing mode publishes the terminal's query.
+  Incoming changes never echo back, and separate mode leaves both searches independent.
   - **Both of those are client options** (`vstorage-client.toml`, `[terminal]`): `searchAutoFocus` and
-    `jeiSearchSync`, on by default. Client rather than server because neither changes a rule or costs the server
+    `jeiSearchMode`, both ways by default. The legacy `jeiSearchSync=false` still preserves separate searches;
+    the button updates both settings together. Client rather than server because neither changes a rule or costs the server
     anything — and an auto-focused box swallows every keypress, the space bar quick deposit is bound to included,
     which is a real reason to want it off. *(Added in round 4; the auto-focus toggle had been described here
     since the first draft and never built.)*
@@ -997,6 +1010,9 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
   - Preview on hover: a ghost count of what would move, before you press it.
 - Withdraw: click = stack, right = half, **ctrl = exactly one**, middle = max stack, shift = to inventory,
   drag-split. Reserve breaks confirm (§5.3).
+  - Holding Shift freezes item positions in both terminal grids while stock counts continue updating.
+    Depleted cells stay empty and cannot withdraw a different item. Release Shift to apply sorting, new items,
+    recent crafting pins and count-based search changes. Explicit search, sort or group changes rebuild immediately.
   - *Ctrl was added in round 4*: the list above had no way to take a single item, so the smallest amount the
     grid would hand you was half a stack. The gestures are also listed on **every cell's tooltip** now — five
     gestures, one of them modifier-only, written down nowhere was how "there is no way to take 1 item" got
@@ -1004,6 +1020,8 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 - Tooltips show the total held, and how much of it is currently offline. **Not a per-cluster breakdown** —
   see the note in §5.6: the terminal is sent an aggregate and has no per-cluster numbers to show. The Hub's
   Flow tab (§6, tab 3) is where "which cluster" is answered.
+  Item-grid counts use a smaller font scale fitted to sixteen pixels including shadow, measured against the
+  active resource-pack font. K/M/B/T/Q/E abbreviations cover every count; tooltips retain the full exact count.
 - Empty states that say what to do ("No hub found — place a Network Hub and connect it with trims").
 - Chest-open sound on deposit; subtle item-fly particles from terminal toward the receiving cluster
   (`routingParticles`, on) so routing reads at a glance.
@@ -1292,6 +1310,15 @@ second column uses the space beneath it, bringing the terminal closer; overlappi
   Uplink is up. Out of reach, the terminal shows the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
+- The **B/S** button selects the destination for the next player-inventory shift-click: **Backpack** or
+  **System**. Selecting a destination moves no items; it is independent of bulk deposit and crafting-output
+  routing. The choice is saved in `terminal.backpackShiftClickToNetwork` (Backpack by default). Closed tabs
+  retain ordinary backpack handling. Refused System transfers stay in their source slot, including partial
+  transfers. The backpack's owner slot and generated crafting results cannot be moved by this gesture.
+  Keep toggles apply to bulk deposit, not deliberate single-slot moves.
+  Inventory Essentials and Mouse Tweaks shift-drag use the same System transfer path, including partial/full
+  refusals. Both the game-mode and Sophisticated screen quick-move paths are intercepted before native
+  backpack prediction and their click packets, including when both mouse mods are installed together.
 - **H / O / A** toggles below the backpack inventory use the standalone terminal's diamond pickaxe, torch and
   gold helmet icons to keep hotbar, offhand and worn armour during player deposit. Enabled tiles are pressed in.
   They use the same saved player settings as the standalone terminal. The open backpack's own slot and equipment
@@ -1319,6 +1346,11 @@ second column uses the space beneath it, bringing the terminal closer; overlappi
 - Hideable: click the native right-side upgrade toggle to close the left window, and click again to reopen.
   A closed terminal does no network polling. The status row has connection details on hover.
 - The swap button flips between backpack and terminal in one click, carrying the search text across.
+  The full-screen fallback and swap both open a crafting terminal; resizing preserves that mode and wireless reach.
+  The full terminal shows **B — Return to backpack** when opened this way. It restores the same native backpack
+  context, including after resize, and refuses a different backpack placed in the original slot. Closing the
+  terminal discards this temporary return context; ordinary wireless and wall terminals do not show this button.
+  Hidden Craft controls leave no blank tile in either action rail; later controls move up until Craft returns.
 
 **The integration uses Core's native upgrade API.** Sophisticated Core's
 `UpgradeGuiManager.registerTab` takes a third-party upgrade's GUI region directly, keyed by our own
@@ -1553,8 +1585,8 @@ lost the extra plank it only ever needed for that disambiguation.
 11. **Reserve vs crafting job** → allowed, with an explicit confirmation on the Craft button; automated
     stock jobs never get it (§5.3).
 12. **Armory Rack capacity** → **54 slots**, a double chest in one block (§4.13).
-13. **XP** → grindstone operation only, with a **Collect XP** button on remote stations. The Salvage
-    Bench has no XP mechanic (§4.10, §4.14).
+13. **XP** → native grindstone operation, with a **Collect XP** button on remote stations. Confirmed
+    manual salvage may invoke a linked grindstone first; salvage itself adds no XP (§4.10, §4.14).
 14. **Trims and tier materials on salvage** → decoration trim material always returned in full; tier
     material (netherite or modded equivalent) always returned in full; only ordinary materials scale
     with durability × efficiency (§4.14, §4.15).

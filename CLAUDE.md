@@ -125,11 +125,12 @@ Three layers, and each exists because the layer above it cannot cover that groun
 
 1. **JUnit, no Minecraft** (`src/test/java`) — the algorithms. Instant, so it is where regressions get pinned.
    A logic bug found in a test round should leave a test behind.
-2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There are fourteen**
-   (`gametest/VSGameTests.java` and fourteen `test_instance/` files), so a green run is a floor and not
-   coverage. The runner reports fifteen, including the built-in Minecraft test. The backpack slot test skips
+2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There are twenty-two**
+   (`gametest/VSGameTests.java` and twenty-two `test_instance/` files), so a green run is a floor and not
+   coverage. The runner reports twenty-three, including the built-in Minecraft test. The backpack slot test skips
    when Backpacks is absent; `runGameTestServer -PvstorageSophisticatedTests` copies the Sophisticated jars from
-   `mods/` into a separate test directory and requires Backpacks. Ordinary tests use `build/gametest`, without
+   `mods/` into a separate test directory and requires Backpacks. The optional `vstorageSophisticatedModsDir`
+   property selects a profile's dependency directory, including Easy Anvils and PuzzlesLib. Ordinary tests use `build/gametest`, without
    the dev client's mods or saves. This line said "exactly one" for
    three phases while there were none at all, and `runGameTestServer` passed the whole time — if you add one,
    update the number, and if the number looks suspiciously round, grep before believing it. The framework is
@@ -165,6 +166,8 @@ a piece of work rather than waiting to be told.
 
 ## Session conventions
 
+- Portion recaps and test checklists identify Cellar tasks using the user's exact original task names, preserving
+  spelling. Include the entry ID beside each name and map test steps to those entries so the user can find them.
 - The user runs the game and reports results; you do not have a client. Anything that needs a running world goes
   back to them as a test row, not as an assertion that it works.
 - When a report is vague ("it doesn't work"), ask what the screen actually did before theorising. "The panel is
