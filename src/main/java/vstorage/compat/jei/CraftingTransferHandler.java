@@ -28,6 +28,8 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 import vstorage.menu.TerminalMenu;
+import vstorage.crafting.IngredientAssignment;
+import vstorage.crafting.RecipeGridLayout;
 import vstorage.client.screen.AutocraftTarget;
 import vstorage.network.payload.RecipeTransferPayload;
 
@@ -140,8 +142,12 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
         int ordinal = 0;
 
         int width = value instanceof ShapedRecipe shaped ? shaped.getWidth() : 3;
+        int displayWidth = value instanceof ShapedRecipe shaped ? shaped.getWidth() : 0;
+        int displayHeight = value instanceof ShapedRecipe shaped ? shaped.getHeight() : 0;
         var slotsToIngredient = placement.slotsToIngredientIndex();
         List<Ingredient> ingredients = placement.ingredients();
+        List<Integer> recipeIndexes = new ArrayList<>();
+        List<List<ItemResource>> alternatives = new ArrayList<>();
 
         for (int index = 0; index < slotsToIngredient.size(); index++) {
             int ingredientIndex = slotsToIngredient.getInt(index);
@@ -149,17 +155,28 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
                 continue;
             }
 
-            int gridSlot = gridSlotFor(index, width);
+            int gridSlot = RecipeGridLayout.terminalSlot(index, width);
             if (gridSlot < 0) {
                 return this.helper.createUserErrorWithTooltip(
                         Component.translatable("gui.vstorage.jei.not_placeable"));
             }
 
-            ItemResource picked = pick(ingredients.get(ingredientIndex), budget);
+            Ingredient ingredient = ingredients.get(ingredientIndex);
+            recipeIndexes.add(index);
+            alternatives.add(budget.object2IntEntrySet().stream()
+                    .filter(entry -> entry.getIntValue() > 0 && ingredient.test(entry.getKey().toStack(1)))
+                    .map(Object2IntMap.Entry::getKey).toList());
+        }
+
+        List<ItemResource> assigned = IngredientAssignment.choose(alternatives, budget);
+        for (int index : recipeIndexes) {
+            int gridSlot = RecipeGridLayout.terminalSlot(index, width);
+            ItemResource picked = assigned.get(ordinal);
             if (picked == null) {
-                // Both numbers, because which one JEI's slot list is indexed by depends on the category: the
-                // position in the drawn 3x3, and the ordinal among the recipe's non-empty slots. See viewsFor.
-                missing.add(new Missing(gridSlot, ordinal));
+                // JEI centres narrow patterns and packs 3-4 shapeless ingredients into a 2×2. Reusing the
+                // terminal's row-major index circled an empty top-right cell for the third ingredient.
+                missing.add(new Missing(RecipeGridLayout.displaySlot(
+                        index, displayWidth, displayHeight, slotsToIngredient.size()), ordinal));
             } else {
                 chosen.set(gridSlot, picked);
             }
@@ -179,21 +196,6 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
     }
 
     /**
-     * A recipe slot's index within the recipe's own compact grid, mapped onto the terminal's 3×3.
-     *
-     * <p>A 2×2 recipe occupies the top-left of the grid, which is what vanilla's crafting table does too and
-     * what a player expects to see after a transfer.
-     */
-    private static int gridSlotFor(int recipeIndex, int recipeWidth) {
-        int column = recipeIndex % recipeWidth;
-        int row = recipeIndex / recipeWidth;
-        if (column >= 3 || row >= 3) {
-            return -1;
-        }
-        return row * 3 + column;
-    }
-
-    /**
      * Everything the player could craft from right now: their own inventory plus what the terminal last heard
      * the network holds.
      *
@@ -203,12 +205,19 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
      */
     private static Object2IntMap<ItemResource> availability(TerminalMenu menu, Player player) {
         Object2IntMap<ItemResource> counts = new Object2IntLinkedOpenHashMap<>();
-        Inventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            ItemStack stack = inventory.getItem(slot);
+        // Existing inputs are real stock too. Using the menu's pickup gates also excludes the held wireless
+        // terminal and armour the player cannot remove, matching the server transfer's material sources.
+        for (var slot : menu.slots) {
+            if (!menu.isCraftInputSlot(slot.index)) continue;
+            ItemStack stack = slot.getItem();
             if (!stack.isEmpty()) {
                 add(counts, ItemResource.of(stack), stack.getCount());
             }
+        }
+        for (var slot : menu.slots) {
+            if (!(slot.container instanceof Inventory) || !slot.mayPickup(player)) continue;
+            ItemStack stack = slot.getItem();
+            if (!stack.isEmpty()) add(counts, ItemResource.of(stack), stack.getCount());
         }
         for (var entry : menu.entries()) {
             long available = entry.count() - entry.offline();
@@ -217,19 +226,6 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
             }
         }
         return counts;
-    }
-
-    /** The first of an ingredient's items that is actually available, spending one from the budget. */
-    private static @Nullable ItemResource pick(Ingredient ingredient, Object2IntMap<ItemResource> budget) {
-        // Testing concrete stacks handles NeoForge custom/component ingredients without flattening their
-        // choices into item types. Linked order prefers the real grid/inventory before network alternatives.
-        for (var entry : budget.object2IntEntrySet()) {
-            if (entry.getIntValue() > 0 && ingredient.test(entry.getKey().toStack(1))) {
-                entry.setValue(entry.getIntValue() - 1);
-                return entry.getKey();
-            }
-        }
-        return null;
     }
 
     public static void add(Object2IntMap<ItemResource> budget, ItemResource resource, long count) {
@@ -247,12 +243,9 @@ public class CraftingTransferHandler implements IRecipeTransferHandler<TerminalM
     /**
      * The drawn slots for the ingredients we could not supply, so JEI can circle them in red.
      *
-     * <p><b>Which index to use is not a free choice, and getting it wrong is what AH3 reported</b> ("marks, but
-     * very wrongly — it doesn't go according to the recipe but slot by slot"). A JEI crafting category that
-     * lays out a full 3×3 hands back nine input views, blanks included, and the right index is then the grid
-     * cell. A category that only declares the slots it actually uses hands back as many views as there are
-     * ingredients, and the right index is the ordinal among them. Reading the list's length is how we tell,
-     * because it is the one thing that distinguishes the two without guessing at JEI's internals.
+     * <p>A JEI crafting category with nine input views includes its empty cells. Its display cell is not
+     * necessarily the terminal cell: narrow patterns are centred and small shapeless recipes use a 2×2.
+     * Compact categories instead address only the non-empty ingredients, by ordinal.
      *
      * <p>An out-of-range index is dropped rather than clamped: a red circle round the wrong ingredient is worse
      * than one round the whole recipe, which is what the fallback below gives.

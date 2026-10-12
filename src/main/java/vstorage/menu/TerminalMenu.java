@@ -1796,6 +1796,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
         return this.crafting;
     }
 
+    /** The physical inputs, excluding the generated result and the player's equipment. */
+    public boolean isCraftInputSlot(int slot) {
+        return this.crafting != null && this.crafting.isGridSlot(slot);
+    }
+
     // ----------------------------------------------------------- vanilla slots
 
     /**

@@ -425,12 +425,12 @@ public final class NetworkCraftingGrid {
     // -------------------------------------------------------- recipe transfer
 
     /**
-     * Fills the grid for a JEI recipe transfer (§9.3), from the player's own items first and the network second.
+     * Replaces the grid for a JEI recipe transfer (§9.3), reusing its existing inputs before borrowing items.
      *
-     * <p><b>Whole sets or nothing.</b> A round adds one of every named item; if any slot cannot be supplied the
-     * round is undone and the fill stops, so the grid never ends up holding eight ninths of a recipe with the
-     * ninth ingredient silently missing. Player-first because the items in your hand are the ones you meant to
-     * use, and because pulling out of the network what you are already carrying is a worse answer to "make this".
+     * <p><b>Whole sets or nothing.</b> The old grid remains live until a complete replacement is staged. A
+     * failed round restores every borrowed item to its source; a successful transfer returns unused old inputs
+     * to the network (§5.6). Previously this only appended into compatible occupied cells, so switching recipes
+     * retained unrelated ingredients and could never rearrange the items already visible in the grid.
      *
      * @param wanted nine entries in row-major order, {@link ItemResource#EMPTY} where the recipe is blank
      * @param sets   how many sets to try for. One for an ordinary transfer, more for shift-transfer
@@ -438,6 +438,9 @@ public final class NetworkCraftingGrid {
      */
     public int fillForTransfer(
             ServerLevel level, NetworkGraphData data, int network, java.util.List<ItemResource> wanted, int sets) {
+        if (wanted.size() != 9 || wanted.stream().allMatch(ItemResource::isEmpty)) return 0;
+        NonNullList<ItemStack> remaining = this.snapshot();
+        NonNullList<ItemStack> prepared = NonNullList.withSize(9, ItemStack.EMPTY);
         int placed = 0;
         for (int round = 0; round < Math.min(sets, MAX_BULK_CRAFTS); round++) {
             java.util.List<Taken> taken = new java.util.ArrayList<>(9);
@@ -448,7 +451,11 @@ public final class NetworkCraftingGrid {
                 if (resource.isEmpty()) {
                     continue;
                 }
-                Taken source = this.addOne(level, data, network, slot, resource);
+                if (prepared.get(slot).getCount() >= resource.toStack(1).getMaxStackSize()) {
+                    complete = false;
+                    break;
+                }
+                Taken source = this.takeOne(level, data, network, resource, remaining);
                 if (source == null) {
                     complete = false;
                 } else {
@@ -457,83 +464,74 @@ public final class NetworkCraftingGrid {
             }
 
             if (!complete) {
-                this.undo(level, data, network, taken);
+                this.undo(level, data, network, remaining, taken);
                 break;
+            }
+            for (int slot = 0; slot < 9; slot++) {
+                ItemResource resource = wanted.get(slot);
+                if (!resource.isEmpty()) prepared.set(slot, resource.toStack(round + 1));
             }
             placed++;
         }
 
         if (placed > 0) {
+            for (int slot = 0; slot < 9; slot++) this.craftSlots.setItem(slot, prepared.get(slot));
+            for (ItemStack stack : remaining) this.returnStack(level, data, network, stack);
             this.recipeChanged(level);
         }
         return placed;
     }
 
     /** Where one transferred item came from, so an incomplete round can be put back where it was. */
-    private record Taken(int slot, ItemResource resource, boolean fromPlayer) {}
+    private record Taken(ItemResource resource, int oldSlot, @Nullable Slot source) {}
 
-    private @Nullable Taken addOne(
-            ServerLevel level, NetworkGraphData data, int network, int slot, ItemResource resource) {
-        ItemStack current = this.craftSlots.getItem(slot);
-        if (!current.isEmpty()
-                && (!resource.matches(current) || current.getCount() >= current.getMaxStackSize())) {
-            return null;
-        }
-
-        boolean fromPlayer = this.takeOneFromPlayer(resource);
-        if (!fromPlayer) {
-            // A player crafting may always spend a reserve (§5.3); it is automated jobs that have to ask.
-            if (NetworkRouter.extract(
-                                    level, data, network, resource, 1, this.menu.pos().asLong(), false, false)
-                            .moved()
-                    <= 0) {
-                return null;
-            }
-        }
-
-        this.craftSlots.setItem(
-                slot,
-                current.isEmpty() ? resource.toStack(1) : current.copyWithCount(current.getCount() + 1));
-        return new Taken(slot, resource, fromPlayer);
-    }
-
-    private boolean takeOneFromPlayer(ItemResource resource) {
-        var inventory = this.player.getInventory();
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            ItemStack stack = inventory.getItem(slot);
-            // Never the Wireless Terminal this screen is open on (§4.11). No recipe names a linked one today, so
-            // this is a guard rather than a fix — but a pack recipe that did would pull it into the grid and close
-            // the screen it was filling, which is the same move the slot lock refuses by hand.
-            if (slot != this.menu.heldTerminalSlot() && !stack.isEmpty() && resource.matches(stack)) {
+    private @Nullable Taken takeOne(ServerLevel level, NetworkGraphData data, int network,
+            ItemResource resource, NonNullList<ItemStack> remaining) {
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = remaining.get(slot);
+            if (!stack.isEmpty() && resource.matches(stack)) {
                 stack.shrink(1);
-                if (stack.isEmpty()) {
-                    inventory.setItem(slot, ItemStack.EMPTY);
-                }
-                return true;
+                return new Taken(resource, slot, null);
             }
         }
-        return false;
+        for (Slot slot : this.menu.slots) {
+            if (slot.container == this.player.getInventory() && slot.mayPickup(this.player)
+                    && !slot.getItem().isEmpty() && resource.matches(slot.getItem())) {
+                ItemStack removed = slot.remove(1);
+                if (!removed.isEmpty()) {
+                    slot.setChanged();
+                    return new Taken(resource, -1, slot);
+                }
+            }
+        }
+        // A player crafting may always spend a reserve (§5.3); automated jobs are the path that must ask.
+        return NetworkRouter.extract(level, data, network, resource, 1, this.menu.pos().asLong(), false, false)
+                .moved() == 1 ? new Taken(resource, -1, null) : null;
     }
 
     /** Rolls one incomplete round back to where each item came from. */
-    private void undo(ServerLevel level, NetworkGraphData data, int network, java.util.List<Taken> taken) {
+    private void undo(ServerLevel level, NetworkGraphData data, int network,
+            NonNullList<ItemStack> remaining, java.util.List<Taken> taken) {
         for (Taken entry : taken) {
-            ItemStack stack = this.craftSlots.getItem(entry.slot());
-            if (stack.isEmpty()) {
-                continue;
-            }
-            this.craftSlots.setItem(
-                    entry.slot(), stack.getCount() <= 1 ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - 1));
-
-            ItemStack one = entry.resource().toStack(1);
-            if (entry.fromPlayer() && this.player.getInventory().add(one)) {
-                continue;
-            }
-            NetworkRouter.Result back = NetworkRouter.insert(level, data, network, entry.resource(), 1, false);
-            if (back.moved() + back.voided() <= 0 && !this.player.getInventory().add(one)) {
-                this.player.drop(one, false);
+            if (entry.oldSlot() >= 0) {
+                ItemStack stack = remaining.get(entry.oldSlot());
+                remaining.set(entry.oldSlot(), entry.resource().toStack(stack.getCount() + 1));
+            } else if (entry.source() != null) {
+                Slot slot = entry.source();
+                slot.set(entry.resource().toStack(slot.getItem().getCount() + 1));
+            } else {
+                this.returnStack(level, data, network, entry.resource().toStack(1));
             }
         }
+    }
+
+    private void returnStack(ServerLevel level, NetworkGraphData data, int network, ItemStack stack) {
+        if (stack.isEmpty()) return;
+        NetworkRouter.Result back = NetworkRouter.insert(level, data, network,
+                ItemResource.of(stack), stack.getCount(), false, false);
+        stack.shrink(back.moved() + back.voided());
+        // Both the network and inventory refused this already-owned remainder; the floor preserves it (§5.6).
+        if (!stack.isEmpty() && !this.player.getInventory().add(stack)) this.player.drop(stack, false);
     }
 
     /**
