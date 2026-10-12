@@ -94,6 +94,27 @@ class InsertPlannerTest {
     }
 
     @Test
+    @DisplayName("fallbacks retain every destination after three or more rejecting containers")
+    void fallbacksDoNotStopAtThreeRefusals() {
+        var candidates = List.of(cluster(1, 40, 0, 27, 1728), cluster(2, 30, 0, 27, 1728),
+                cluster(3, 20, 0, 27, 1728), cluster(4, 10, 0, 27, 1728), cluster(5, 0, 4, 0, 0));
+        var plan = InsertPlanner.withFallbacks(candidates, 12, true, false);
+        assertEquals(List.of(5L, 1L, 2L, 3L, 4L), plan.stream().map(RoutingStep::clusterKey).toList());
+        assertEquals(4, plan.getFirst().amount());
+        assertEquals(12, plan.getLast().amount());
+    }
+
+    @Test
+    @DisplayName("fallback capacity does not overflow even when total storage exceeds an integer")
+    void hugeFallbackCapacities() {
+        var plan = InsertPlanner.withFallbacks(List.of(cluster(1, 1, Integer.MAX_VALUE, 1, Integer.MAX_VALUE),
+                cluster(2, 0, 0, 1, Integer.MAX_VALUE)), Integer.MAX_VALUE, true, false);
+        assertEquals(3, plan.size());
+        assertTrue(plan.stream().allMatch(step -> step.amount() == Integer.MAX_VALUE));
+        assertTrue(InsertPlanner.withFallbacks(List.of(), 0, true, false).isEmpty());
+    }
+
+    @Test
     @DisplayName("equal candidates order by cluster key, so a target never flickers between calls")
     void stableOrderOnEqualCandidates() {
         InsertCandidate low = cluster(7L, 0, 0, 5, 320);
