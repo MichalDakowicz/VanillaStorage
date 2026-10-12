@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.UUID;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import vstorage.menu.TerminalMenu;
@@ -176,6 +177,37 @@ public final class SophisticatedHooks {
     static boolean ownsTerminal(Player player, int containerId) {
         return player.containerMenu.containerId == containerId
                 && player.containerMenu instanceof StorageContainerMenuBase<?> menu && containerIn(menu) != null;
+    }
+
+    static @Nullable Predicate<ServerPlayer> backpackReturn(Player player) {
+        return player.containerMenu instanceof StorageContainerMenuBase<?> menu ? BackpackReturnTarget.capture(menu) : null;
+    }
+
+    static void handleDeposit(ServerPlayer player, vstorage.network.payload.BackpackDepositPayload payload) {
+        if (player.containerMenu.containerId != payload.containerId()
+                || !(player.containerMenu instanceof StorageContainerMenuBase<?> menu)
+                || !menu.stillValid(player) || !menu.getCarried().isEmpty()
+                || payload.slot() < 0 || payload.slot() >= menu.slots.size()) return;
+        BackpackTerminalContainer terminal = containerIn(menu);
+        if (terminal == null || !terminal.isOpen() || terminal.getUpgradeWrapper().link() == null) return;
+        var slot = menu.getSlot(payload.slot());
+        // Never treat a generated crafting result or the backpack's own locked owner slot as inventory.
+        // The client config chooses a gesture, not permission: every deposit rechecks the real open menu.
+        if (slot.container != player.getInventory() || !slot.mayPickup(player) || !slot.hasItem()) return;
+        var link = terminal.getUpgradeWrapper().link();
+        var reach = vstorage.wireless.WirelessReach.resolve(player.level(), link, player);
+        if (!reach.connected()) return;
+        var level = player.level().getServer().getLevel(link.dimension());
+        if (level == null) return;
+        var data = vstorage.network.NetworkGraphData.get(level);
+        ItemStack stack = slot.getItem();
+        var result = vstorage.routing.NetworkRouter.insert(level, data, reach.network(),
+                net.neoforged.neoforge.transfer.item.ItemResource.of(stack), stack.getCount(), false, false);
+        if (result.moved() <= 0) return;
+        slot.setByPlayer(stack.copyWithCount(stack.getCount() - result.moved()));
+        slot.setChanged();
+        menu.broadcastChanges();
+        BackpackStrip.handle(player, StripActionPayload.refresh(Long.MIN_VALUE), link, bagOf(menu, player));
     }
 
     static void handleRecipeTransfer(ServerPlayer player, vstorage.network.payload.RecipeTransferPayload payload) {

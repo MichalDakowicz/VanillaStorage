@@ -74,6 +74,8 @@ public final class StationSession {
      * would be reach granted to a player who is looking at nothing.
      */
     private static final Map<UUID, Open> OPEN = new HashMap<>();
+    /** Native synchronous take owns its XP even if another remote session is nearby. */
+    private static @Nullable Owner scopedCapture;
     private static final Set<UUID> SKIP_NEXT_CLOSE = new HashSet<>();
 
     /**
@@ -121,6 +123,20 @@ public final class StationSession {
             @Nullable WirelessLink wirelessLink) {
         OPEN.put(player.getUUID(), new Open(link.asLong(), station.asLong(), terminal.asLong(),
                 networkDimension, wireless, crafting, wirelessLink));
+    }
+
+    /** Scope native salvage grinding XP to its Tool Link without changing the player's menu or reach. */
+    public static <T> T withInlineSelection(ServerPlayer player, Open selected, Supplier<T> action) {
+        Open previous = OPEN.put(player.getUUID(), selected);
+        Owner previousCapture = scopedCapture;
+        scopedCapture = new Owner(player.getUUID(), selected, player);
+        try {
+            return action.get();
+        } finally {
+            scopedCapture = previousCapture;
+            if (previous == null) OPEN.remove(player.getUUID());
+            else OPEN.put(player.getUUID(), previous);
+        }
     }
 
     /** Native menu close normally returns the cursor stack to inventory; a page switch keeps it held. */
@@ -178,7 +194,7 @@ public final class StationSession {
     }
 
     /** A session and whose it is, for the orb listener: the message and the packet both need the player. */
-    public record Owner(UUID player, Open open) {}
+    public record Owner(UUID player, Open open, @Nullable ServerPlayer directPlayer) {}
 
     /**
      * The session an experience orb at this position belongs to, or {@code null}.
@@ -188,13 +204,16 @@ public final class StationSession {
      * an orb, would be a lookup for every orb any mob in the world ever dropped.
      */
     public static @Nullable Owner owningOrbAt(ResourceKey<Level> dimension, net.minecraft.world.phys.Vec3 orb) {
+        if (scopedCapture != null && scopedCapture.open().networkDimension().equals(dimension)
+                && net.minecraft.world.phys.Vec3.atCenterOf(BlockPos.of(scopedCapture.open().stationPos())).distanceToSqr(orb)
+                        <= ORB_RADIUS * ORB_RADIUS) return scopedCapture;
         for (Map.Entry<UUID, Open> entry : OPEN.entrySet()) {
             if (!entry.getValue().networkDimension().equals(dimension)) {
                 continue;
             }
             BlockPos station = BlockPos.of(entry.getValue().stationPos());
             if (new AABB(station).inflate(ORB_RADIUS).contains(orb)) {
-                return new Owner(entry.getKey(), entry.getValue());
+                return new Owner(entry.getKey(), entry.getValue(), null);
             }
         }
         return null;

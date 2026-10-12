@@ -191,11 +191,15 @@ public class WirelessTerminalItem extends Item {
      * built. A wall terminal reopens from its block entity; this has none, so the item reopens itself.
      */
     public static void reopen(ServerPlayer player) {
+        var backpack = vstorage.wireless.WirelessSession.backpackOf(player);
         Held held = heldBy(player);
         WirelessLink link = held == null ? null : held.link();
         // The same kind of terminal, not just the same network: a Wireless Crafting Terminal that came back as a
         // plain one would have dropped the grid the player had laid out (see Held).
-        boolean crafting = held != null && held.crafting();
+        // The current menu is authoritative about its kind. A backpack upgrade has no terminal in hand,
+        // and deriving its kind from Held changed the full crafting terminal into a storage-only one on resize.
+        boolean crafting = player.containerMenu instanceof TerminalMenu terminal
+                ? terminal.hasCraftingGrid() : held != null && held.crafting();
         // §9.1 — a terminal opened from a backpack strip has nothing in hand to re-read, so the resize drag
         // would close it instead of resizing it. The session is what remembers which network it was.
         boolean fromSession = link == null;
@@ -213,7 +217,7 @@ public class WirelessTerminalItem extends Item {
         if (fromSession) {
             // Re-granted *after* the open, not before: opening a menu closes the one that was open, and the
             // menu that just closed was this same terminal — which is exactly the case that clears the grant.
-            vstorage.wireless.WirelessSession.grant(player, link);
+            vstorage.wireless.WirelessSession.grant(player, link, backpack);
         }
     }
 

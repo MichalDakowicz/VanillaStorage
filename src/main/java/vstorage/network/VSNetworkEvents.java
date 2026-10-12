@@ -58,7 +58,8 @@ public final class VSNetworkEvents {
         if (owner == null) {
             return;
         }
-        ServerPlayer player = level.getServer().getPlayerList().getPlayer(owner.player());
+        ServerPlayer player = owner.directPlayer() != null ? owner.directPlayer()
+                : level.getServer().getPlayerList().getPlayer(owner.player());
         if (player == null) {
             return;
         }

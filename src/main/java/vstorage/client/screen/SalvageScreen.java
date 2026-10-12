@@ -537,7 +537,11 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
         }
         for (SalvageSyncPayload.Warning warning : this.menu.view().warnings()) {
             lines.add(Component.translatable(
-                    "gui.vstorage.salvage.skipped",
+                    switch (warning.refusal()) {
+                        case CONTENTS_WILL_BE_EMPTIED -> "gui.vstorage.salvage.contents_warning";
+                        case ENCHANTMENTS_WILL_BE_REMOVED -> "gui.vstorage.salvage.grindstone_warning";
+                        default -> "gui.vstorage.salvage.skipped";
+                    },
                     warning.count(),
                     Component.translatable(warning.refusal().translationKey())));
             if (lines.size() >= 2) {

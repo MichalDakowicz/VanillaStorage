@@ -472,6 +472,17 @@ public class TerminalMenu extends AbstractNetworkMenu {
         return this.wireless;
     }
 
+    private boolean backpackReturn;
+
+    public boolean canReturnToBackpack() { return this.backpackReturn; }
+
+    public void offerBackpackReturn() {
+        this.backpackReturn = true;
+        if (this.player instanceof ServerPlayer serverPlayer)
+            PacketDistributor.sendToPlayer(serverPlayer,
+                    new vstorage.network.payload.BackpackReturnPayload(this.containerId));
+    }
+
     /**
      * A wireless terminal is valid while its link still reaches, not while the player is near the anchor.
      *
@@ -628,6 +639,27 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** Bumped whenever the list changed, so the screen knows to rebuild its filtered view and not before. */
     public long clientRevision() {
         return this.clientRevision;
+    }
+
+    private final vstorage.crafting.RecentCrafts<net.minecraft.world.item.Item> recentCrafts =
+            new vstorage.crafting.RecentCrafts<>();
+
+    public vstorage.crafting.RecentCrafts<net.minecraft.world.item.Item> recentCrafts() {
+        return this.recentCrafts;
+    }
+
+    public void markCrafted(ItemResource resource) {
+        if (resource.isEmpty()) return;
+        this.recentCrafts.mark(resource.getItem());
+        this.clientRevision++;
+    }
+
+    /** A different open network must not inherit output notifications from a job left running elsewhere. */
+    public void notifyCrafted(ServerPlayer player, ServerLevel level, int network, ItemResource resource) {
+        if (this.serverLevel() == level && this.network() == network) {
+            PacketDistributor.sendToPlayer(player,
+                    new vstorage.network.payload.CraftedItemPayload(this.containerId, resource));
+        }
     }
 
     // §7's "recently added" sort is gone (round 4: "recently added doesnt work but its also unneded"), and so
@@ -982,6 +1014,16 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * in the way.
      */
     public void handle(TerminalActionPayload payload) {
+        if (payload.action() == TerminalActionPayload.Action.RETURN_BACKPACK) {
+            if (payload.containerId() != this.containerId) return;
+            // Returning to an owned backpack does not require network reach. The native context checks its
+            // own access and identity; the normal removed handler conserves terminal inputs on the way out.
+            if (this.backpackReturn && this.player instanceof ServerPlayer serverPlayer
+                    && serverPlayer.containerMenu == this && !vstorage.wireless.WirelessSession.returnToBackpack(serverPlayer))
+                serverPlayer.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                        "message.vstorage.backpack.unavailable"), true);
+            return;
+        }
         if (payload.action() == TerminalActionPayload.Action.RESYNC) {
             // Answered before the guards below, and without touching the network: a resync is a request about
             // this menu's own bookkeeping, so it must work on a network that has no graph yet — that is one of
@@ -1017,7 +1059,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
 
         switch (payload.action()) {
-            case RESYNC -> {}
+            case RESYNC, RETURN_BACKPACK -> {}
             case DEPOSIT_CARRIED -> this.depositCarried(level, data);
             case DEPOSIT_ALL -> this.depositAll(player, level, data);
             case WITHDRAW_TO_CURSOR -> this.withdraw(player, level, data, payload, false);

@@ -51,9 +51,8 @@ import vstorage.network.payload.TerminalSyncPayload;
  * menu would not let a legitimate click do. The client asks; it never tells.
  */
 public final class VSPayloads {
-    // Recipe transfer now carries the selected recipe, and strip snapshots carry Craft availability.
-    // Reject older peers during negotiation rather than decoding those changed records with the wrong codec.
-    private static final String VERSION = "2";
+    // Backpack return notices, slot transfers and the contents-unloading warning require matching peers.
+    private static final String VERSION = "7";
 
     private VSPayloads() {}
 
@@ -87,6 +86,11 @@ public final class VSPayloads {
                 TerminalActionPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
+        registrar.playToClient(
+                vstorage.network.payload.BackpackReturnPayload.TYPE,
+                vstorage.network.payload.BackpackReturnPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(TerminalMenu::offerBackpackReturn));
         registrar.playToServer(
                 ClusterSettingsPayload.TYPE,
                 ClusterSettingsPayload.STREAM_CODEC,
@@ -143,6 +147,11 @@ public final class VSPayloads {
                 CraftPlanPayload.STREAM_CODEC,
                 (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.applyPlan(payload)));
+        registrar.playToClient(
+                vstorage.network.payload.CraftedItemPayload.TYPE,
+                vstorage.network.payload.CraftedItemPayload.STREAM_CODEC,
+                (payload, context) -> workstationMenu(context, payload.containerId())
+                        .ifPresent(menu -> menu.markCrafted(payload.resource())));
 
         // §4.7 — a node's setup, both ways under one id: in it is "store this", out it is "this is what I
         // stored". The record is small and clamped on construction, so the echo is what keeps a screen from
@@ -294,6 +303,13 @@ public final class VSPayloads {
                     if (context.player() instanceof ServerPlayer player) {
                         vstorage.compat.sophisticated.SophisticatedSupport.handleStrip(player, payload);
                     }
+                });
+        registrar.playToServer(
+                vstorage.network.payload.BackpackDepositPayload.TYPE,
+                vstorage.network.payload.BackpackDepositPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player)
+                        vstorage.compat.sophisticated.SophisticatedSupport.handleDeposit(player, payload);
                 });
         registrar.playToClient(
                 vstorage.network.payload.StripSyncPayload.TYPE,

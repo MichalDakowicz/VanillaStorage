@@ -67,6 +67,13 @@ public final class SalvageResolver {
         }
 
         int percent = durabilityPercent(stack);
+        var linkedStorage = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getValue(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("sophisticatedcore", "linked_storage_endpoint"));
+        if (linkedStorage != null && stack.has(linkedStorage)) {
+            // A linked endpoint resolves a shared canonical inventory rather than owning these contents.
+            // Downgrading it must not empty that whole group; require unlinking through the owning mod first.
+            return SalvageOutcome.refused(SalvageRefusal.LINKED_STORAGE, percent);
+        }
         SalvageRefusal shared = sharedRefusal(stack, percent, automated);
         if (!shared.allowed()) {
             return SalvageOutcome.refused(shared, percent);
@@ -94,8 +101,8 @@ public final class SalvageResolver {
         if (stack.is(VSTags.Items.UNSALVAGEABLE)) {
             return SalvageRefusal.UNSALVAGEABLE;
         }
-        // §4.14 — enchantments and names are never destroyed; the bench refuses rather than stripping. The
-        // grindstone keeps that job, and its XP payout with it.
+        // §4.14 — the base resolver never strips enchantments. Confirmed manual salvage can invoke an adopted
+        // native grindstone through SalvageGrindstone first; automation and unlinked benches still refuse.
         //
         // Curses are the exception, and the reason is that the refusal's own advice does not hold for them: a
         // grindstone strips every enchantment *except* curses, so "use a grindstone first" is impossible advice

@@ -109,13 +109,17 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     private static final int CONFIRM_TICKS = 100;
 
     private final SearchBox search;
+    private final vstorage.settings.SearchSyncSession searchSync;
+    private final ButtonBase searchSyncButton;
     private final ItemColumn column;
     private final ScrollBar scrollbar;
     private final List<ButtonBase> rail = new ArrayList<>(5);
+    private boolean craftingAvailable;
     private final List<ButtonBase> craftingControls = new ArrayList<>(7);
     private boolean recipeChoicesOpen;
     private int recipeChoiceRow;
     private final ButtonBase craftToggle;
+    private final ButtonBase shiftTarget;
     private @Nullable PlannerOverlay planner;
     private boolean craftMode;
     private long plannerRevision = Long.MIN_VALUE;
@@ -137,12 +141,13 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     private int ticks;
 
     private String query = "";
+    private final vstorage.settings.HeldGrid<vstorage.network.sync.NetworkItemEntry, ItemResource> heldOrder =
+            TerminalView.heldOrder();
     private TerminalView.Sort sort = TerminalView.Sort.COUNT;
     private boolean reverse;
     private int craftingTop;
     private boolean showHelp;
     private int helpScroll;
-    private String bridgeQuery = "";
     private List<TerminalCell> visible = List.of();
     private final Set<Item> expanded = new HashSet<>();
 
@@ -166,16 +171,20 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
         this.search = this.addHideableChild(
                 new SearchBox(new Position(this.x, this.y)));
+        this.searchSync = new vstorage.settings.SearchSyncSession(this.search.editBox::setValue, SearchBridge::push);
         this.search.editBox.setResponder(text -> {
             this.query = text;
             this.showHelp = false;
             this.scrollRow = 0;
             this.rebuild();
-            if (VSConfig.CLIENT.jeiSearchSync.get()) {
-                this.bridgeQuery = text;
-                SearchBridge.push(text);
-            }
+            this.searchSync.terminalChanged(text);
         });
+        this.searchSyncButton = this.addHideableChild(new TextButton(this,
+                () -> Component.literal(VSConfig.CLIENT.searchMode().symbol()),
+                List.of(Component.translatable("gui.vstorage.search_sync.cycle")), shift -> {
+                    VSConfig.CLIENT.cycleSearchMode();
+                    this.syncSearchFromBridge();
+                }, () -> VSConfig.CLIENT.searchMode() != vstorage.settings.SearchSyncMode.SEPARATE));
 
         this.column = this.addHideableChild(new ItemColumn(this));
         this.scrollbar = this.addHideableChild(new ScrollBar(this));
@@ -223,6 +232,16 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                     BackpackStripView.carryQuery(this.query);
                     this.send(StripActionPayload.Action.OPEN_TERMINAL, ItemResource.EMPTY, 0, false);
                 })));
+
+        this.shiftTarget = this.addHideableChild(new TextButton(this,
+                () -> Component.literal(VSConfig.CLIENT.backpackShiftClickToNetwork.get() ? "S" : "B"),
+                List.of(Component.translatable("gui.vstorage.strip.shift_target")), shift -> {
+                    // This control selects the next inventory shift-click's destination; it never moves items.
+                    // Keep Core's ordinary transfer when Backpack is selected and intercept only System moves.
+                    VSConfig.CLIENT.backpackShiftClickToNetwork.set(!VSConfig.CLIENT.backpackShiftClickToNetwork.get());
+                    VSConfig.CLIENT_SPEC.save();
+                }, () -> VSConfig.CLIENT.backpackShiftClickToNetwork.get()));
+        this.rail.add(this.shiftTarget);
 
         this.craftingControls.add(this.addHideableChild(new TextButton(this, () -> Component.literal("↓"),
                 List.of(Component.translatable("gui.vstorage.strip.refill")),
@@ -301,6 +320,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         int gridTop = this.y + TerminalGeometry.GRID_TOP;
         this.search.setPosition(new Position(this.bodyRight() - TerminalGeometry.CARD_PAD - SEARCH_WIDTH + 1,
                 this.y + TerminalGeometry.SEARCH_WELL_Y + 1));
+        this.searchSyncButton.setPosition(new Position(this.bodyRight() + GAP, this.y + 1));
         this.column.place(this.gridLeft(), gridTop, this.contentWidth, this.rows * CELL);
         this.scrollbar.place(this.bodyRight() + GAP, this.y + TerminalGeometry.GRID_WELL_TOP,
                 this.rows * CELL + TerminalGeometry.WELL_PAD * 2);
@@ -316,9 +336,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         this.craftingControls.get(5).setPosition(new Position(recipeX, this.craftingTop));
         this.craftingControls.get(6).setPosition(new Position(recipeX, this.craftingTop + CELL));
         this.craftingControls.get(2).setPosition(new Position(recipeX, this.craftingTop + 2 * CELL));
-        for (int i = 0; i < this.rail.size(); i++) {
-            this.rail.get(i).setPosition(new Position(this.x + TerminalGeometry.RAIL_LEFT, gridTop + i * (BUTTON + GAP)));
-        }
+        this.layoutActionRail();
         this.claimXp.setPosition(new Position(this.bodyRight() + GAP + BUTTON + GAP,
                 this.craftingTop - BUTTON - GAP));
         for (int i = 0; i < this.stationControls.size(); i++) {
@@ -356,6 +374,18 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                 ? new Position(size.x(), size.y()) : this.nativePosition);
         // The window moves left, but its toggle remains in Core's native right-hand upgrade row.
         this.children.getFirst().setPosition(new Position(this.nativePosition.x() + 1, this.nativePosition.y() + 4));
+    }
+
+    /** Core retains hidden widgets in its children, so compact positions from availability explicitly. */
+    private void layoutActionRail() {
+        this.craftingAvailable = BackpackStripView.canCraft();
+        int row = 0;
+        for (ButtonBase button : this.rail) {
+            boolean visible = button != this.craftToggle || this.craftingAvailable;
+            button.setVisible(visible);
+            if (visible) button.setPosition(new Position(this.x + TerminalGeometry.RAIL_LEFT,
+                    this.y + TerminalGeometry.GRID_TOP + row++ * (BUTTON + GAP)));
+        }
     }
 
     private BackpackTerminalLayout resolvedLayout() {
@@ -406,6 +436,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     @Override
     public boolean isMouseOver(double mouseX, double mouseY) {
         return this.shouldRender.getAsBoolean() && (super.isMouseOver(mouseX, mouseY)
+                || this.isOpen && this.searchSyncButton.isMouseOver(mouseX, mouseY)
                 || this.isOpen && this.keepControls.stream().anyMatch(button -> button.isMouseOver(mouseX, mouseY))
                 || mouseX >= this.nativePosition.x() && mouseX < this.nativePosition.x() + DEFAULT_WIDTH
                 && mouseY >= this.nativePosition.y() && mouseY < this.nativePosition.y() + DEFAULT_HEIGHT);
@@ -564,7 +595,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             this.stationMenu.applyStations(List.of());
         }
         this.stationsOnline = online;
-        this.craftToggle.setVisible(BackpackStripView.canCraft());
+        if (this.craftingAvailable != BackpackStripView.canCraft()) this.layoutActionRail();
         if (!BackpackStripView.canCraft()) {
             this.craftMode = false;
             if (this.planner != null) this.planner.close();
@@ -594,30 +625,43 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             this.layout();
         }
         this.claimXp.setVisible(active && vstorage.client.StationBankView.active());
-        if (VSConfig.CLIENT.jeiSearchSync.get()) {
-            String external = SearchBridge.pull();
-            if (external != null && !external.equals(this.bridgeQuery)) {
-                this.bridgeQuery = external;
-                this.search.editBox.setValue(external);
-            }
-        }
+        this.syncSearchFromBridge();
         if (this.ticks % POLL_TICKS == 0 || !BackpackStripView.synced()) {
             ClientPacketDistributor.sendToServer(StripActionPayload.refresh(
                     BackpackStripView.revision(), BackpackStripView.status(), BackpackStripView.canCraft()));
         }
-        if (BackpackStripView.revision() != this.builtFrom) {
-            this.rebuild();
+        if (BackpackStripView.revision() != this.builtFrom || this.stationMenu != null
+                && this.builtCraftRevision != this.stationMenu.recentCrafts().revision()
+                || this.heldOrder.holding() != Minecraft.getInstance().hasShiftDown()) {
+            this.refreshRows();
         }
     }
 
+    private long builtCraftRevision = Long.MIN_VALUE;
+
+    private void syncSearchFromBridge() {
+        var mode = VSConfig.CLIENT.searchMode();
+        String external = SearchBridge.pull();
+        if (mode != this.searchSync.mode()) this.searchSync.select(mode, this.query, external);
+        else this.searchSync.poll(external);
+    }
+
     private void rebuild() {
+        this.heldOrder.reset();
+        this.refreshRows();
+    }
+
+    private void refreshRows() {
         this.builtFrom = BackpackStripView.revision();
+        this.builtCraftRevision = this.stationMenu == null ? Long.MIN_VALUE : this.stationMenu.recentCrafts().revision();
         this.visible = TerminalView.build(
                 BackpackStripView.entries(),
                 this.query,
                 this.sort,
                 this.reverse,
-                this.expanded);
+                this.expanded,
+                this.stationMenu == null ? new vstorage.crafting.RecentCrafts<>() : this.stationMenu.recentCrafts(),
+                this.heldOrder, Minecraft.getInstance().hasShiftDown());
         int maxRow = Math.max(0, (this.visible.size() + this.columns - 1) / this.columns - this.rows);
         this.scrollRow = Math.clamp(this.scrollRow, 0, maxRow);
     }
@@ -638,15 +682,12 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     @Override
     protected void onTabOpen() {
         super.onTabOpen();
+        this.heldOrder.reset();
         this.stationsOnline = false;
         this.layout();
-        if (VSConfig.CLIENT.jeiSearchSync.get()) {
-            String external = SearchBridge.pull();
-            if (external != null) {
-                this.bridgeQuery = external;
-                this.search.editBox.setValue(external);
-            }
-        }
+        this.searchSync.select(VSConfig.CLIENT.searchMode(), this.query, SearchBridge.pull());
+        String fromTerminal = BackpackStripView.takeCarriedQuery();
+        if (fromTerminal != null) this.search.editBox.setValue(fromTerminal);
         ClientPacketDistributor.sendToServer(StripActionPayload.refresh(Long.MIN_VALUE));
         this.send(StripActionPayload.Action.KEEP_SETTINGS, ItemResource.EMPTY, 0, false);
         this.stationMenu = this.getContainer().workstations(this.screen.getMenu());
@@ -694,6 +735,19 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
     boolean isSearchFocused() {
         return this.isOpen && this.search.isFocused();
+    }
+
+    @Override
+    public Optional<net.minecraft.client.gui.components.events.GuiEventListener> getChildAt(double mouseX, double mouseY) {
+        // Core inserts a title Label before the search widget, even for an empty title. Its supplied width
+        // spans the header and its hit rectangle overlaps most of our search box. CompositeWidgetBase tests
+        // only the first hovered child, so clicking that invisible label never reaches EditBox or gives it
+        // focus. Labels are decoration here; exclude them from hit testing for both click and caret drag.
+        for (var child : this.children()) {
+            if (!(child instanceof net.p3pp3rf1y.sophisticatedcore.client.gui.controls.Label)
+                    && child.isMouseOver(mouseX, mouseY)) return Optional.of(child);
+        }
+        return Optional.empty();
     }
 
     /** Root dispatch also calls this when a focused search receives a click outside the left window. */
@@ -836,6 +890,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             return;
         }
         TerminalCell cell = this.visible.get(index);
+
+        if (cell.total() <= 0) return;
 
         if (cell.isGroup()) {
             Item item = cell.resource().getItem();
@@ -1020,7 +1076,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         }
         if (this.showHelp) return null;
         int index = this.cellAt(mouseX, mouseY);
-        if (index < 0 || this.visible.get(index).isGroup()) return null;
+        if (index < 0 || this.visible.get(index).isGroup() || this.visible.get(index).total() <= 0) return null;
         return new HoveredCell(this.visible.get(index).resource(),
                 this.gridLeft() + index % this.columns * CELL,
                 this.column.getY() + (index / this.columns - this.scrollRow) * CELL);
@@ -1093,9 +1149,10 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                 TerminalCell cell = this.visible.get(index);
                 int x = left + (this.contentWidth - this.columns * CELL) / 2 + col * CELL;
                 int y = top + row * CELL;
+                if (cell.total() <= 0) continue;
                 ItemStack stack = cell.entry().resource().toStack(1);
                 graphics.item(stack, x, y);
-                graphics.itemDecorations(this.font, stack, x, y, VSPanel.shortCount(cell.total()));
+                VSPanel.countedItemDecorations(graphics, this.font, stack, x, y, cell.total());
                 if (cell.isGroup()) {
                     graphics.fill(x + 1, y + 1, x + 4, y + 4, cell.expanded() ? 0xFFFFD24A : 0xFF8B8B8B);
                 }
@@ -1194,6 +1251,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             return;
         }
         TerminalCell cell = this.visible.get(index);
+        if (cell.total() <= 0) return;
         ItemStack stack = cell.entry().resource().toStack(1);
         List<Component> lines = new ArrayList<>();
         lines.add(stack.getHoverName());
@@ -1450,6 +1508,12 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             if (this.isHovered && this.tab.isOpen) {
                 List<Component> lines = new ArrayList<>(this.tooltip);
                 if (this == this.tab.claimXp) lines.add(vstorage.client.StationBankView.currentLabel());
+                if (this == this.tab.searchSyncButton) lines.add(0,
+                        Component.translatable(VSConfig.CLIENT.searchMode().translationKey()));
+                if (this == this.tab.shiftTarget) lines.add(Component.translatable(
+                        VSConfig.CLIENT.backpackShiftClickToNetwork.get()
+                                ? "gui.vstorage.strip.shift_target.system" : "gui.vstorage.strip.shift_target.backpack")
+                        .withStyle(ChatFormatting.GRAY));
                 if (this.tab.rail.size() > 1 && this.tab.rail.get(1) == this) {
                     lines.add(Component.translatable(this.tab.sort.translationKey()).withStyle(ChatFormatting.GRAY));
                 }

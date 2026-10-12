@@ -555,6 +555,10 @@ public final class VSConfig {
          * box that rewrites itself from another screen is a box fighting you.
          */
         public final ModConfigSpec.BooleanValue jeiSearchSync;
+        public final ModConfigSpec.EnumValue<vstorage.settings.SearchSyncMode> jeiSearchMode;
+
+        /** Where a deliberate player-inventory shift-click goes while the backpack terminal is open. */
+        public final ModConfigSpec.BooleanValue backpackShiftClickToNetwork;
 
         private Client(ModConfigSpec.Builder builder) {
             builder.push("terminal");
@@ -564,10 +568,32 @@ public final class VSConfig {
                     .define("searchAutoFocus", true);
 
             this.jeiSearchSync = builder
-                    .comment("Keep the terminal's search and the recipe viewer's search in step, both ways.")
+                    .comment("Legacy search-sync enable flag, retained to preserve existing separate-search preferences."
+                            + " The terminal's search-sync button updates this together with jeiSearchMode.")
                     .define("jeiSearchSync", true);
 
+            this.jeiSearchMode = builder
+                    .comment("Search-sync button mode: BOTH_WAYS, SEPARATE, TERMINAL_TO_JEI or JEI_TO_TERMINAL.")
+                    .defineEnum("jeiSearchMode", vstorage.settings.SearchSyncMode.BOTH_WAYS);
+
+            this.backpackShiftClickToNetwork = builder
+                    .comment("Destination selected by the backpack terminal's B/S button for inventory shift-clicks."
+                            + " True selects System; false selects Backpack. Changing this setting moves no items."
+                            + " Refused System transfers stay in their original slot.")
+                    .define("backpackShiftClickToNetwork", false);
+
             builder.pop();
+        }
+
+        public vstorage.settings.SearchSyncMode searchMode() {
+            return this.jeiSearchSync.get() ? this.jeiSearchMode.get() : vstorage.settings.SearchSyncMode.SEPARATE;
+        }
+
+        public void cycleSearchMode() {
+            var next = this.searchMode().next();
+            this.jeiSearchMode.set(next);
+            this.jeiSearchSync.set(next != vstorage.settings.SearchSyncMode.SEPARATE);
+            CLIENT_SPEC.save();
         }
     }
 }

@@ -31,6 +31,9 @@ public record TerminalCell(NetworkItemEntry entry, List<NetworkItemEntry> member
         for (NetworkItemEntry member : members) {
             total += member.count();
         }
+        // Held grids retain depleted variants as placeholders. Keep the header's icon and availability
+        // based on a live member without moving any member cell or collapsing the group until release.
+        if (front.count() <= 0) front = members.stream().filter(member -> member.count() > 0).findFirst().orElse(front);
         return new TerminalCell(front, members, total, expanded);
     }
 

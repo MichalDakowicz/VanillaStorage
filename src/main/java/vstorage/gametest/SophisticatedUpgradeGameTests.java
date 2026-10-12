@@ -222,7 +222,207 @@ final class SophisticatedUpgradeGameTests {
         recipeTransfer(helper, player, menu, crafting, chest, storageLink);
         equipmentAndKeepList(helper, player, menu, crafting);
         workstation(helper, player, menu, crafting, chest, storageLink);
+        playerSlotDeposit(helper, player, menu, crafting, chest, storageLink, link);
+        fullTerminalSwap(helper, player, menu, crafting, link);
+        for (String tier : new String[] {"backpack", "iron_backpack", "gold_backpack", "diamond_backpack", "netherite_backpack"}) {
+            var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(
+                    Identifier.fromNamespaceAndPath("sophisticatedbackpacks", tier)));
+            var outcome = vstorage.salvage.SalvageResolver.resolve(level, stack, vstorage.salvage.SalvageResolver.Mode.UNCRAFT, false);
+            if (!outcome.allowed() || !outcome.productive()) helper.fail("backpack uncraft chain missing or empty for " + tier);
+        }
+        backpackUncraftContents(helper, player, chest, storageLink, link);
+        linkedBackpackUncraftRefused(helper);
         helper.succeed();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void linkedBackpackUncraftRefused(GameTestHelper helper) {
+        var type = BuiltInRegistries.DATA_COMPONENT_TYPE.getValue(
+                Identifier.fromNamespaceAndPath("sophisticatedcore", "linked_storage_endpoint"));
+        if (type == null) return; // The older supported Core version does not have linked-storage endpoints.
+        var pack = new ItemStack(BuiltInRegistries.ITEM.getValue(
+                Identifier.fromNamespaceAndPath("sophisticatedbackpacks", "iron_backpack")));
+        try {
+            Object endpoint = Class.forName("net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData")
+                    .getConstructor(java.util.UUID.class, java.util.UUID.class)
+                    .newInstance(java.util.UUID.randomUUID(), java.util.UUID.randomUUID());
+            pack.set((net.minecraft.core.component.DataComponentType<Object>) type, endpoint);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+        var outcome = vstorage.salvage.SalvageResolver.resolve(helper.getLevel(), pack,
+                vstorage.salvage.SalvageResolver.Mode.UNCRAFT, false);
+        if (outcome.allowed() || outcome.refusal() != vstorage.salvage.SalvageRefusal.LINKED_STORAGE || !pack.has(type))
+            helper.fail("linked backpack uncraft did not refuse before resolving or changing its shared storage");
+    }
+
+    private static void backpackUncraftContents(GameTestHelper helper, ServerPlayer player, ChestBlockEntity chest,
+            BlockPos storageLink, WirelessLink link) {
+        var level = helper.getLevel();
+        var data = NetworkGraphData.get(level);
+        BlockPos bench = helper.absolutePos(new BlockPos(0, 1, 1));
+        helper.setBlock(new BlockPos(0, 1, 1), VSBlocks.SALVAGE_BENCH.get());
+        data.flushPendingUpdates();
+        ItemStack pack = new ItemStack(BuiltInRegistries.ITEM.getValue(
+                Identifier.fromNamespaceAndPath("sophisticatedbackpacks", "iron_backpack")));
+        net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper wrapper;
+        try {
+            wrapper = (net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper) Class.forName(
+                    "net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper")
+                    .getMethod("fromStack", ItemStack.class).invoke(null, pack);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+        ItemStack cargo = new ItemStack(Items.DIAMOND, 3);
+        cargo.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("salvage cargo"));
+        wrapper.getInventoryHandler().setStackInSlot(0, cargo.copy());
+        ItemStack upgrade = new ItemStack(VSItems.BACKPACK_TERMINAL_UPGRADE.get());
+        upgrade.set(VSDataComponents.WIRELESS_LINK.get(), link);
+        wrapper.getUpgradeHandler().setStackInSlot(0, upgrade.copy());
+        ItemResource original = ItemResource.of(pack);
+        ItemResource storedUpgrade = ItemResource.of(wrapper.getUpgradeHandler().getStackInSlot(0));
+        for (int i = 0; i < chest.getContainerSize(); i++) chest.setItem(i, new ItemStack(Items.STONE, 64));
+        chest.setItem(0, pack.copy());
+        for (int i = 0; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+        data.index().refresh(level, storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        var packets = new java.util.ArrayList<Packet<?>>();
+        player.connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND),
+                player, CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(Packet<?> packet) { packets.add(packet); }
+        };
+        var salvage = new vstorage.menu.SalvageMenu(91, player.getInventory(), bench, vstorage.settings.SalvageSettings.DEFAULT);
+        player.containerMenu = salvage;
+        salvage.handle(new vstorage.network.payload.SalvageActionPayload(91,
+                vstorage.network.payload.SalvageActionPayload.Action.MODE_UNCRAFT, ItemResource.EMPTY, 0));
+        salvage.handle(new vstorage.network.payload.SalvageActionPayload(91,
+                vstorage.network.payload.SalvageActionPayload.Action.QUEUE_ADD, original, 1));
+        salvage.broadcastChanges();
+        var preview = packets.stream().filter(net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket.class::isInstance)
+                .map(net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket.class::cast)
+                .map(net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket::payload)
+                .filter(vstorage.network.payload.SalvageSyncPayload.class::isInstance)
+                .map(vstorage.network.payload.SalvageSyncPayload.class::cast).reduce((first, last) -> last).orElseThrow();
+        if (preview.queue().size() != 1 || !preview.queue().getFirst().outcome().allowed()
+                || preview.warnings().stream().noneMatch(warning -> warning.refusal()
+                        == vstorage.salvage.SalvageRefusal.CONTENTS_WILL_BE_EMPTIED)
+                || wrapper.getInventoryHandler().getInternalStack(0).getCount() != 3
+                || wrapper.getUpgradeHandler().getStackInSlot(0).isEmpty())
+            helper.fail("backpack uncraft preview did not warn or mutated its real contents before confirmation");
+        salvage.handle(new vstorage.network.payload.SalvageActionPayload(91,
+                vstorage.network.payload.SalvageActionPayload.Action.COMMIT, ItemResource.EMPTY, 0));
+        var dropped = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(bench).inflate(4));
+        int returnedUpgrades = dropped.stream().filter(entity -> storedUpgrade.matches(entity.getItem()))
+                .mapToInt(entity -> entity.getItem().getCount()).sum();
+        int returnedBase = dropped.stream().filter(entity -> entity.getItem().getItem()
+                == BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("sophisticatedbackpacks", "backpack")))
+                .mapToInt(entity -> entity.getItem().getCount()).sum();
+        if (!ItemStack.matches(chest.getItem(0), cargo) || returnedUpgrades != 1 || returnedBase != 1
+                || !wrapper.getInventoryHandler().getInternalStack(0).isEmpty()
+                || !wrapper.getUpgradeHandler().getStackInSlot(0).isEmpty())
+            helper.fail("confirmed backpack uncraft lost cargo components, linked upgrade or lower tier with full storage");
+        int before = dropped.stream().mapToInt(entity -> entity.getItem().getCount()).sum();
+        var repeat = vstorage.salvage.SalvageExecutor.run(level, data, data.networkAt(bench), bench, original, 1,
+                vstorage.salvage.SalvageResolver.Mode.UNCRAFT, false, player);
+        int after = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(bench).inflate(4)).stream().mapToInt(entity -> entity.getItem().getCount()).sum();
+        if (repeat.consumed() != 0 || before != after || !ItemStack.matches(chest.getItem(0), cargo))
+            helper.fail("repeating backpack uncraft without its source duplicated returns");
+        player.closeContainer();
+    }
+
+    private static void playerSlotDeposit(GameTestHelper helper, ServerPlayer player,
+            StorageContainerMenuBase<?> menu, BackpackTerminalContainer crafting, ChestBlockEntity chest,
+            BlockPos storageLink, WirelessLink link) {
+        var data = NetworkGraphData.get(helper.getLevel());
+        crafting.setIsOpen(true);
+        menu.setCarried(ItemStack.EMPTY);
+        var source = menu.slots.stream().filter(slot -> slot.container == player.getInventory()
+                && slot.getContainerSlot() == 10).findFirst().orElseThrow();
+        player.getInventory().setItem(10, new ItemStack(Items.OAK_LOG, 5));
+        for (int i = 0; i < chest.getContainerSize(); i++) chest.setItem(i, new ItemStack(Items.STONE, 64));
+        chest.setItem(0, new ItemStack(Items.OAK_LOG, 63));
+        data.index().refresh(helper.getLevel(), storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        var deposit = new vstorage.network.payload.BackpackDepositPayload(menu.containerId, source.index);
+        SophisticatedSupport.handleDeposit(player,
+                new vstorage.network.payload.BackpackDepositPayload(menu.containerId + 1, source.index));
+        SophisticatedSupport.handleDeposit(player,
+                new vstorage.network.payload.BackpackDepositPayload(menu.containerId, -1));
+        if (source.getItem().getCount() != 5 || chest.getItem(0).getCount() != 63)
+            helper.fail("stale or invalid backpack deposit moved items");
+        crafting.setIsOpen(false);
+        SophisticatedSupport.handleDeposit(player, deposit);
+        crafting.setIsOpen(true);
+        menu.setCarried(new ItemStack(Items.DIRT));
+        SophisticatedSupport.handleDeposit(player, deposit);
+        menu.setCarried(ItemStack.EMPTY);
+        player.setPos(link.pos().getX() + 10000, link.pos().getY(), link.pos().getZ());
+        SophisticatedSupport.handleDeposit(player, deposit);
+        player.setPos(link.pos().getX() + 0.5, link.pos().getY() + 1, link.pos().getZ() + 0.5);
+        if (source.getItem().getCount() != 5 || chest.getItem(0).getCount() != 63)
+            helper.fail("closed, occupied-cursor or out-of-reach backpack deposit moved items");
+        SophisticatedSupport.handleDeposit(player, deposit);
+        if (source.getItem().getCount() != 4 || chest.getItem(0).getCount() != 64)
+            helper.fail("partial backpack deposit did not leave exactly four refused logs in their source slot");
+        SophisticatedSupport.handleDeposit(player, deposit);
+        if (source.getItem().getCount() != 4)
+            helper.fail("full network consumed a refused backpack deposit");
+        chest.clearContent();
+        data.index().refresh(helper.getLevel(), storageLink.asLong(), data.clusters().membersOf(storageLink.asLong()));
+        SophisticatedSupport.handleDeposit(player, deposit);
+        if (source.hasItem() || chest.getItem(0).getCount() != 4 || !chest.getItem(0).is(Items.OAK_LOG))
+            helper.fail("backpack deposit did not move the four remaining logs exactly once");
+        var owner = menu.slots.stream().filter(slot -> slot.container == player.getInventory()
+                && slot.getContainerSlot() == 0).findFirst().orElseThrow();
+        ItemStack backpack = owner.getItem().copy();
+        SophisticatedSupport.handleDeposit(player,
+                new vstorage.network.payload.BackpackDepositPayload(menu.containerId, owner.index));
+        if (!ItemStack.matches(backpack, owner.getItem())) helper.fail("backpack deposited its locked owner stack");
+        for (int i = 0; i < 9; i++) crafting.getSlots().get(i).set(ItemStack.EMPTY);
+        crafting.getSlots().getFirst().set(new ItemStack(Items.OAK_LOG));
+        SophisticatedSupport.handleDeposit(player,
+                new vstorage.network.payload.BackpackDepositPayload(menu.containerId, crafting.getSlots().get(9).index));
+        if (!crafting.getSlots().get(9).getItem().is(Items.OAK_PLANKS) || chest.getItem(0).getCount() != 4)
+            helper.fail("backpack deposit accepted a generated crafting result");
+    }
+
+    private static void fullTerminalSwap(GameTestHelper helper, ServerPlayer player,
+            StorageContainerMenuBase<?> menu, BackpackTerminalContainer crafting, WirelessLink link) {
+        crafting.setIsOpen(true);
+        SophisticatedSupport.handleStrip(player, action(StripActionPayload.Action.OPEN_TERMINAL, 0));
+        if (!(player.containerMenu instanceof vstorage.menu.TerminalMenu full)
+                || !full.hasCraftingGrid() || !full.stillValid(player) || !full.canReturnToBackpack()) {
+            helper.fail("backpack full-terminal swap lost its crafting grid or wireless session");
+            return;
+        }
+        var nextSize = new vstorage.settings.TerminalLayout(full.gridRows(), full.gridColumns() == 9 ? 10 : 9);
+        full.handle(new vstorage.network.payload.TerminalLayoutPayload(full.containerId, nextSize));
+        if (!(player.containerMenu instanceof vstorage.menu.TerminalMenu resized)
+                || resized == full || !resized.hasCraftingGrid() || !resized.layout().equals(nextSize)
+                || !resized.stillValid(player) || !resized.canReturnToBackpack()
+                || !link.equals(vstorage.wireless.WirelessSession.of(player))) {
+            helper.fail("resizing the backpack full terminal lost crafting mode, size or wireless session");
+            return;
+        }
+        var identity = menu.getStorageWrapper().getContentsUuid();
+        resized.handle(new vstorage.network.payload.TerminalActionPayload(resized.containerId + 1,
+                vstorage.network.payload.TerminalActionPayload.Action.RETURN_BACKPACK, ItemResource.EMPTY, 0, false));
+        if (player.containerMenu != resized) helper.fail("stale return request replaced the open terminal");
+        ItemStack originalPack = player.getInventory().getItem(0).copy();
+        player.getInventory().setItem(0, new ItemStack(BuiltInRegistries.ITEM.getValue(
+                Identifier.fromNamespaceAndPath("sophisticatedbackpacks", "backpack"))));
+        resized.handle(new vstorage.network.payload.TerminalActionPayload(resized.containerId,
+                vstorage.network.payload.TerminalActionPayload.Action.RETURN_BACKPACK, ItemResource.EMPTY, 0, false));
+        if (player.containerMenu != resized) helper.fail("return opened a replacement backpack in the original slot");
+        player.getInventory().setItem(0, originalPack);
+        resized.handle(new vstorage.network.payload.TerminalActionPayload(resized.containerId,
+                vstorage.network.payload.TerminalActionPayload.Action.RETURN_BACKPACK, ItemResource.EMPTY, 0, false));
+        if (!(player.containerMenu instanceof StorageContainerMenuBase<?> returned) || returned == menu
+                || !returned.getStorageWrapper().getContentsUuid().equals(identity)
+                || terminal(returned).getSlots().getFirst().getItem().getCount() != 1
+                || !terminal(returned).getSlots().get(9).getItem().is(Items.OAK_PLANKS))
+            helper.fail("return did not reopen the same backpack with its persisted crafting grid");
+        if (vstorage.wireless.WirelessSession.of(player) != null
+                || vstorage.wireless.WirelessSession.backpackOf(player) != null)
+            helper.fail("returning to the backpack left the terminal's wireless or return session alive");
+        player.closeContainer();
     }
 
     private static void equipmentAndKeepList(GameTestHelper helper, ServerPlayer player,
@@ -451,7 +651,9 @@ final class SophisticatedUpgradeGameTests {
                 new net.minecraft.world.phys.AABB(furnacePos).inflate(2)).stream()
                 .mapToInt(net.minecraft.world.entity.ExperienceOrb::getValue).sum();
         if (data.bankedXp(toolLink) != cap || overflow != 7 || !furnace.recipesUsed.isEmpty())
-            helper.fail("full furnace XP bank did not preserve its seven-point overflow as real orbs");
+            helper.fail("full furnace XP bank did not preserve its seven-point overflow as real orbs; bank="
+                    + data.bankedXp(toolLink) + ", cap=" + cap + ", orbs=" + overflow
+                    + ", ledger=" + furnace.recipesUsed);
         page.closeStationPage(player);
         vstorage.station.StationXp.claim(player);
         if (data.bankedXp(toolLink) != cap) helper.fail("closed furnace session accepted an XP claim");

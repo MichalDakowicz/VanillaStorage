@@ -460,6 +460,7 @@ public final class VSPanel {
             return text;
         }
         String ellipsis = "…";
+        if (font.width(ellipsis) > maxWidth) return Component.empty();
         String fitted = font.plainSubstrByWidth(plain, Math.max(0, maxWidth - font.width(ellipsis)));
         return Component.literal(fitted + ellipsis);
     }
@@ -519,29 +520,29 @@ public final class VSPanel {
         return 0xFF000000 | (red << 16) | (green << 8) | 0x33;
     }
 
-    /**
-     * A large count in a readable width: 1,024 stays 1,024; 12,345 becomes 12.3K.
-     *
-     * <p>An item cell is sixteen pixels wide, so a network holding two million cobblestone has to say so in
-     * four characters or the number stops being information and becomes a smear.
-     */
+    /** Compact stock text. Icon overlays also measure actual glyph width in {@link #countedItemDecorations}. */
     public static String shortCount(long count) {
-        if (count < 1_000L) {
-            return Long.toString(count);
-        }
-        if (count < 1_000_000L) {
-            return trim(count / 1_000.0) + "K";
-        }
-        if (count < 1_000_000_000L) {
-            return trim(count / 1_000_000.0) + "M";
-        }
-        return trim(count / 1_000_000_000.0) + "B";
+        return vstorage.settings.ItemCountText.compact(count);
     }
 
-    private static String trim(double value) {
-        return value >= 100.0
-                ? Long.toString(Math.round(value))
-                : String.format(java.util.Locale.ROOT, "%.1f", value);
+    /**
+     * Native durability/cooldown decorations with a measured, smaller network count (OVERVIEW §7).
+     *
+     * <p>Vanilla right-aligns at x+17 without constraining width. Even "12.3K" extends into its neighbour,
+     * and a resource-pack font can make a shorter label wider still. Keep native decorators at their own
+     * scale, suppress their count with empty text, then fit only our number plus shadow inside the icon.
+     */
+    public static void countedItemDecorations(GuiGraphicsExtractor graphics, Font font,
+            net.minecraft.world.item.ItemStack stack, int x, int y, long count) {
+        graphics.itemDecorations(font, stack, x, y, "");
+        String text = shortCount(count);
+        int width = font.width(text);
+        float scale = vstorage.settings.ItemCountText.scale(width);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x + 16 - scale, y + 16 - scale);
+        graphics.pose().scale(scale, scale);
+        graphics.text(font, text, -width, -font.lineHeight, 0xFFFFFFFF, true);
+        graphics.pose().popMatrix();
     }
 
     /** The full count with thousands separators, for tooltips where there is room for the truth. */

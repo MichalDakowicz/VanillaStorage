@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import org.jspecify.annotations.Nullable;
 import vstorage.block.entity.SalvageBenchBlockEntity;
 import vstorage.config.VSConfig;
 import vstorage.network.NetworkGraphData;
@@ -26,6 +27,7 @@ import vstorage.network.payload.SalvageSyncPayload;
 import vstorage.registry.VSMenus;
 import vstorage.routing.NetworkRouter;
 import vstorage.salvage.SalvageExecutor;
+import vstorage.salvage.SalvageGrindstone;
 import vstorage.salvage.SalvageOutcome;
 import vstorage.salvage.SalvageRefusal;
 import vstorage.salvage.SalvageResolver;
@@ -135,6 +137,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
     /** True while the Automation tab is open. Not a {@link SalvageResolver.Mode}: it queues nothing. */
     private boolean automationTab;
 
+    /** Refreshed by user actions; periodic preview only validates this station, without a network walk. */
+    private SalvageGrindstone.@Nullable Station grindstone;
+
     private final List<QueueRow> queue = new ArrayList<>();
 
     /** The client's copy, and on the server the last value sent. Authored on the block entity. */
@@ -217,6 +222,8 @@ public class SalvageMenu extends AbstractNetworkMenu {
         if (!VSConfig.SERVER.salvageEnabled.get()) {
             return;
         }
+
+        this.grindstone = vstorage.salvage.SalvageGrindstone.find(level, data, data.networkAt(this.pos));
 
         switch (payload.action()) {
             case MODE_SALVAGE -> this.switchMode(SalvageResolver.Mode.SALVAGE, false);
@@ -444,9 +451,16 @@ public class SalvageMenu extends AbstractNetworkMenu {
         Map<SalvageRefusal, Integer> warnings = new EnumMap<>(SalvageRefusal.class);
 
         for (QueueRow row : this.queue) {
-            SalvageOutcome outcome = SalvageResolver.resolve(level, row.resource().toStack(1), this.mode, false);
+            var prepared = vstorage.salvage.SalvageGrindstone.prepare(level, row.resource().toStack(1),
+                    this.mode, (ServerPlayer) this.player, this.grindstone);
+            SalvageOutcome outcome = prepared.outcome();
             rows.add(new SalvageSyncPayload.Row(row.resource(), row.count(), outcome));
             if (outcome.allowed()) {
+                if (prepared.grinds())
+                    warnings.merge(SalvageRefusal.ENCHANTMENTS_WILL_BE_REMOVED, row.count(), Integer::sum);
+                if (this.mode == SalvageResolver.Mode.UNCRAFT
+                        && vstorage.compat.sophisticated.SophisticatedSupport.backpackHasContents(row.resource().toStack(1)))
+                    warnings.merge(SalvageRefusal.CONTENTS_WILL_BE_EMPTIED, row.count(), Integer::sum);
                 for (int done = 0; done < row.count(); done++) {
                     SalvageResolver.accumulate(totals, outcome);
                 }
@@ -456,6 +470,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
         }
 
         List<SalvageSyncPayload.Warning> warningList = new ArrayList<>(warnings.size());
+        Integer grinding = warnings.remove(SalvageRefusal.ENCHANTMENTS_WILL_BE_REMOVED);
+        if (grinding != null) warningList.add(new SalvageSyncPayload.Warning(
+                SalvageRefusal.ENCHANTMENTS_WILL_BE_REMOVED, grinding));
         warnings.forEach((refusal, count) -> warningList.add(new SalvageSyncPayload.Warning(refusal, count)));
 
         return new SalvageSyncPayload(

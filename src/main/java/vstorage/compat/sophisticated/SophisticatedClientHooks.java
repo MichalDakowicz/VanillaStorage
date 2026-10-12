@@ -30,6 +30,7 @@ public final class SophisticatedClientHooks {
         event.enqueueWork(() -> {
             UpgradeGuiManager.registerTab(SophisticatedHooks.CONTAINER_TYPE, BackpackTerminalTab::new);
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onScreenOpened);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onShiftClick);
         });
     }
 
@@ -42,6 +43,51 @@ public final class SophisticatedClientHooks {
      * an occupied slot with an empty one, which is the comparison that actually settles this.
      */
     private static int probesLeft = 5;
+
+    private static int quickMoveProbesLeft = 12;
+
+    static boolean routeQuickMove(int containerId, int slotIndex, String source) {
+        var minecraft = net.minecraft.client.Minecraft.getInstance();
+        var player = minecraft.player;
+        if (!vstorage.config.VSConfig.CLIENT.backpackShiftClickToNetwork.get() || player == null
+                || !(minecraft.gui.screen() instanceof StorageScreenBase<?> screen)
+                || screen.getMenu() != player.containerMenu || screen.getMenu().containerId != containerId
+                || slotIndex < 0 || slotIndex >= screen.getMenu().slots.size()
+                || !screen.getMenu().getCarried().isEmpty()
+                || screen.getUpgradeSettingsControl().children().stream()
+                        .noneMatch(child -> child instanceof BackpackTerminalTab tab && tab.terminalOpen())) return false;
+        var slot = screen.getMenu().getSlot(slotIndex);
+        if (slot.container != player.getInventory() || !slot.hasItem() || !slot.mayPickup(player)) return false;
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                new vstorage.network.payload.BackpackDepositPayload(containerId, slotIndex));
+        // Headless tests cannot exercise client mouse mods. A small per-launch budget records which live
+        // entrypoint reached us, so another failed gesture has evidence instead of another guessed hook.
+        if (quickMoveProbesLeft > 0) {
+            quickMoveProbesLeft--;
+            com.mojang.logging.LogUtils.getLogger().info("[vstorage] backpack system quick-move source={} menu={} slot={}",
+                    source, containerId, slotIndex);
+        }
+        return true;
+    }
+
+    private static void onShiftClick(net.neoforged.neoforge.client.event.ScreenEvent.MouseButtonPressed.Pre event) {
+        var click = event.getMouseButtonEvent();
+        if (!vstorage.config.VSConfig.CLIENT.backpackShiftClickToNetwork.get() || click.button() != 0
+                || !click.hasShiftDown() || click.hasControlDown()
+                || !(event.getScreen() instanceof StorageScreenBase<?> screen)) return;
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player == null || !screen.getMenu().getCarried().isEmpty()
+                || screen.getUpgradeSettingsControl().children().stream()
+                        .noneMatch(child -> child instanceof BackpackTerminalTab tab && tab.terminalOpen())) return;
+        for (var slot : screen.getMenu().slots) {
+            if (slot.container != player.getInventory() || !slot.hasItem() || !slot.mayPickup(player)
+                    || !screen.isMouseOverSlot(slot, click.x(), click.y())) continue;
+            if (routeQuickMove(screen.getMenu().containerId, slot.index, "mouse_press")) {
+                event.setCanceled(true);
+                return;
+            }
+        }
+    }
 
     /**
      * The client's answer to the same questions the server's probe asks, plus where the slot actually is.

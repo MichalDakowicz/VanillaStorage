@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "vstorage.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [ "client.BackpackQuickMoveMixin", "client.BackpackScreenQuickMoveMixin" ],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -64,18 +64,35 @@ public final class SalvageExecutor {
 
         int consumed = 0;
         int refused = 0;
+        var grindstone = !automated && player != null ? SalvageGrindstone.find(level, data, network) : null;
         for (int done = 0; done < count; done++) {
             // Re-resolved per item rather than once for the batch. The items are identical resources, so the
             // answer is too — but a datapack reload or a config change mid-batch would otherwise let the rest of
             // a queue run against a rule that no longer applies.
-            SalvageOutcome outcome = SalvageResolver.resolve(level, resource.toStack(1), mode, automated);
+            var prepared = !automated && player != null
+                    ? SalvageGrindstone.prepare(level, resource.toStack(1), mode, player, grindstone) : null;
+            SalvageOutcome outcome = prepared != null ? prepared.outcome()
+                    : SalvageResolver.resolve(level, resource.toStack(1), mode, automated);
             if (!outcome.allowed()) {
                 refused += count - done;
                 break;
             }
 
-            if (!take(level, data, network, from, resource, player)) {
+            ItemStack taken = take(level, data, network, from, resource, player);
+            if (taken.isEmpty()) {
                 break;
+            }
+            if (prepared != null && player != null && !prepared.take(level, player, from, taken)) {
+                give(level, data, network, from, ItemResource.of(taken), taken.getCount(), player);
+                refused += count - done;
+                break;
+            }
+            // Manual Uncraft owns this one physical item before touching its shared backpack storage.
+            // Preview never clears it. Contents and upgrade stacks are returned intact, including components,
+            // before the lower-tier backpack and materials; a full network falls back to inventory/the floor.
+            if (mode == SalvageResolver.Mode.UNCRAFT && !automated && player != null) {
+                for (ItemStack contents : vstorage.compat.sophisticated.SophisticatedSupport.emptySalvageBackpack(taken))
+                    give(level, data, network, from, ItemResource.of(contents), contents.getCount(), player);
             }
             consumed++;
             for (SalvageYield yield : outcome.everything()) {
@@ -93,7 +110,7 @@ public final class SalvageExecutor {
      * confirmation is about withdrawing items to use; salvaging the last of a reserved item is not a thing to
      * offer a shortcut for.
      */
-    private static boolean take(
+    private static ItemStack take(
             ServerLevel level,
             NetworkGraphData data,
             int network,
@@ -103,24 +120,24 @@ public final class SalvageExecutor {
         if (data.statusOf(network) == NetworkStatus.ACTIVE
                 && NetworkRouter.extract(level, data, network, resource, 1, from.asLong(), true, false).moved()
                         > 0) {
-            return true;
+            return resource.toStack(1);
         }
-        return player != null && takeFromPlayer(player, resource);
+        return player != null ? takeFromPlayer(player, resource) : ItemStack.EMPTY;
     }
 
     /** One from the player's inventory, matching item and components. */
-    private static boolean takeFromPlayer(ServerPlayer player, ItemResource resource) {
+    private static ItemStack takeFromPlayer(ServerPlayer player, ItemResource resource) {
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             if (!stack.isEmpty() && resource.matches(stack)) {
-                stack.shrink(1);
+                ItemStack taken = stack.split(1);
                 if (stack.isEmpty()) {
                     player.getInventory().setItem(slot, ItemStack.EMPTY);
                 }
-                return true;
+                return taken;
             }
         }
-        return false;
+        return ItemStack.EMPTY;
     }
 
     /**
@@ -144,7 +161,7 @@ public final class SalvageExecutor {
         }
 
         if (data.statusOf(network) == NetworkStatus.ACTIVE) {
-            NetworkRouter.Result inserted = NetworkRouter.insert(level, data, network, resource, remaining, false);
+            NetworkRouter.Result inserted = NetworkRouter.insert(level, data, network, resource, remaining, false, false);
             remaining -= inserted.moved() + inserted.voided();
         }
         if (remaining <= 0) {

@@ -3,6 +3,8 @@ package vstorage.wireless;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.Nullable;
 
@@ -19,18 +21,27 @@ import org.jspecify.annotations.Nullable;
  * same reason.
  *
  * <p><b>Cleared when a terminal closes, not when any menu closes.</b> Opening a menu closes the one that was
- * open, so the grant is made <em>before</em> the backpack's screen ends — clearing on every close would throw it
- * away a tick before it was used. That is the same ordering trap the Claim XP button hit (§4.10), written down
- * twice because it is not visible in either piece of code on its own.
+ * open, so the grant is made after the new terminal opens. Resizing closes that terminal as well: capture the
+ * grant and backpack return context first, then restore both after the replacement opens. Clearing on every
+ * menu close would discard a backpack's grant immediately; failing to restore it after resize would do the same.
  */
 public final class WirelessSession {
     private WirelessSession() {}
 
     private static final Map<UUID, WirelessLink> GRANTS = new HashMap<>();
+    private static final Map<UUID, Predicate<ServerPlayer>> BACKPACKS = new HashMap<>();
 
     /** Records that this player may operate {@code link} for as long as the terminal they are opening is up. */
     public static void grant(Player player, WirelessLink link) {
+        grant(player, link, null);
+    }
+
+    public static void grant(Player player, WirelessLink link, @Nullable Predicate<ServerPlayer> backpack) {
         GRANTS.put(player.getUUID(), link);
+        if (backpack == null) BACKPACKS.remove(player.getUUID());
+        else BACKPACKS.put(player.getUUID(), backpack);
+        if (backpack != null && player.containerMenu instanceof vstorage.menu.TerminalMenu terminal)
+            terminal.offerBackpackReturn();
     }
 
     /** The grant, or {@code null}. */
@@ -40,5 +51,15 @@ public final class WirelessSession {
 
     public static void clear(Player player) {
         GRANTS.remove(player.getUUID());
+        BACKPACKS.remove(player.getUUID());
+    }
+
+    public static @Nullable Predicate<ServerPlayer> backpackOf(Player player) {
+        return BACKPACKS.get(player.getUUID());
+    }
+
+    public static boolean returnToBackpack(ServerPlayer player) {
+        var target = backpackOf(player);
+        return target != null && target.test(player);
     }
 }
