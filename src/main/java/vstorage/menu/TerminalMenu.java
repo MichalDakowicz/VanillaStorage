@@ -1701,7 +1701,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
             this.closeInlineStation(serverPlayer);
         }
         super.removed(player);
-        if (this.crafting == null) {
+        // The client has a mirror of the grid, never ownership of its items. Calling returnContents there
+        // inserted those displayed stacks into the local inventory without a server transaction, creating
+        // phantom items after close/reopen. Vanilla's own close path has the same ServerPlayer gate (§5.6).
+        if (this.crafting == null || !(player instanceof ServerPlayer)) {
             return;
         }
         if (this.craftingBlock() instanceof CraftingTerminalBlockEntity terminal) {
