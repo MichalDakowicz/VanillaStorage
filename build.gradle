@@ -212,7 +212,12 @@ tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
 
 var syncSophisticatedTestMods = tasks.register('syncSophisticatedTestMods', Sync) {
     onlyIf { providers.gradleProperty('vstorageSophisticatedTests').isPresent() }
-    from(layout.projectDirectory.dir('mods')) { include 'sophisticated*.jar' }
+    // A live profile can update independently from mods/. Test its dependency jars in the isolated runner
+    // without writing to that profile or launching another client.
+    from(providers.gradleProperty('vstorageSophisticatedModsDir').orElse('mods')) {
+        include 'sophisticated*.jar', 'inventoryessentials*.jar', 'balm*.jar', 'kuma*.jar',
+                'EasyAnvils*.jar', 'PuzzlesLib*.jar'
+    }
     into layout.buildDirectory.dir('sophisticated-gametest/mods')
 }
 tasks.named('runGameTestServer').configure {

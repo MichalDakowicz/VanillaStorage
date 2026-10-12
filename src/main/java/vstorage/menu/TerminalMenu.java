@@ -1273,6 +1273,14 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
     }
 
+    /** Easy Anvils retains native slots and a standard client factory, but registers its own menu type. */
+    private static boolean supportsInlineStation(AbstractContainerMenu menu) {
+        Identifier type = BuiltInRegistries.MENU.getKey(menu.getType());
+        return "minecraft".equals(type.getNamespace())
+                || (type.equals(Identifier.fromNamespaceAndPath("easyanvils", "repair"))
+                        && menu instanceof net.minecraft.world.inventory.AnvilMenu);
+    }
+
     private void openStation(
             ServerPlayer player, ServerLevel level, NetworkGraphData data, BlockPos station) {
         vstorage.station.StationLinks.Adopted adopted =
@@ -1285,14 +1293,13 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return;
         }
 
-        // Vanilla pages run as delegates of this menu. The native menu never replaces TerminalMenu, so
+        // Supported pages run as delegates of this menu. The native menu never replaces TerminalMenu, so
         // network items, search, inventory and carried stack all remain on the same live screen.
-        if (this.workArea && "minecraft".equals(BuiltInRegistries.BLOCK
-                .getKey(level.getBlockState(station).getBlock()).getNamespace())) {
+        String blockNamespace = BuiltInRegistries.BLOCK.getKey(level.getBlockState(station).getBlock()).getNamespace();
+        if (this.workArea && ("minecraft".equals(blockNamespace) || "easyanvils".equals(blockNamespace))) {
             AbstractContainerMenu stationMenu = adopted.provider().createMenu(
                     this.containerId, player.getInventory(), player);
-            if (stationMenu != null && "minecraft".equals(BuiltInRegistries.MENU
-                    .getKey(stationMenu.getType()).getNamespace())) {
+            if (stationMenu != null && supportsInlineStation(stationMenu)) {
                 this.closeInlineStation(player);
                 this.inlineStation = stationMenu;
                 this.inlineStationPos = station.asLong();
