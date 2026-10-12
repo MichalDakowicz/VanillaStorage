@@ -592,8 +592,8 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
     /**
      * The tab strip's geometry: each tab sized to its own label, then sharing out what is left.
      *
-     * <p>Sizing to the text rather than to a fixed width is what stops a translation with longer words from
-     * clipping, and it is why the strip survived two tabs being added after it was written.
+     * <p>Label widths share the bounded strip. Wide fonts or translations contract the tabs rather than pushing
+     * the last ones outside the Hub; VSPanel clips their labels and hover reveals the complete name.
      *
      * <p>The strip's bottom edge is {@link #CONTENT_Y} exactly, because that is what lets the selected tab merge
      * into the panel below it. A gap of even one pixel there turns the effect back into "a rectangle above a
@@ -605,16 +605,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
         this.tabWidth = new int[tabs.length];
 
         int gap = 2;
-        int used = gap * (tabs.length - 1);
         for (int i = 0; i < tabs.length; i++) {
             this.tabWidth[i] = this.font.width(Component.translatable(tabs[i].translationKey)) + 10;
-            used += this.tabWidth[i];
         }
-        int spare = Math.max(0, (CONTENT_WIDTH - used) / tabs.length);
+        this.tabWidth = vstorage.settings.TabWidths.fit(this.tabWidth,
+                CONTENT_WIDTH - gap * (tabs.length - 1), 24);
 
         int x = CONTENT_X;
         for (int i = 0; i < tabs.length; i++) {
-            this.tabWidth[i] += spare;
             this.tabX[i] = x;
             x += this.tabWidth[i] + gap;
         }
@@ -1019,18 +1017,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
             // it writes would hide the other half of every row's behaviour, and "why does this drawer fill
             // first but empty last" is a question the row itself should answer.
             int authoredColour = info.authored() ? VSPanel.TEXT : VSPanel.TEXT_DIM;
-            graphics.text(
-                    this.font,
-                    Component.literal(Integer.toString(info.settings().insertPriority())),
-                    CONTENT_X + 15,
-                    y + 7,
-                    this.axis.writesInsert() ? authoredColour : VSPanel.TEXT_DIM,
-                    false);
-            graphics.text(
-                    this.font,
-                    Component.literal(Integer.toString(info.settings().extractPriority())),
-                    CONTENT_X + 32,
-                    y + 7,
+            // Side-by-side numbers had only seventeen pixels each. Default priorities already exceeded that
+            // with signs, and user-authored values can span an int. Stack them in a bounded column instead;
+            // the hover tooltip retains both complete values even when a translated font needs clipping.
+            graphics.text(this.font, VSPanel.clip(this.font,
+                            Component.literal(Integer.toString(info.settings().insertPriority())), LADDER_PLUS_X - 17),
+                    CONTENT_X + 15, y + 1, this.axis.writesInsert() ? authoredColour : VSPanel.TEXT_DIM, false);
+            graphics.text(this.font, VSPanel.clip(this.font,
+                            Component.literal(Integer.toString(info.settings().extractPriority())), LADDER_PLUS_X - 17),
+                    CONTENT_X + 15, y + 11,
                     // Copper when the mirrored axis derived it, so it reads as computed rather than typed.
                     this.axis.derivesExtract()
                             ? DERIVED_COLOUR
@@ -2327,6 +2322,13 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
     @Override
     protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(graphics, mouseX, mouseY);
+        int hoveredTab = this.tabAt(mouseX - this.leftPos, mouseY - this.topPos);
+        if (hoveredTab >= 0) {
+            graphics.setTooltipForNextFrame(this.font,
+                    List.of(Component.translatable(Tab.values()[hoveredTab].translationKey)),
+                    Optional.empty(), mouseX, mouseY);
+            return;
+        }
         // Drawn from this pass for the reason the terminal's overlays are: it runs outside the panel's
         // translation and above the slots, so a dropdown reaching past the content inset is not clipped by the
         // scissor extractLabels sets.
