@@ -41,6 +41,7 @@ import vstorage.routing.ClusterMode;
 import vstorage.routing.ExtractStrategy;
 import vstorage.settings.ClusterSettings;
 import vstorage.settings.ItemFilter;
+import vstorage.settings.HubClusterLayout;
 
 /**
  * The Hub screen (OVERVIEW §6) — the mod's one configuration surface.
@@ -106,19 +107,10 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
      * August audit — sticky, the capacity guard, void overflow and the extract strategy — and they need a line
      * of their own above the list.
      */
-    private static final int FILTER_HEADER = 60;
-
-    /** The y of the settings strip within the per-cluster tab, relative to {@link #CONTENT_Y}. */
-    private static final int SETTINGS_Y = 32;
+    private static final int FILTER_HEADER = HubClusterLayout.LIST_Y;
 
     /** How long a void-overflow chip stays armed. Two seconds: long enough to mean it, short enough to lapse. */
     private static final int VOID_ARM_TICKS = 40;
-
-    /** Where each of the four settings chips starts, in x, relative to {@link #CONTENT_X}. */
-    private static final int STICKY_X = 6;
-    private static final int GUARD_X = 60;
-    private static final int VOID_X = 132;
-    private static final int STRATEGY_X = 180;
 
     /** Height of the Flow tab's restated question, above its list of clusters. */
     private static final int FLOW_HEADER = 22;
@@ -478,23 +470,24 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                 this::pickItem,
                 // The Filter tab's box is the lower of the two, so its dropdown has the least room: measured
                 // down to the inventory's label, which is the first thing under the panel worth not covering.
-                (HubMenu.INVENTORY_TOP - 12) - (CONTENT_Y + 30 + PICKER_DROP_GAP));
+                (HubMenu.INVENTORY_TOP - 12) - (CONTENT_Y + HubClusterLayout.SEARCH_Y + PICKER_DROP_GAP));
 
         this.filterEntry = new EditBox(
                 this.font,
                 this.leftPos + CONTENT_X + 6,
-                this.topPos + CONTENT_Y + 30,
+                this.topPos + CONTENT_Y + HubClusterLayout.SEARCH_Y,
                 CONTENT_WIDTH - 12 - PICKER_BUTTON_WIDTH - 2,
-                12,
+                14,
                 Component.translatable("gui.vstorage.hub.filter.add"));
-        this.filterEntry.setBordered(false);
+        this.filterEntry.setBordered(true);
         this.filterEntry.setMaxLength(64);
         this.filterEntry.setHint(Component.translatable("gui.vstorage.hub.filter.add"));
         // The picker filters on the client against a list it already holds, so this costs a string compare per
         // keystroke and never a packet (§10).
         this.filterEntry.setResponder(this::onEntryTyped);
         this.addRenderableWidget(this.filterEntry);
-        this.filterPickerButton = this.addRenderableWidget(this.pickerButton(this.topPos + CONTENT_Y + 29));
+        this.filterPickerButton = this.addRenderableWidget(this.pickerButton(
+                this.topPos + CONTENT_Y + HubClusterLayout.SEARCH_Y - 1));
 
         // Round 4's row 98, "there is no add by search". §6 tab 4 has always said reserves are added "by
         // search"; what existed was clicking an item in your own inventory, which is a fine gesture and cannot
@@ -1269,7 +1262,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
      */
     private int pickerTop() {
         return switch (this.tab) {
-            case FILTER -> this.topPos + CONTENT_Y + 30 + PICKER_DROP_GAP;
+            case FILTER -> this.topPos + CONTENT_Y + HubClusterLayout.SEARCH_Y + PICKER_DROP_GAP;
             case RESERVES -> this.topPos + CONTENT_Y + 4 + PICKER_DROP_GAP;
             default -> -1;
         };
@@ -1784,26 +1777,18 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                 VSPanel.TEXT,
                 false);
         this.drawClusterPicker(graphics, target, CONTENT_Y + 6);
-        graphics.text(
-                this.font,
+        this.clusterControl(graphics, HubClusterLayout.Control.FILTER_MODE,
                 Component.translatable(
                         filter.mode() == ItemFilter.Mode.WHITELIST
                                 ? "gui.vstorage.hub.filter.whitelist"
                                 : "gui.vstorage.hub.filter.blacklist"),
-                CONTENT_X + 6,
-                CONTENT_Y + 18,
-                filter.mode() == ItemFilter.Mode.WHITELIST ? OK_COLOUR : WARN_COLOUR,
-                false);
-        graphics.text(
-                this.font,
+                filter.mode() == ItemFilter.Mode.WHITELIST ? OK_COLOUR : WARN_COLOUR);
+        this.clusterControl(graphics, HubClusterLayout.Control.COMPONENTS,
                 Component.translatable(
                         filter.componentSensitive()
                                 ? "gui.vstorage.hub.filter.components_on"
                                 : "gui.vstorage.hub.filter.components_off"),
-                CONTENT_X + 120,
-                CONTENT_Y + 18,
-                VSPanel.TEXT_DIM,
-                false);
+                VSPanel.TEXT_DIM);
 
         this.drawClusterSettings(graphics, target);
 
@@ -1858,7 +1843,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
      * turned on, found by noticing the uncalled methods rather than by playing.
      *
      * <p>They live here rather than on the Priority ladder because the ladder is a list you drag and these are
-     * facts about <em>one</em> cluster, which is exactly what this tab already is. One line, four chips, no
+     * facts about <em>one</em> cluster, which is exactly what this tab already is. Two rows, four chips, no
      * sub-screen: §6's promise is that everything is clickable and visible, not that everything has a dialog.
      *
      * <p><b>Void overflow arms before it fires</b> — see {@link #toggleVoidOverflow}. §5.4 asks for a double
@@ -1867,48 +1852,36 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
      */
     private void drawClusterSettings(GuiGraphicsExtractor graphics, ClusterInfo target) {
         ClusterSettings settings = target.settings();
-        int y = CONTENT_Y + SETTINGS_Y;
-
-        graphics.text(
-                this.font,
+        this.clusterControl(graphics, HubClusterLayout.Control.STICKY,
                 Component.translatable(settings.sticky()
                         ? "gui.vstorage.hub.cluster.sticky_on"
                         : "gui.vstorage.hub.cluster.sticky_off"),
-                CONTENT_X + STICKY_X,
-                y,
-                settings.sticky() ? OK_COLOUR : VSPanel.TEXT_DIM,
-                false);
+                settings.sticky() ? OK_COLOUR : VSPanel.TEXT_DIM);
 
         // The guard reads as a number because that is what it is; left-click steps up, right-click down, the
         // same pairing the reserve table and the group rows already use.
-        graphics.text(
-                this.font,
+        this.clusterControl(graphics, HubClusterLayout.Control.GUARD,
                 Component.translatable("gui.vstorage.hub.cluster.guard", settings.capacityGuard()),
-                CONTENT_X + GUARD_X,
-                y,
-                settings.capacityGuard() > 0 ? VSPanel.TEXT : VSPanel.TEXT_DIM,
-                false);
+                settings.capacityGuard() > 0 ? VSPanel.TEXT : VSPanel.TEXT_DIM);
 
         boolean armed = this.voidArmed == target.linkPos() && this.voidArmedTicks > 0;
-        graphics.text(
-                this.font,
+        this.clusterControl(graphics, HubClusterLayout.Control.VOID,
                 Component.translatable(armed
                         ? "gui.vstorage.hub.cluster.void_confirm"
                         : settings.voidOverflow()
                                 ? "gui.vstorage.hub.cluster.void_on"
                                 : "gui.vstorage.hub.cluster.void_off"),
-                CONTENT_X + VOID_X,
-                y,
-                armed || settings.voidOverflow() ? WARN_COLOUR : VSPanel.TEXT_DIM,
-                false);
-
-        graphics.text(
-                this.font,
+                armed || settings.voidOverflow() ? WARN_COLOUR : VSPanel.TEXT_DIM);
+        this.clusterControl(graphics, HubClusterLayout.Control.STRATEGY,
                 Component.translatable(strategyKey(settings.extractStrategy())),
-                CONTENT_X + STRATEGY_X,
-                y,
-                VSPanel.TEXT_DIM,
-                false);
+                VSPanel.TEXT_DIM);
+    }
+
+    private void clusterControl(GuiGraphicsExtractor graphics, HubClusterLayout.Control control,
+            Component label, int colour) {
+        var bounds = HubClusterLayout.bounds(control, CONTENT_WIDTH);
+        graphics.text(this.font, VSPanel.clip(this.font, label, bounds.width()),
+                CONTENT_X + bounds.x(), CONTENT_Y + bounds.y(), colour, false);
     }
 
     private static String strategyKey(ExtractStrategy strategy) {
@@ -1921,21 +1894,21 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
      * <p>The guard is the only one of the four that is a number, so it is the only one that cares which button
      * was used. The rest are two toggles and a cycle.
      */
-    private void clickClusterSettings(ClusterInfo target, int localX, boolean rightClick, boolean shift) {
+    private void clickClusterSettings(ClusterInfo target, HubClusterLayout.Control control, boolean rightClick, boolean shift) {
         ClusterSettings settings = target.settings();
 
-        if (localX >= STICKY_X && localX < GUARD_X - 4) {
+        if (control == HubClusterLayout.Control.STICKY) {
             this.send(target, settings.withSticky(!settings.sticky()));
-        } else if (localX >= GUARD_X && localX < VOID_X - 4) {
+        } else if (control == HubClusterLayout.Control.GUARD) {
             // Capped at a double chest's worth. The record clamps at zero but cannot know how big the cluster
             // is, and a guard larger than the cluster would take it out of routing with nothing on screen
             // saying why.
             int step = shift ? 1 : 9;
             int guard = settings.capacityGuard() + (rightClick ? -step : step);
             this.send(target, settings.withCapacityGuard(Math.clamp(guard, 0, 54)));
-        } else if (localX >= VOID_X && localX < STRATEGY_X - 4) {
+        } else if (control == HubClusterLayout.Control.VOID) {
             this.toggleVoidOverflow(target, settings);
-        } else if (localX >= STRATEGY_X) {
+        } else if (control == HubClusterLayout.Control.STRATEGY) {
             ExtractStrategy[] values = ExtractStrategy.values();
             this.send(
                     target,
@@ -2015,20 +1988,22 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
 
         ItemFilter filter = target.settings().filter();
         int localY = (int) event.y() - this.topPos - CONTENT_Y;
-        if (localY >= SETTINGS_Y - 3 && localY < SETTINGS_Y + 10) {
+        int localX = (int) event.x() - this.leftPos - CONTENT_X;
+        var control = HubClusterLayout.at(localX, localY, CONTENT_WIDTH);
+        if (control != null && control != HubClusterLayout.Control.FILTER_MODE
+                && control != HubClusterLayout.Control.COMPONENTS) {
             this.clickClusterSettings(
-                    target,
-                    (int) event.x() - this.leftPos - CONTENT_X,
+                    target, control,
                     event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT,
                     event.hasShiftDown());
             return true;
         }
         if (localY < FILTER_HEADER) {
-            int localX = (int) event.x() - this.leftPos - CONTENT_X;
             if (this.clickClusterPicker(localX, localY, 6)) {
                 return true;
             }
-            ItemFilter edited = localX < 114
+            if (control == null) return true;
+            ItemFilter edited = control == HubClusterLayout.Control.FILTER_MODE
                     ? filter.withMode(
                             filter.mode() == ItemFilter.Mode.WHITELIST
                                     ? ItemFilter.Mode.BLACKLIST
@@ -2329,6 +2304,26 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                     Optional.empty(), mouseX, mouseY);
             return;
         }
+        if (this.tab == Tab.FILTER && this.adoptedCluster() != null) {
+            var control = HubClusterLayout.at(mouseX - this.leftPos - CONTENT_X,
+                    mouseY - this.topPos - CONTENT_Y, CONTENT_WIDTH);
+            if (control != null) {
+                var settings = this.adoptedCluster().settings();
+                Component label = switch (control) {
+                    case FILTER_MODE -> Component.translatable(settings.filter().mode() == ItemFilter.Mode.WHITELIST
+                            ? "gui.vstorage.hub.filter.whitelist" : "gui.vstorage.hub.filter.blacklist");
+                    case COMPONENTS -> Component.translatable(settings.filter().componentSensitive()
+                            ? "gui.vstorage.hub.filter.components_on" : "gui.vstorage.hub.filter.components_off");
+                    case STICKY -> Component.translatable(settings.sticky()
+                            ? "gui.vstorage.hub.cluster.sticky_on" : "gui.vstorage.hub.cluster.sticky_off");
+                    case GUARD -> Component.translatable("gui.vstorage.hub.cluster.guard", settings.capacityGuard());
+                    case VOID -> Component.translatable(settings.voidOverflow()
+                            ? "gui.vstorage.hub.cluster.void_on" : "gui.vstorage.hub.cluster.void_off");
+                    case STRATEGY -> Component.translatable(strategyKey(settings.extractStrategy()));
+                };
+                graphics.setTooltipForNextFrame(this.font, List.of(label), Optional.empty(), mouseX, mouseY);
+            }
+        }
         // Drawn from this pass for the reason the terminal's overlays are: it runs outside the panel's
         // translation and above the slots, so a dropdown reaching past the content inset is not clipped by the
         // scissor extractLabels sets.
@@ -2472,6 +2467,14 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
             this.select(Tab.values()[clickedTab]);
             return true;
         }
+        // These widgets live inside the content panel. Let native widget dispatch focus/click them before
+        // the panel's list handler swallows its background; previously even the picker button was unreachable.
+        EditBox entry = this.activeEntry();
+        Button pickerButton = this.tab == Tab.FILTER ? this.filterPickerButton
+                : this.tab == Tab.RESERVES ? this.reservePickerButton : null;
+        if ((entry != null && entry.visible && entry.isMouseOver(event.x(), event.y()))
+                || (pickerButton != null && pickerButton.visible && pickerButton.isMouseOver(event.x(), event.y())))
+            return super.mouseClicked(event, doubleClick);
         if (this.overContent(event.x(), event.y())) {
             return switch (this.tab) {
                 case MAP -> this.clickMap(event);
