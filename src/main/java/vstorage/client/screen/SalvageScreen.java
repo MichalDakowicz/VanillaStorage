@@ -994,7 +994,10 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
         if (this.filterEntry != null
                 && this.filterEntry.isFocused()
                 && event.key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
-            return this.filterEntry.keyPressed(event) || super.keyPressed(event);
+            this.filterEntry.keyPressed(event);
+            // Letters arrive through charTyped after keyPressed; EditBox returning false must not let the
+            // container's inventory/hotbar/drop shortcuts consume the physical key first.
+            return true;
         }
         return super.keyPressed(event);
     }
