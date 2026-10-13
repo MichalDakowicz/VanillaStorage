@@ -504,7 +504,7 @@ none of them metal — is still refused.
   automatically disenchant through an adopted grindstone on the same active network. Preview warns
   before confirmation; native grindstone rules, hooks and XP payout apply, with XP banked on that
   grindstone's Tool Link for collection. Without a linked grindstone, enchanted items remain refused.
-  Automation always refuses removable enchantments. **Curses are the
+  Automation can do the same only with that bench's explicit **Grind first** option enabled. **Curses are the
   exception**: a grindstone strips everything *except* curses, so "use a grindstone first" is
   impossible advice for a cursed item and refusing it would make it permanently unsalvageable. An
   item carrying curses and nothing else is treated as unenchanted — nothing is lost by it, since a
@@ -543,17 +543,32 @@ gear. The bench's screen has three panes:
 Nothing in this flow has a default that destroys an item you did not click. There is no
 "salvage everything" button.
 
-**Automation, optional and paranoid** (off by default)
+**Automation, optional and protected** (off at each bench by default)
 
 The bench can also act as a network node, for players who want a mob-farm loot pipeline:
 
-- `salvageBench.automation = false` by default. Turning it on is a deliberate server-side choice.
-- Requires a filter — an empty filter salvages nothing, ever.
-- Durability threshold slider ("only below 10% remaining").
-- Hard refusals no filter can override: enchanted, renamed, trimmed, damage-0 items, anything in the
+- The server permission `salvageBench.automation` defaults to true; administrators can forbid it. Each
+  bench still starts off with an empty allow list and grinding disabled. Existing explicit server config
+  values remain authoritative and the Auto screen reports when the server has disabled the feature.
+- **Allow list / Block list** is a visible button. An empty allow list processes nothing; an explicitly
+  selected empty block list processes all eligible damaged gear. Entries are ghost filters by item type,
+  removable by clicking, with search and network picker on a separate row. Clearing the filter pauses Auto.
+- The selected **per-bench** durability threshold controls execution. 100% includes all damaged items;
+  fresh damage-0 items are still refused. There is no second hidden server 10% limit.
+- **Grind first** starts off. Enabling it allows eligible enchanted loot to use an adopted native grindstone
+  on the same network before salvage. XP is banked on its Tool Link, with **Claim XP** directly in Auto;
+  overflow remains real orbs at the grindstone. Preview awards nothing. Missing/unlinked grindstones leave
+  enchanted loot refused. Native hooks and curses remain native behavior.
+- Hard refusals no filter can override: renamed, trimmed, damage-0 items, anything in the
   unsalvageable tag, any stack carrying your keep list's mark or in `vstorage:never_deposit` (§7), and any
   backpack (§4.15 is manual-only).
 - Redstone modes and a per-block on/off switch.
+- Authoritative readiness reports server permission, off state, missing allow-list entries, offline network,
+  waiting redstone and no eligible preview items. The screen shows next input and material yield, ready count,
+  hover skip reasons, XP and actual processed count/last input. Progress and settings survive reload.
+- Automation attempts at most 32 cached resources per operation and retains its cursor across catalog
+  refreshes, so many protected items cannot starve later valid loot. Preview resolves at most 128 resources
+  while the screen is open. Network and adopted-station resolution remain cached.
 
 ### 4.15 Uncrafting by tier — backpacks and other upgrade chains
 
@@ -573,6 +588,12 @@ leather  backpack → leather + string        (base-tier teardown — the backpa
 Base tier does not survive: a leather backpack tears down into leather and string and is gone, so a
 pile of mob-dropped backpacks reduces all the way to raw materials rather than leaving a floor of
 useless leather backpacks behind.
+
+Chainmail armour also has explicit base teardown recipes. Helmet/chestplate/leggings/boots use material
+costs of 45/72/63/36 iron nuggets, scaled by durability and configured efficiency. At the default 0.75
+efficiency and floor rounding, undamaged pieces return 33/54/47/27 nuggets. Nearly broken pieces return
+one nugget. These explicit base costs also make chainmail useful to ordinary and automated salvage despite
+having no vanilla crafting recipe. No iron armour successor is created.
 
 - **One click, one tier.** Queue the same backpack four times to walk it down to base — each step is
   its own confirmed row with its own yield, so you can stop at any tier you actually want.

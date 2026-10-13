@@ -2214,3 +2214,43 @@ fixed content width, excluding gaps, while retaining at least 24 pixels per Hub 
 are retained when they fit; wider labels share the remaining width proportionally. `VSPanel.tab` already
 clips labels to tab width minus six pixels. The Hub tooltip pass now reveals each complete translated name.
 Bounds and selectable areas are covered with normal, wide and extreme-width inputs without loading Minecraft.
+
+## 69. Cluster input shared both drawing and click space with settings
+
+The user's screenshot showed the filter EditBox at content y30..42 overlapping settings text at y32.
+`HubClusterLayout` now supplies shared drawing and hit bounds: mode/components, sticky/guard and void/strategy
+occupy separate bounded rows; search starts at y64 and the list at y84. Labels clip within their own column
+and reveal complete values in hover. The Hub's content click handler previously consumed the search/picker
+area before native widget dispatch; those widget hit areas now reach `super.mouseClicked` first.
+
+## 70. Chainmail material costs use valid item-stack templates
+
+`ItemStackTemplate.create` validates its item's maximum stack size. A single 72-nugget template is invalid;
+the chainmail chestplate recipe therefore expresses 64+8, and `addTeardownReturns` aggregates identical
+resources before lossy rounding. Explicit nugget costs are 45/72/63/36 for the four armour pieces. Base
+teardowns share the one-part floor for nearly broken gear and supply salvage costs when no crafting recipe
+exists. Upgrade chains still require manual Uncraft and never become an automatic downgrade.
+
+## 71. Native automatic grinding and honest Auto status
+
+Verified in the bundled NeoForge 26.2 sources: `FakePlayerFactory.getMinecraft(ServerLevel)` supplies a native
+`ServerPlayer` actor whose packet and system-message methods are no-ops. Automated grinding uses this actor
+only for native preview/take hooks. Extraction and material returns still have no player inventory fallback.
+Scoped `StationSession` capture banks native grindstone XP and restores its prior session; the adopted link
+must still belong to the active network. Auto's explicit Grind flag defaults false and is saved in settings.
+
+The old executor called a resolver that always read the server default threshold, ignoring each bench's
+configured value. Execution and preview now pass the same per-bench threshold. Auto caches matching damaged
+resources and adopted station, keys the cache by network, and rotates at most 32 attempts per operation.
+Its cursor survives refresh; resetting it starved valid loot behind large sets of protected resources.
+
+`SalvageAutomationPayload` carries actual gate state, bounded preview eligibility/yields/skips, processed
+count, last source and XP. Preview resolves at most 128 resources while open and never takes output.
+`BlockEntity.saveWithFullMetadata(HolderLookup.Provider)` and `loadStatic(BlockPos, BlockState, CompoundTag,
+HolderLookup.Provider)` cover settings/progress reload. `RegistryFriendlyByteBuf(ByteBuf, RegistryAccess)`
+covers roundtrips for status and settings codecs. Protocol version 8 covers the new fields/actions/payload.
+
+Direct Claim XP temporarily selects the currently adopted grindstone and uses existing `StationXp.claim`;
+its validation checks the open bench and shared network. It restores the player's previous station selection,
+and repeated claims cannot pay twice. Clear pauses Auto before removing filters, so clearing an enabled block
+list cannot silently broaden active processing.
