@@ -1,0 +1,6 @@
+{
+  "neoforge:conditions": [{ "type": "vstorage:salvage_enabled" }],
+  "type": "vstorage:uncraft",
+  "input": "minecraft:chainmail_helmet",
+  "returns": [{ "id": "minecraft:iron_nugget", "count": 45 }]
+}
