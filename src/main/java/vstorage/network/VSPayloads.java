@@ -51,8 +51,8 @@ import vstorage.network.payload.TerminalSyncPayload;
  * menu would not let a legitimate click do. The client asks; it never tells.
  */
 public final class VSPayloads {
-    // Backpack return notices, slot transfers and the contents-unloading warning require matching peers.
-    private static final String VERSION = "8";
+    // Inventory/Curios/backpack open requests and source-slot notices require matching peers.
+    private static final String VERSION = "9";
 
     private VSPayloads() {}
 
@@ -62,6 +62,17 @@ public final class VSPayloads {
 
     private static void onRegisterPayloadHandlers(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(VERSION);
+        registrar.playToServer(vstorage.network.payload.OpenTerminalPayload.TYPE,
+                vstorage.network.payload.OpenTerminalPayload.STREAM_CODEC, (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        if (payload.backpack()) vstorage.compat.sophisticated.SophisticatedSupport.openTerminalFromKey(player);
+                        else vstorage.item.WirelessTerminalItem.openFromKey(player);
+                    }
+                });
+        registrar.playToClient(vstorage.network.payload.TerminalSourcePayload.TYPE,
+                vstorage.network.payload.TerminalSourcePayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.protectWirelessSource(payload.inventorySlot())));
 
         // §4.7 — cards are inventory state rather than menus. The server verifies the hand still contains one,
         // which is the equivalent of a container-id check for a screen that never opens a container.

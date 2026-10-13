@@ -30,13 +30,24 @@ final class BackpackReturnTarget {
         var identity = menu.getStorageWrapper().getContentsUuid();
         if (identity.isEmpty()) return null;
         try {
+            return captureContext(menu.getClass().getMethod("getBackpackContext").invoke(menu),
+                    menu.getStorageWrapper(), menu.getClass());
+        } catch (ReflectiveOperationException e) {
+            VanillaStorage.LOGGER.warn("Unable to capture the terminal's backpack context", e);
+            return null;
+        }
+    }
+
+    static @Nullable Predicate<ServerPlayer> captureContext(Object context, IStorageWrapper storage, Class<?> menuType) {
+        var identity = storage.getContentsUuid();
+        if (identity.isEmpty()) return null;
+        try {
             Class<?> contextType = Class.forName("net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContext");
-            Object context = menu.getClass().getMethod("getBackpackContext").invoke(menu);
             Method wrapper = contextType.getMethod("getBackpackWrapper", Player.class);
             Method valid = contextType.getMethod("canInteractWith", Player.class);
             Method title = contextType.getMethod("getDisplayName", Player.class);
             Method buffer = contextBuffer(contextType);
-            Constructor<?> constructor = menu.getClass().getConstructor(int.class, Player.class, contextType);
+            Constructor<?> constructor = menuType.getConstructor(int.class, Player.class, contextType);
             return player -> {
                 try {
                     if (!(boolean) valid.invoke(context, player)

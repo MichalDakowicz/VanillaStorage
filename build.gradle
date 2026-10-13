@@ -154,6 +154,10 @@ dependencies {
     // `gradlew deployJar` exists for (see the task at the bottom of this file). Adding it here would risk the
     // dev client's boot to gain a test that would not be the real one anyway.
     compileOnly "maven.modrinth:sophisticated-core:${sophisticated_core_version}"
+    // Optional native TrashSlot layout and Curios item APIs; guards keep these off absent-mod runtimes.
+    compileOnly 'maven.modrinth:trashslot:ieRJa1yh'
+    compileOnly 'maven.modrinth:balm:5wreNQrF'
+    compileOnly 'maven.modrinth:curios:BI7D0sbK'
 
     // Unit tests are deliberately Minecraft-free so they stay instant: the pure-logic layers (graph
     // connectivity, routing order, salvage arithmetic) are written without game imports and tested
@@ -219,7 +223,7 @@ var syncSophisticatedTestMods = tasks.register('syncSophisticatedTestMods', Sync
     // without writing to that profile or launching another client.
     from(providers.gradleProperty('vstorageSophisticatedModsDir').orElse('mods')) {
         include 'sophisticated*.jar', 'inventoryessentials*.jar', 'balm*.jar', 'kuma*.jar',
-                'EasyAnvils*.jar', 'PuzzlesLib*.jar'
+                'EasyAnvils*.jar', 'PuzzlesLib*.jar', 'curios*.jar'
     }
     // Reproduce networking-library mixins from a profile's extracted jar without copying unrelated mods.
     if (providers.gradleProperty('vstorageNetworkingTestJar').isPresent()) {

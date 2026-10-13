@@ -192,8 +192,11 @@ public class WirelessTerminalItem extends Item {
      */
     public static void reopen(ServerPlayer player) {
         var backpack = vstorage.wireless.WirelessSession.backpackOf(player);
+        var source = vstorage.wireless.WirelessSession.sourceOf(player);
         Held held = heldBy(player);
-        WirelessLink link = held == null ? null : held.link();
+        WirelessLink link = source != null ? vstorage.wireless.WirelessSession.of(player)
+                : held == null ? null : held.link();
+        if (source != null && link == null) return;
         // The same kind of terminal, not just the same network: a Wireless Crafting Terminal that came back as a
         // plain one would have dropped the grid the player had laid out (see Held).
         // The current menu is authoritative about its kind. A backpack upgrade has no terminal in hand,
@@ -214,11 +217,24 @@ public class WirelessTerminalItem extends Item {
             return;
         }
         open(player, link, reach.tier(), crafting);
-        if (fromSession) {
+        if (source != null) {
+            vstorage.wireless.WirelessSession.grantSource(player, source, backpack);
+        } else if (fromSession) {
             // Re-granted *after* the open, not before: opening a menu closes the one that was open, and the
             // menu that just closed was this same terminal — which is exactly the case that clears the grant.
             vstorage.wireless.WirelessSession.grant(player, link, backpack);
         }
+    }
+
+    /** The key only asks to open; source ownership and wireless reach are derived on the server. */
+    public static void openFromKey(ServerPlayer player) {
+        if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()) return;
+        var source = vstorage.wireless.WirelessSource.find(player);
+        if (source == null) { hint(player, "message.vstorage.wireless.no_terminal"); return; }
+        var reach = WirelessReach.resolve(player.level(), source.link(), player);
+        if (!reach.connected()) { hint(player, WirelessReach.refusalKey(reach)); return; }
+        open(player, source.link(), reach.tier(), source.crafting());
+        vstorage.wireless.WirelessSession.grantSource(player, source);
     }
 
     /**

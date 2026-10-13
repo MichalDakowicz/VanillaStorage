@@ -56,6 +56,12 @@ public final class SophisticatedSupport {
         return mods != null && mods.isLoaded(CORE);
     }
 
+    public static void openTerminalFromKey(ServerPlayer player) {
+        if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()) return;
+        if (loaded() && ModList.get().isLoaded("sophisticatedbackpacks") && BackpackTerminalKey.open(player)) return;
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.vstorage.backpack.no_terminal"), true);
+    }
+
     /**
      * Registers everything that plugs into Sophisticated, or does nothing at all.
      *

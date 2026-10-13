@@ -222,17 +222,18 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /**
      * The player-inventory index of the Wireless Terminal this screen runs on, or {@code -1} (§4.11).
      *
-     * <p><b>That stack cannot leave its slot while the screen is open.</b> {@link #stillValid} re-reads the hand
+     * <p><b>That stack cannot leave its slot while the screen is open.</b> {@link #stillValid} re-reads the source
      * every tick, so moving the terminal used to close the screen a tick later — and the moves that got there
      * were worse than the close: shift-click deposits into the network, so the terminal went into the very
      * storage it was the only way into from here, and a number key could swap it into the anvil of an inline
      * workstation page. Refusing the move is the rule a backpack's own slot follows in Sophisticated Backpacks and
      * a wireless terminal's follows in AE2, so it is the one a player already expects.
      *
-     * <p>{@code -1} for a block terminal, and for a wireless screen opened from a backpack strip with nothing in
-     * hand: neither has a stack whose position the screen depends on.
+     * <p>Hotkeys can protect a source elsewhere in inventory, including a backpack containing the upgrade.
+     * {@code -1} means there is no vanilla inventory slot to lock: a block terminal, a legacy backpack strip,
+     * or a Curios source, whose native equipped-slot ownership is checked by its session instead.
      */
-    private final int heldTerminalSlot;
+    private int heldTerminalSlot;
 
     public TerminalMenu(
             int containerId, Inventory inventory, BlockPos pos, TerminalLayout layout, boolean crafting) {
@@ -380,7 +381,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * ask it (see {@link #movesHeldTerminal}).
      */
     private void lockHeldTerminalSlot() {
-        if (!Inventory.isHotbarSlot(this.heldTerminalSlot)) {
+        if (this.heldTerminalSlot < 0 || this.heldTerminalSlot == Inventory.SLOT_OFFHAND) {
             return;
         }
         for (int index = 0; index < this.slots.size(); index++) {
@@ -398,8 +399,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     /** A player-inventory slot whose stack stays put: nothing comes out of it and nothing goes into it. */
     private static final class HeldTerminalSlot extends Slot {
+        private final Slot original;
         private HeldTerminalSlot(Slot replaced) {
             super(replaced.container, replaced.getContainerSlot(), replaced.x, replaced.y);
+            this.original = replaced;
         }
 
         @Override
@@ -441,6 +444,19 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** The inventory index the open screen keeps its Wireless Terminal in, or {@code -1}. */
     int heldTerminalSlot() {
         return this.heldTerminalSlot;
+    }
+
+    /** Hotkey sessions may own any carried inventory slot; update both slot gates and shortcut guards. */
+    public void protectWirelessSource(int inventorySlot) {
+        if (!this.wireless || inventorySlot < -1 || inventorySlot > Inventory.SLOT_OFFHAND) return;
+        for (int i = 0; i < this.slots.size(); i++) {
+            if (this.slots.get(i) instanceof HeldTerminalSlot locked) {
+                locked.original.index = i;
+                this.slots.set(i, locked.original);
+            }
+        }
+        this.heldTerminalSlot = inventorySlot;
+        this.lockHeldTerminalSlot();
     }
 
     /** The Crafting Terminal this menu was opened on, server side, or {@code null}. */
@@ -506,7 +522,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
             // Client side there is nothing to check against; the server closing the menu is what ends it.
             return true;
         }
-        vstorage.wireless.WirelessLink link = vstorage.item.WirelessTerminalItem.linkHeldBy(player);
+        var source = vstorage.wireless.WirelessSession.sourceOf(player);
+        vstorage.wireless.WirelessLink link = source != null ? vstorage.wireless.WirelessSession.of(player)
+                : vstorage.item.WirelessTerminalItem.linkHeldBy(player);
         if (link == null) {
             // §9.1 — a terminal opened by a backpack strip's swap button. The thing that granted the reach is an
             // upgrade in a pack whose screen closed as this one opened, so there is nothing in hand to find; the

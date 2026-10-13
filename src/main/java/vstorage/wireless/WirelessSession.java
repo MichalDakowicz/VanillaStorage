@@ -30,6 +30,7 @@ public final class WirelessSession {
 
     private static final Map<UUID, WirelessLink> GRANTS = new HashMap<>();
     private static final Map<UUID, Predicate<ServerPlayer>> BACKPACKS = new HashMap<>();
+    private static final Map<UUID, WirelessSource> SOURCES = new HashMap<>();
 
     /** Records that this player may operate {@code link} for as long as the terminal they are opening is up. */
     public static void grant(Player player, WirelessLink link) {
@@ -38,6 +39,7 @@ public final class WirelessSession {
 
     public static void grant(Player player, WirelessLink link, @Nullable Predicate<ServerPlayer> backpack) {
         GRANTS.put(player.getUUID(), link);
+        SOURCES.remove(player.getUUID());
         if (backpack == null) BACKPACKS.remove(player.getUUID());
         else BACKPACKS.put(player.getUUID(), backpack);
         if (backpack != null && player.containerMenu instanceof vstorage.menu.TerminalMenu terminal)
@@ -46,12 +48,31 @@ public final class WirelessSession {
 
     /** The grant, or {@code null}. */
     public static @Nullable WirelessLink of(Player player) {
+        var source = SOURCES.get(player.getUUID());
+        if (source != null && !source.valid().test(player)) return null;
         return GRANTS.get(player.getUUID());
+    }
+
+    public static @Nullable WirelessSource sourceOf(Player player) { return SOURCES.get(player.getUUID()); }
+
+    public static void grantSource(ServerPlayer player, WirelessSource source) {
+        grantSource(player, source, null);
+    }
+
+    public static void grantSource(ServerPlayer player, WirelessSource source, @Nullable Predicate<ServerPlayer> backpack) {
+        grant(player, source.link(), backpack);
+        SOURCES.put(player.getUUID(), source);
+        if (player.containerMenu instanceof vstorage.menu.TerminalMenu terminal) {
+            terminal.protectWirelessSource(source.inventorySlot());
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                    new vstorage.network.payload.TerminalSourcePayload(terminal.containerId, source.inventorySlot()));
+        }
     }
 
     public static void clear(Player player) {
         GRANTS.remove(player.getUUID());
         BACKPACKS.remove(player.getUUID());
+        SOURCES.remove(player.getUUID());
     }
 
     public static @Nullable Predicate<ServerPlayer> backpackOf(Player player) {
