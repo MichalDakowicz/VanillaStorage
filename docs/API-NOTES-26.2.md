@@ -2233,6 +2233,7 @@ exists. Upgrade chains still require manual Uncraft and never become an automati
 
 ## 71. Native automatic grinding and honest Auto status
 
+Portion 8 used the following API, superseded by §72 after a profile networking crash.
 Verified in the bundled NeoForge 26.2 sources: `FakePlayerFactory.getMinecraft(ServerLevel)` supplies a native
 `ServerPlayer` actor whose packet and system-message methods are no-ops. Automated grinding uses this actor
 only for native preview/take hooks. Extraction and material returns still have no player inventory fallback.
@@ -2254,3 +2255,36 @@ Direct Claim XP temporarily selects the currently adopted grindstone and uses ex
 its validation checks the open bench and shared network. It restores the player's previous station selection,
 and repeated claims cannot pay twice. Clear pauses Auto before removing filters, so clearing an enabled block
 list cannot silently broaden active processing.
+
+## 72. Automatic grinding must not construct a server packet listener
+
+The user's `crash-2026-10-13_16.48.05-server.txt` identifies `FakePlayerFactory.getMinecraft` from Auto preview.
+On NeoForge 26.2.0.90 with Foxified Networking 0.2.0+mc26.2, constructing FakePlayer's packet listener invokes
+`ServerPlayNetworkAddon` and `ChannelAttributes.getOrCreateCommonChannels` before a connection channel exists.
+The resulting null-channel exception crashes the integrated server. The bundled 26.2.0.63 source and
+[NeoForge's source](https://github.com/neoforged/NeoForge/blob/26.2.x/src/main/java/net/neoforged/neoforge/common/util/FakePlayer.java)
+confirm FakePlayer constructs that listener in its constructor; suppressing later packet sends cannot fix it.
+
+Verified in cached Minecraft 26.2 sources: `Player(Level, GameProfile)` constructs its inventory/menu without
+a server packet listener. Its abstract `gameMode()` returns `GameType`; `IPlayerExtension.isFakePlayer()` is
+overridable. `GrindstoneMenu` accepts `Inventory`, and native result `Slot.onTake` plus NeoForge's
+`GrindstoneEvent.OnTakeItem.getPlayer()` use `Player`, not `ServerPlayer`. Salvage now reuses an unjoined,
+unticked plain Player per level, marked fake and released on level unload. Both Auto preview and execution
+use it; physical extraction and material routing still pass no player inventory fallback.
+
+Scoped station XP capture accepts this Player identity. It banks native orbs without sending packets; only
+real ServerPlayers receive immediate notifications. The ordinary menu sync reports the bank to viewers.
+Cancellation still returns the owned source, and a full bank leaves the native XP orbs in the world.
+The new isolated regression checks off/on previews, canceled native take, hook identity, exact hook XP,
+overflow conservation and scope cleanup. `GameTestMainUtil` supports `--tests <namespaced selector>`;
+`-PvstorageGameTests=...` selects it and `-PvstorageNetworkingTestJar=...` copies one exact networking library
+into the opt-in isolated dependency runner.
+
+## 73. Focused filter keys cannot fall through to container shortcuts
+
+Verified in cached `EditBox` and `AbstractContainerScreen` sources: ordinary letters are inserted by
+`charTyped(CharacterEvent)`, while `EditBox.keyPressed(KeyEvent)` can return false for that physical key.
+`AbstractContainerScreen.keyPressed` then handles the inventory binding by closing the screen. Salvage and
+automation-node filter fields now forward focused non-Escape keys to EditBox and return true regardless of
+its result, matching the existing Hub, terminal and backpack behavior. Picker navigation and Escape retain
+their earlier dispatch order. This fixes the inventory binding even when rebound from E.
