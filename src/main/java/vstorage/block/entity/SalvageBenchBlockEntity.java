@@ -25,6 +25,11 @@ import vstorage.network.graph.NetworkStatus;
 import vstorage.registry.VSBlockEntities;
 import vstorage.salvage.SalvageExecutor;
 import vstorage.salvage.SalvageResolver;
+import vstorage.salvage.SalvageGrindstone;
+import vstorage.salvage.SalvageRefusal;
+import vstorage.settings.SalvageAutoState;
+import vstorage.network.payload.SalvageAutomationPayload;
+import vstorage.network.payload.SalvageSyncPayload;
 import vstorage.settings.ItemFilter;
 import vstorage.settings.SalvageSettings;
 
@@ -61,6 +66,11 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
     private @Nullable List<ItemResource> resolved;
     private @Nullable ItemFilter resolvedFor;
     private long resolvedAt = Long.MIN_VALUE;
+    private int resolvedNetwork = -1;
+    private int targetCursor;
+    private SalvageGrindstone.@Nullable Station grindstone;
+    private long processed;
+    private ItemResource lastProcessed = ItemResource.EMPTY;
 
     public SalvageBenchBlockEntity(BlockPos pos, BlockState state) {
         super(VSBlockEntities.SALVAGE_BENCH.get(), pos, state);
@@ -75,6 +85,7 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
         this.settings = settings;
         this.resolved = null;
         this.resolvedFor = null;
+        this.targetCursor = 0;
         this.syncRegistration();
         this.setChanged();
     }
@@ -115,7 +126,7 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
         if (!(this.level instanceof ServerLevel serverLevel)) {
             return;
         }
-        boolean wanted = this.settings.armed() && VSConfig.SERVER.salvageAutomation.get();
+        boolean wanted = this.settings.armed() && VSConfig.SERVER.salvageEnabled.get() && VSConfig.SERVER.salvageAutomation.get();
         if (wanted == this.registered) {
             return;
         }
@@ -153,7 +164,7 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
      */
     @Override
     public boolean run(ServerLevel level, NetworkGraphData data, long gameTime) {
-        if (!VSConfig.SERVER.salvageAutomation.get()) {
+        if (!VSConfig.SERVER.salvageEnabled.get() || !VSConfig.SERVER.salvageAutomation.get()) {
             // The server changed its mind since this bench joined the set. Leaving now rather than returning
             // false every tick keeps the set honest.
             this.syncRegistration();
@@ -181,18 +192,17 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
             return false;
         }
 
-        for (ItemResource resource : this.targets(data, network, current, gameTime)) {
-            SalvageExecutor.Result result = SalvageExecutor.run(
-                    level,
-                    data,
-                    network,
-                    this.worldPosition,
-                    resource,
-                    1,
-                    SalvageResolver.Mode.SALVAGE,
-                    true,
-                    null);
+        var targets = this.targets(level, data, network, current, gameTime);
+        // A long blacklist must not resolve thousands of rejected recipes in one tick. Rotate bounded attempts
+        // so a run of renamed/enchantment-protected items cannot starve later valid loot.
+        for (int attempt = 0; attempt < Math.min(32, targets.size()); attempt++) {
+            ItemResource resource = targets.get(Math.floorMod(this.targetCursor++, targets.size()));
+            SalvageExecutor.Result result = SalvageExecutor.runAutomatic(level, data, network, this.worldPosition,
+                    resource, current.threshold(), current.grind() ? this.grindstone : null);
             if (result.didSomething()) {
+                this.processed += result.consumed();
+                this.lastProcessed = resource;
+                this.setChanged();
                 return true;
             }
         }
@@ -211,10 +221,11 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
      * pass should agree with it: the most worn item is the one a player would have picked.
      */
     private List<ItemResource> targets(
-            NetworkGraphData data, int network, SalvageSettings current, long gameTime) {
+            ServerLevel level, NetworkGraphData data, int network, SalvageSettings current, long gameTime) {
         ItemFilter filter = current.filter();
         if (this.resolved != null
                 && filter.equals(this.resolvedFor)
+                && network == this.resolvedNetwork
                 && !NodeMath.intervalElapsed(
                         this.resolvedAt, gameTime, VSConfig.SERVER.nodeResolveInterval.get())) {
             return this.resolved;
@@ -223,7 +234,7 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
         List<ItemResource> matches = new ArrayList<>();
         Object2LongMap<ItemResource> aggregate = data.index().aggregate(data.wiring().linksIn(network));
         for (ItemResource resource : aggregate.keySet()) {
-            if (filter.accepts(resource)) {
+            if (filter.accepts(resource) && resource.toStack(1).isDamageableItem()) {
                 matches.add(resource);
             }
         }
@@ -233,7 +244,55 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
         this.resolved = List.copyOf(matches);
         this.resolvedFor = filter;
         this.resolvedAt = gameTime;
+        this.resolvedNetwork = network;
+        this.grindstone = current.grind() ? SalvageGrindstone.find(level, data, network) : null;
         return this.resolved;
+    }
+
+    /** Indexed preview only while Auto is open. Native recipe previews are bounded; no inventory is touched. */
+    public SalvageAutomationPayload preview(int menuId, ServerLevel level, NetworkGraphData data, int network,
+            SalvageGrindstone.@Nullable Station linked) {
+        if (!SalvageGrindstone.linked(level, data, network, linked)) linked = null;
+        var skipped = new java.util.EnumMap<SalvageRefusal, Integer>(SalvageRefusal.class);
+        int ready = 0;
+        ItemResource next = ItemResource.EMPTY;
+        List<vstorage.salvage.SalvageYield> yields = List.of();
+        boolean online = data.statusOf(network) == NetworkStatus.ACTIVE;
+        if (online) {
+            var stock = data.index().aggregate(data.wiring().linksIn(network));
+            int examined = 0;
+            for (var resource : stock.keySet()) {
+                if (!this.settings.filter().accepts(resource) || !resource.toStack(1).isDamageableItem()) continue;
+                if (++examined > 128) break;
+                var outcome = this.settings.grind() && linked != null
+                        ? SalvageGrindstone.prepare(level, resource.toStack(1), SalvageResolver.Mode.SALVAGE,
+                                net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level), linked,
+                                true, this.settings.threshold()).outcome()
+                        : SalvageResolver.resolve(level, resource.toStack(1), SalvageResolver.Mode.SALVAGE,
+                                true, this.settings.threshold());
+                int count = (int) Math.min(Integer.MAX_VALUE, stock.getLong(resource));
+                if (!outcome.allowed()) {
+                    skipped.merge(outcome.refusal(), count, (a, b) -> (int) Math.min(Integer.MAX_VALUE, (long) a + b));
+                    continue;
+                }
+                int available = Math.max(0, count - vstorage.routing.NetworkRouter.reserveOf(data, network, resource));
+                if (available == 0) { skipped.merge(SalvageRefusal.RESERVED, count, Integer::sum); continue; }
+                ready = (int) Math.min(Integer.MAX_VALUE, (long) ready + available);
+                if (next.isEmpty() || SalvageResolver.durabilityPercent(resource.toStack(1))
+                        < SalvageResolver.durabilityPercent(next.toStack(1))) {
+                    next = resource;
+                    yields = outcome.everything();
+                }
+            }
+        }
+        var warnings = new ArrayList<SalvageSyncPayload.Warning>();
+        skipped.forEach((reason, count) -> warnings.add(new SalvageSyncPayload.Warning(reason, count)));
+        var state = SalvageAutoState.choose(VSConfig.SERVER.salvageEnabled.get() && VSConfig.SERVER.salvageAutomation.get(),
+                this.settings.enabled(), SalvageAutoState.filterReady(this.settings.filter().mode() == ItemFilter.Mode.BLACKLIST,
+                        this.settings.filter().isEmpty()), online, this.settings.redstone().allows(this.powered, this.pulsePending), ready);
+        return new SalvageAutomationPayload(menuId, state, ready, next, yields, warnings,
+                new SalvageAutomationPayload.Progress(this.processed, this.lastProcessed, linked != null,
+                        linked == null ? 0 : data.bankedXp(linked.link().asLong())));
     }
 
     // ------------------------------------------------------------------- menu
@@ -256,6 +315,8 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
         output.store("settings", SalvageSettings.CODEC, this.settings);
         output.putBoolean("powered", this.powered);
         output.putBoolean("pulse_pending", this.pulsePending);
+        output.putLong("processed", this.processed);
+        output.store("last_processed", ItemResource.CODEC, this.lastProcessed);
     }
 
     @Override
@@ -264,5 +325,7 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
         this.settings = input.read("settings", SalvageSettings.CODEC).orElse(SalvageSettings.DEFAULT);
         this.powered = input.getBooleanOr("powered", false);
         this.pulsePending = input.getBooleanOr("pulse_pending", false);
+        this.processed = input.getLongOr("processed", 0);
+        this.lastProcessed = input.read("last_processed", ItemResource.CODEC).orElse(ItemResource.EMPTY);
     }
 }

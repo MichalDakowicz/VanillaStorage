@@ -58,32 +58,49 @@ public final class SalvageExecutor {
             SalvageResolver.Mode mode,
             boolean automated,
             @Nullable ServerPlayer player) {
+        var station = !automated && player != null ? SalvageGrindstone.find(level, data, network) : null;
+        return runPrepared(level, data, network, from, resource, count, mode, automated, player,
+                station, vstorage.config.VSConfig.SERVER.salvageThreshold.get());
+    }
+
+    /** Automation passes its cached station and per-block threshold, avoiding a Tool Link walk per attempt. */
+    public static Result runAutomatic(ServerLevel level, NetworkGraphData data, int network, BlockPos from,
+            ItemResource resource, int threshold, SalvageGrindstone.@Nullable Station station) {
+        if (!SalvageGrindstone.linked(level, data, network, station)) station = null;
+        ServerPlayer actor = station == null ? null
+                : net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level);
+        return runPrepared(level, data, network, from, resource, 1, SalvageResolver.Mode.SALVAGE,
+                true, actor, station, threshold);
+    }
+
+    private static Result runPrepared(ServerLevel level, NetworkGraphData data, int network, BlockPos from,
+            ItemResource resource, int count, SalvageResolver.Mode mode, boolean automated,
+            @Nullable ServerPlayer player, SalvageGrindstone.@Nullable Station grindstone, int threshold) {
         if (resource.isEmpty() || count <= 0) {
             return Result.NOTHING;
         }
 
         int consumed = 0;
         int refused = 0;
-        var grindstone = !automated && player != null ? SalvageGrindstone.find(level, data, network) : null;
         for (int done = 0; done < count; done++) {
             // Re-resolved per item rather than once for the batch. The items are identical resources, so the
             // answer is too — but a datapack reload or a config change mid-batch would otherwise let the rest of
             // a queue run against a rule that no longer applies.
-            var prepared = !automated && player != null
-                    ? SalvageGrindstone.prepare(level, resource.toStack(1), mode, player, grindstone) : null;
+            var prepared = player != null
+                    ? SalvageGrindstone.prepare(level, resource.toStack(1), mode, player, grindstone, automated, threshold) : null;
             SalvageOutcome outcome = prepared != null ? prepared.outcome()
-                    : SalvageResolver.resolve(level, resource.toStack(1), mode, automated);
+                    : SalvageResolver.resolve(level, resource.toStack(1), mode, automated, threshold);
             if (!outcome.allowed()) {
                 refused += count - done;
                 break;
             }
 
-            ItemStack taken = take(level, data, network, from, resource, player);
+            ItemStack taken = take(level, data, network, from, resource, automated ? null : player);
             if (taken.isEmpty()) {
                 break;
             }
             if (prepared != null && player != null && !prepared.take(level, player, from, taken)) {
-                give(level, data, network, from, ItemResource.of(taken), taken.getCount(), player);
+                give(level, data, network, from, ItemResource.of(taken), taken.getCount(), automated ? null : player);
                 refused += count - done;
                 break;
             }
@@ -96,7 +113,7 @@ public final class SalvageExecutor {
             }
             consumed++;
             for (SalvageYield yield : outcome.everything()) {
-                give(level, data, network, from, yield.resource(), yield.amount(), player);
+                give(level, data, network, from, yield.resource(), yield.amount(), automated ? null : player);
             }
         }
 

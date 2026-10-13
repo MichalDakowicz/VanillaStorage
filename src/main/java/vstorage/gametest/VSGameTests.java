@@ -84,6 +84,9 @@ public final class VSGameTests {
         TESTS.register("insert_past_refusing_barrels", () -> VSGameTests::insertPastRefusingBarrels);
         TESTS.register("salvage_linked_grindstone", () -> VSGameTests::salvageLinkedGrindstone);
         TESTS.register("inline_anvil", () -> VSGameTests::inlineAnvil);
+        TESTS.register("chainmail_uncraft", () -> SalvageAutomationGameTests::chainmail);
+        TESTS.register("automatic_salvage", () -> SalvageAutomationGameTests::automaticSalvage);
+        TESTS.register("bounded_automatic_salvage", () -> SalvageAutomationGameTests::boundedAutomation);
         TESTS.register("extract_leaves_reserve", () -> VSGameTests::extractLeavesReserve);
         TESTS.register("cutting_a_cable_splits_the_network", () -> VSGameTests::cuttingACableSplitsTheNetwork);
         TESTS.register("tool_link_only_lists_real_station", () -> VSGameTests::toolLinkOnlyListsRealStation);

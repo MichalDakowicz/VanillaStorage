@@ -59,6 +59,11 @@ public final class SalvageResolver {
      *                  do by hand — undamaged items, trimmed items, anything on {@code vstorage:never_deposit}
      */
     public static SalvageOutcome resolve(ServerLevel level, ItemStack stack, Mode mode, boolean automated) {
+        return resolve(level, stack, mode, automated, VSConfig.SERVER.salvageThreshold.get());
+    }
+
+    /** Per-bench threshold is authoritative; the server config supplies the default, not a second hidden cap. */
+    public static SalvageOutcome resolve(ServerLevel level, ItemStack stack, Mode mode, boolean automated, int threshold) {
         if (stack.isEmpty()) {
             return SalvageOutcome.refused(SalvageRefusal.NO_RECIPE, 100);
         }
@@ -74,7 +79,7 @@ public final class SalvageResolver {
             // Downgrading it must not empty that whole group; require unlinking through the owning mod first.
             return SalvageOutcome.refused(SalvageRefusal.LINKED_STORAGE, percent);
         }
-        SalvageRefusal shared = sharedRefusal(stack, percent, automated);
+        SalvageRefusal shared = sharedRefusal(stack, percent, automated, threshold);
         if (!shared.allowed()) {
             return SalvageOutcome.refused(shared, percent);
         }
@@ -97,7 +102,7 @@ public final class SalvageResolver {
      * tagged item is never salvageable whatever else is true, and there is no point telling someone their elytra
      * is undamaged.
      */
-    private static SalvageRefusal sharedRefusal(ItemStack stack, int percent, boolean automated) {
+    private static SalvageRefusal sharedRefusal(ItemStack stack, int percent, boolean automated, int threshold) {
         if (stack.is(VSTags.Items.UNSALVAGEABLE)) {
             return SalvageRefusal.UNSALVAGEABLE;
         }
@@ -144,7 +149,7 @@ public final class SalvageResolver {
         if (!stack.isDamageableItem() || stack.getDamageValue() <= 0) {
             return SalvageRefusal.NOT_DAMAGED;
         }
-        if (percent >= VSConfig.SERVER.salvageThreshold.get()) {
+        if (threshold < 100 && percent >= threshold) {
             return SalvageRefusal.ABOVE_THRESHOLD;
         }
         return SalvageRefusal.NONE;

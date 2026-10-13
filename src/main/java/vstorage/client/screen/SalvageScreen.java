@@ -75,7 +75,9 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
     private static final int FILTER_WIDTH = SalvageMenu.IMAGE_WIDTH - SalvageMenu.PANES_LEFT - FILTER_LEFT - 6;
 
     /** How far into that column the search box starts: past the whitelist/blacklist label it shares a row with. */
-    private static final int FILTER_ENTRY_INSET = 56;
+    private static final int AUTO_SEARCH_Y = 24;
+    private static final int AUTO_FILTER_Y = 40;
+    private static final int AUTO_FILTER_ROWS = 2;
 
     private static final int PICKER_BUTTON_WIDTH = 14;
 
@@ -90,6 +92,11 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
     private @Nullable Button redstoneButton;
     private @Nullable Button thresholdDownButton;
     private @Nullable Button thresholdUpButton;
+    private @Nullable Button grindButton;
+    private @Nullable Button filterModeButton;
+    private @Nullable Button filterClearButton;
+    private @Nullable Button refreshButton;
+    private @Nullable Button claimXpButton;
 
     /**
      * §4.14, R4.6 — the item picker on the Automation tab, and the box that narrows it.
@@ -168,23 +175,46 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
                 .bounds(autoLeft + 122, autoTop + 48, 18, 18)
                 .build());
 
+        this.grindButton = this.addRenderableWidget(Button.builder(Component.empty(),
+                        button -> this.send(SalvageActionPayload.Action.TOGGLE_GRIND))
+                .bounds(autoLeft, autoTop + 72, 140, 18)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.salvage.auto.grind_hint"))).build());
+        this.refreshButton = this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.vstorage.salvage.auto.refresh"),
+                        button -> this.send(SalvageActionPayload.Action.REFRESH_AUTOMATION))
+                .bounds(autoLeft + 88, this.topPos + SalvageMenu.PANES_TOP + 1, 62, 12).build());
+        this.claimXpButton = this.addRenderableWidget(Button.builder(Component.empty(),
+                        button -> this.send(SalvageActionPayload.Action.CLAIM_GRINDSTONE_XP))
+                .bounds(autoLeft, autoTop + 102, 140, 14).build());
+
         // R4.6 — the picker, on the filter column's own header row. The box shares that row with the
         // whitelist/blacklist label rather than taking a line of its own, because a line of its own would have
         // cost the filter list one of its four visible rows and this tab already scrolls at four.
         int filterLeft = this.leftPos + FILTER_LEFT;
+        this.filterModeButton = this.addRenderableWidget(Button.builder(Component.empty(),
+                        button -> this.send(SalvageActionPayload.Action.CYCLE_FILTER_MODE))
+                .bounds(filterLeft, autoTop, FILTER_WIDTH - 42, 18)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.vstorage.salvage.auto.filter_mode_hint"))).build());
+        this.filterClearButton = this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.vstorage.salvage.clear"),
+                        button -> this.send(SalvageActionPayload.Action.CLEAR_FILTER))
+                .bounds(filterLeft + FILTER_WIDTH - 40, autoTop, 40, 18).build());
         this.filterEntry = new EditBox(
                 this.font,
-                filterLeft + FILTER_ENTRY_INSET,
-                autoTop - 2,
-                FILTER_WIDTH - FILTER_ENTRY_INSET - PICKER_BUTTON_WIDTH - 4,
-                12,
+                filterLeft,
+                autoTop + AUTO_SEARCH_Y,
+                FILTER_WIDTH - PICKER_BUTTON_WIDTH - 4,
+                14,
                 Component.translatable("gui.vstorage.hub.filter.add"));
-        this.filterEntry.setBordered(false);
+        this.filterEntry.setBordered(true);
         this.filterEntry.setMaxLength(64);
         this.filterEntry.setHint(Component.translatable("gui.vstorage.salvage.filter.search"));
         this.filterEntry.setResponder(text -> {
             if (this.picker != null) {
                 this.picker.setQuery(text);
+                if (!text.isBlank() && !this.picker.isOpen()) this.picker.toggle();
             }
         });
         this.addRenderableWidget(this.filterEntry);
@@ -194,7 +224,7 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
                 this.font,
                 resource -> ClientPacketDistributor.sendToServer(new SalvageActionPayload(
                         this.menu.containerId, SalvageActionPayload.Action.TOGGLE_FILTER, resource, 0)),
-                (SalvageMenu.INVENTORY_TOP - 12) - (SalvageMenu.LIST_TOP + 6 + PICKER_DROP_GAP));
+                (SalvageMenu.INVENTORY_TOP - 12) - (SalvageMenu.LIST_TOP + 6 + AUTO_SEARCH_Y + PICKER_DROP_GAP));
         this.pickerButton = this.addRenderableWidget(Button.builder(
                         Component.translatable("gui.vstorage.picker.open"),
                         button -> {
@@ -203,7 +233,7 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
                         })
                 .bounds(
                         filterLeft + FILTER_WIDTH - PICKER_BUTTON_WIDTH,
-                        autoTop - 3,
+                        autoTop + AUTO_SEARCH_Y - 1,
                         PICKER_BUTTON_WIDTH,
                         14)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(
@@ -232,10 +262,29 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
         this.clearButton.active = !this.menu.view().queue().isEmpty();
         this.automationButton.visible = automation;
         this.automationButton.setMessage(this.automationLabel());
+        this.automationButton.active = this.menu.automationView().state()
+                != vstorage.settings.SalvageAutoState.SERVER_DISABLED;
         this.redstoneButton.visible = automation;
         this.redstoneButton.setMessage(this.redstoneLabel());
         this.thresholdDownButton.visible = automation;
         this.thresholdUpButton.visible = automation;
+        this.grindButton.visible = automation;
+        this.grindButton.active = this.menu.settings().grind() || this.menu.automationView().progress().linked();
+        this.grindButton.setMessage(Component.translatable(this.menu.settings().grind()
+                ? "gui.vstorage.salvage.auto.grind_on" : "gui.vstorage.salvage.auto.grind_off"));
+        this.refreshButton.visible = automation;
+        this.claimXpButton.visible = automation;
+        this.claimXpButton.active = this.menu.automationView().progress().linked()
+                && this.menu.automationView().progress().banked() > 0;
+        this.claimXpButton.setMessage(Component.translatable(this.menu.automationView().progress().linked()
+                ? "gui.vstorage.salvage.auto.claim_xp" : "gui.vstorage.salvage.auto.no_grindstone",
+                this.menu.automationView().progress().banked()));
+        this.filterModeButton.visible = automation;
+        this.filterModeButton.setMessage(Component.translatable(this.menu.settings().filter().mode() == ItemFilter.Mode.WHITELIST
+                ? "gui.vstorage.salvage.auto.allow_list" : "gui.vstorage.salvage.auto.block_list",
+                this.menu.settings().filter().entryCount()));
+        this.filterClearButton.visible = automation;
+        this.filterClearButton.active = !this.menu.settings().filter().isEmpty();
         if (this.filterEntry != null) {
             this.filterEntry.visible = automation;
             if (!automation) {
@@ -575,10 +624,10 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
         VSPanel.header(
                 graphics,
                 this.font,
-                Component.translatable("gui.vstorage.salvage.automation.title"),
+                VSPanel.clip(this.font, Component.translatable("gui.vstorage.salvage.automation.title"), 82),
                 SalvageMenu.PANES_LEFT,
                 SalvageMenu.PANES_TOP + 3,
-                160);
+                82);
 
         // Between the − and + buttons, which is the only place a stepper's value belongs: reading it off the end
         // of the row means checking which of the two buttons you are about to press.
@@ -598,33 +647,23 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
         int filterLeft = FILTER_LEFT;
         int filterWidth = FILTER_WIDTH;
         ItemFilter filter = settings.filter();
-        graphics.text(
-                this.font,
-                Component.translatable(
-                        filter.mode() == ItemFilter.Mode.WHITELIST
-                                ? "gui.vstorage.hub.filter.whitelist"
-                                : "gui.vstorage.hub.filter.blacklist"),
-                filterLeft,
-                top,
-                VSPanel.LABEL,
-                false);
-
         if (filter.isEmpty()) {
             graphics.text(
                     this.font,
-                    Component.translatable("gui.vstorage.salvage.filter.required"),
+                    VSPanel.clip(this.font, Component.translatable(filter.mode() == ItemFilter.Mode.WHITELIST
+                            ? "gui.vstorage.salvage.filter.required" : "gui.vstorage.salvage.auto.empty_block_list"), filterWidth),
                     filterLeft,
-                    top + 14,
+                    top + AUTO_FILTER_Y,
                     VSPanel.WARN,
                     false);
         } else {
             List<ItemResource> entries = List.copyOf(filter.items());
-            int visible = 4;
+            int visible = AUTO_FILTER_ROWS;
             this.filterScroll = VSPanel.clampScroll(this.filterScroll, entries.size(), visible);
             int rows = Math.min(visible, entries.size() - this.filterScroll);
             for (int row = 0; row < rows; row++) {
                 ItemResource entry = entries.get(this.filterScroll + row);
-                int y = top + 14 + row * 18;
+                int y = top + AUTO_FILTER_Y + row * 18;
                 this.item(graphics, entry, filterLeft, y);
                 graphics.text(
                         this.font,
@@ -637,7 +676,7 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
             VSPanel.scrollbar(
                     graphics,
                     filterLeft + filterWidth - VSPanel.SCROLLBAR_WIDTH,
-                    top + 14,
+                    top + AUTO_FILTER_Y,
                     visible * 18,
                     entries.size(),
                     visible,
@@ -646,24 +685,34 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
 
         graphics.text(
                 this.font,
-                Component.translatable("gui.vstorage.salvage.filter.hint"),
+                VSPanel.clip(this.font, Component.translatable("gui.vstorage.salvage.auto.remove_hint"), filterWidth),
                 filterLeft,
-                SalvageMenu.LIST_TOP + SalvageMenu.LIST_HEIGHT - 12,
+                top + 80,
                 VSPanel.TEXT_DIM,
                 false);
 
-        // The one line that matters on this tab: two switches and a filter all have to agree, and a player who
-        // flipped one of them should be told which of the three is still stopping it.
-        graphics.text(
-                this.font,
-                Component.translatable(
-                        settings.armed()
-                                ? "gui.vstorage.salvage.automation.armed"
-                                : "gui.vstorage.salvage.automation.idle"),
-                SalvageMenu.PANES_LEFT,
-                SalvageMenu.BUTTON_TOP + 5,
-                settings.armed() ? VSPanel.GOOD : VSPanel.TEXT_DIM,
-                false);
+        var auto = this.menu.automationView();
+        graphics.text(this.font, VSPanel.clip(this.font, Component.translatable("gui.vstorage.salvage.auto.ready_count",
+                auto.ready()), 140), left, top + 92, VSPanel.TEXT_DIM, false);
+        if (!auto.next().isEmpty()) {
+            this.item(graphics, auto.next(), filterLeft, top + 96);
+            graphics.text(this.font, VSPanel.clip(this.font, auto.next().getHoverName(), filterWidth - 20),
+                    filterLeft + 20, top + 96, VSPanel.TEXT, false);
+            Component yield = Component.empty();
+            for (var returned : auto.yields()) yield = yield.copy().append(Component.literal(
+                    (yield.getString().isEmpty() ? "" : ", ") + returned.amount() + "× ")).append(returned.resource().getHoverName());
+            graphics.text(this.font, VSPanel.clip(this.font, yield, filterWidth - 20), filterLeft + 20,
+                    top + 106, VSPanel.TEXT_DIM, false);
+        }
+        Component status = Component.translatable("gui.vstorage.salvage.auto.state."
+                + auto.state().name().toLowerCase(java.util.Locale.ROOT));
+        graphics.text(this.font, VSPanel.clip(this.font, status, SalvageMenu.IMAGE_WIDTH - 16),
+                SalvageMenu.PANES_LEFT, SalvageMenu.BUTTON_TOP, auto.state() == vstorage.settings.SalvageAutoState.READY
+                        ? VSPanel.GOOD : VSPanel.WARN, false);
+        graphics.text(this.font, VSPanel.clip(this.font, Component.translatable("gui.vstorage.salvage.auto.processed",
+                auto.progress().processed(), auto.progress().last().isEmpty() ? Component.literal("—")
+                        : auto.progress().last().getHoverName()), SalvageMenu.IMAGE_WIDTH - 16),
+                SalvageMenu.PANES_LEFT, SalvageMenu.BUTTON_TOP + 10, VSPanel.TEXT_DIM, false);
     }
 
     /**
@@ -693,6 +742,25 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
     @Override
     public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(graphics, mouseX, mouseY);
+        int localX = mouseX - this.leftPos;
+        int localY = mouseY - this.topPos;
+        if (this.menu.automationTab() && localY >= SalvageMenu.LIST_TOP + 90
+                && localY < SalvageMenu.INVENTORY_TOP - 12
+                && localX >= SalvageMenu.PANES_LEFT && localX < SalvageMenu.IMAGE_WIDTH - SalvageMenu.PANES_LEFT) {
+            var auto = this.menu.automationView();
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.translatable("gui.vstorage.salvage.auto.state."
+                    + auto.state().name().toLowerCase(java.util.Locale.ROOT)));
+            if (!auto.next().isEmpty()) {
+                lines.add(Component.translatable("gui.vstorage.salvage.auto.next", auto.next().getHoverName()));
+                for (var yield : auto.yields()) lines.add(Component.translatable("gui.vstorage.salvage.tooltip.yield",
+                        yield.amount(), yield.resource().getHoverName()));
+            }
+            for (var warning : auto.skipped()) lines.add(Component.translatable("gui.vstorage.salvage.skipped",
+                    warning.count(), Component.translatable(warning.refusal().translationKey())));
+            if (this.menu.settings().grind()) lines.add(Component.translatable("gui.vstorage.salvage.auto.grind_hint"));
+            graphics.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+        }
         // Above everything and outside the panel translation, which is where a dropdown drawn over the filter
         // list belongs. Before the early return, because the picker is not a tooltip: it stays up whether or
         // not the mouse is over a row.
@@ -912,7 +980,7 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
 
     /** Where the dropdown hangs, in screen coordinates. See {@link NetworkItemPicker#draw}. */
     private int pickerTop() {
-        return this.topPos + SalvageMenu.LIST_TOP + 6 + PICKER_DROP_GAP;
+        return this.topPos + SalvageMenu.LIST_TOP + 6 + AUTO_SEARCH_Y + PICKER_DROP_GAP;
     }
 
     @Override
@@ -950,6 +1018,20 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
 
         int x = (int) event.x() - this.leftPos;
         int y = (int) event.y() - this.topPos;
+
+        if (this.menu.automationTab() && x >= FILTER_LEFT && x < FILTER_LEFT + FILTER_WIDTH) {
+            int row = (y - SalvageMenu.LIST_TOP - 6 - AUTO_FILTER_Y) / 18;
+            int relativeY = y - SalvageMenu.LIST_TOP - 6 - AUTO_FILTER_Y;
+            if (relativeY >= 0 && row < AUTO_FILTER_ROWS) {
+                var items = this.menu.settings().filter().items();
+                int index = this.filterScroll + row;
+                if (index < items.size()) {
+                    ClientPacketDistributor.sendToServer(new SalvageActionPayload(this.menu.containerId,
+                            SalvageActionPayload.Action.TOGGLE_FILTER, items.get(index), 0));
+                    return true;
+                }
+            }
+        }
 
         int tab = tabAt(x, y);
         if (tab >= 0) {
@@ -1046,7 +1128,7 @@ public class SalvageScreen extends AbstractContainerScreen<SalvageMenu> implemen
         if (this.menu.automationTab()) {
             if (y >= SalvageMenu.LIST_TOP && y < SalvageMenu.LIST_TOP + SalvageMenu.LIST_HEIGHT) {
                 this.filterScroll = VSPanel.clampScroll(
-                        this.filterScroll + step, this.menu.settings().filter().items().size(), 4);
+                        this.filterScroll + step, this.menu.settings().filter().items().size(), AUTO_FILTER_ROWS);
                 return true;
             }
             return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);

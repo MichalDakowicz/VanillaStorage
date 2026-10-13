@@ -158,7 +158,7 @@ public final class VSConfig {
         /** Whether smithing templates come back. Off, because vanilla can already duplicate them (§4.14). */
         public final ModConfigSpec.BooleanValue returnTemplates;
 
-        /** Whether the bench may act as a network node at all. Off by default, deliberately (§4.14). */
+        /** Server permission for automation; individual benches and their grinding option start off (§4.14). */
         public final ModConfigSpec.BooleanValue salvageAutomation;
 
         /** The durability percentage below which automation may scrap an item. */
@@ -401,12 +401,13 @@ public final class VSConfig {
 
             this.salvageAutomation = builder
                     .comment("Whether a Salvage Bench may act as a network node and scrap items with nobody",
-                            "watching. Off by default. Even on, it requires a filter, refuses undamaged,",
-                            "enchanted, renamed and trimmed items, and never touches a backpack.")
+                              "watching. Each bench stays off until explicitly enabled; an allow list needs",
+                              "entries. Enchanted loot needs that bench's Grind option and a linked grindstone.",
+                              "Renamed, trimmed, undamaged, protected and reserved items remain safe.")
                     // Explicit for the same reason, and here it collides with a *section* rather than with
                     // another value: the node settings live under a section also called "automation".
                     .translation("vstorage.configuration.salvageBench.automation")
-                    .define("automation", false);
+                    .define("automation", true);
 
             this.salvageThreshold = builder
                     .comment("Durability percentage below which automation may scrap an item. Ignored by manual",

@@ -52,7 +52,7 @@ import vstorage.network.payload.TerminalSyncPayload;
  */
 public final class VSPayloads {
     // Backpack return notices, slot transfers and the contents-unloading warning require matching peers.
-    private static final String VERSION = "7";
+    private static final String VERSION = "8";
 
     private VSPayloads() {}
 
@@ -177,6 +177,11 @@ public final class VSPayloads {
                 SalvageSyncPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, SalvageMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applySync(payload)));
+
+        registrar.playToClient(vstorage.network.payload.SalvageAutomationPayload.TYPE,
+                vstorage.network.payload.SalvageAutomationPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, SalvageMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.applyAutomation(payload)));
 
         registrar.playToClient(
                 CosmeticSyncPayload.TYPE,

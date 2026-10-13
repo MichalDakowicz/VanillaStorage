@@ -65,7 +65,8 @@ public enum SalvageRefusal {
     LINKED_STORAGE("linked_storage"),
 
     /** Preview warning: confirmed manual salvage uses a linked grindstone before consuming the item. */
-    ENCHANTMENTS_WILL_BE_REMOVED("enchantments_will_be_removed");
+    ENCHANTMENTS_WILL_BE_REMOVED("enchantments_will_be_removed"),
+    RESERVED("reserved");
 
     private static final SalvageRefusal[] VALUES = values();
 

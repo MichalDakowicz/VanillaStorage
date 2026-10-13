@@ -147,6 +147,8 @@ public class SalvageMenu extends AbstractNetworkMenu {
 
     /** The last sync the client received, so the screen has something to draw before the first resend. */
     private SalvageSyncPayload view;
+    private vstorage.network.payload.SalvageAutomationPayload automationView =
+            vstorage.network.payload.SalvageAutomationPayload.empty(0);
 
     private long lastSignature = Long.MIN_VALUE;
     private int ticksSinceSend = RESEND_INTERVAL;
@@ -202,6 +204,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
         this.settings = payload.settings();
     }
 
+    public vstorage.network.payload.SalvageAutomationPayload automationView() { return this.automationView; }
+    public void applyAutomation(vstorage.network.payload.SalvageAutomationPayload payload) { this.automationView = payload; }
+
     // -------------------------------------------------------------- server API
 
     /**
@@ -245,6 +250,20 @@ public class SalvageMenu extends AbstractNetworkMenu {
                                     ? ItemFilter.Mode.BLACKLIST
                                     : ItemFilter.Mode.WHITELIST)));
             case SET_THRESHOLD -> this.editSettings(level, this.settings.withThreshold(payload.amount()));
+            case TOGGLE_GRIND -> this.editSettings(level, this.settings.withGrind(!this.settings.grind()));
+            case CLEAR_FILTER -> this.editSettings(level, this.settings.withFilter(
+                    ItemFilter.NONE.withMode(this.settings.filter().mode())).withEnabled(false));
+            case REFRESH_AUTOMATION -> {}
+            case CLAIM_GRINDSTONE_XP -> {
+                if (SalvageGrindstone.linked(level, data, data.networkAt(this.pos), this.grindstone)) {
+                    var selected = new vstorage.station.StationSession.Open(this.grindstone.link().asLong(),
+                            this.grindstone.pos().asLong(), this.pos.asLong(), level.dimension(), false, false, null);
+                    vstorage.station.StationSession.withInlineSelection(player, selected, () -> {
+                        vstorage.station.StationXp.claim(player);
+                        return null;
+                    });
+                }
+            }
         }
 
         // Answer immediately rather than waiting for the periodic resend: this screen's whole promise is that the
@@ -439,6 +458,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
 
     private void resend(ServerPlayer player, ServerLevel level, NetworkGraphData data) {
         PacketDistributor.sendToPlayer(player, this.buildSync(level, data));
+        if (this.automationTab && level.getBlockEntity(this.pos) instanceof SalvageBenchBlockEntity bench)
+            PacketDistributor.sendToPlayer(player, bench.preview(this.containerId, level, data,
+                    data.networkAt(this.pos), this.grindstone));
     }
 
     private SalvageSyncPayload buildSync(ServerLevel level, NetworkGraphData data) {
