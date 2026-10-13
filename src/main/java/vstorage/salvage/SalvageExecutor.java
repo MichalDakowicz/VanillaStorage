@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
@@ -67,15 +68,14 @@ public final class SalvageExecutor {
     public static Result runAutomatic(ServerLevel level, NetworkGraphData data, int network, BlockPos from,
             ItemResource resource, int threshold, SalvageGrindstone.@Nullable Station station) {
         if (!SalvageGrindstone.linked(level, data, network, station)) station = null;
-        ServerPlayer actor = station == null ? null
-                : net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level);
+        Player actor = station == null ? null : SalvageAutomationActor.of(level);
         return runPrepared(level, data, network, from, resource, 1, SalvageResolver.Mode.SALVAGE,
                 true, actor, station, threshold);
     }
 
     private static Result runPrepared(ServerLevel level, NetworkGraphData data, int network, BlockPos from,
             ItemResource resource, int count, SalvageResolver.Mode mode, boolean automated,
-            @Nullable ServerPlayer player, SalvageGrindstone.@Nullable Station grindstone, int threshold) {
+            @Nullable Player player, SalvageGrindstone.@Nullable Station grindstone, int threshold) {
         if (resource.isEmpty() || count <= 0) {
             return Result.NOTHING;
         }
@@ -133,7 +133,7 @@ public final class SalvageExecutor {
             int network,
             BlockPos from,
             ItemResource resource,
-            @Nullable ServerPlayer player) {
+            @Nullable Player player) {
         if (data.statusOf(network) == NetworkStatus.ACTIVE
                 && NetworkRouter.extract(level, data, network, resource, 1, from.asLong(), true, false).moved()
                         > 0) {
@@ -143,7 +143,7 @@ public final class SalvageExecutor {
     }
 
     /** One from the player's inventory, matching item and components. */
-    private static ItemStack takeFromPlayer(ServerPlayer player, ItemResource resource) {
+    private static ItemStack takeFromPlayer(Player player, ItemResource resource) {
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             if (!stack.isEmpty() && resource.matches(stack)) {
@@ -171,7 +171,7 @@ public final class SalvageExecutor {
             BlockPos from,
             ItemResource resource,
             int amount,
-            @Nullable ServerPlayer player) {
+            @Nullable Player player) {
         int remaining = amount;
         if (remaining <= 0 || resource.isEmpty()) {
             return;

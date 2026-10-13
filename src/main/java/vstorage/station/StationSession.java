@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -126,7 +127,7 @@ public final class StationSession {
     }
 
     /** Scope native salvage grinding XP to its Tool Link without changing the player's menu or reach. */
-    public static <T> T withInlineSelection(ServerPlayer player, Open selected, Supplier<T> action) {
+    public static <T> T withInlineSelection(Player player, Open selected, Supplier<T> action) {
         Open previous = OPEN.put(player.getUUID(), selected);
         Owner previousCapture = scopedCapture;
         scopedCapture = new Owner(player.getUUID(), selected, player);
@@ -194,7 +195,7 @@ public final class StationSession {
     }
 
     /** A session and whose it is, for the orb listener: the message and the packet both need the player. */
-    public record Owner(UUID player, Open open, @Nullable ServerPlayer directPlayer) {}
+    public record Owner(UUID player, Open open, @Nullable Player directPlayer) {}
 
     /**
      * The session an experience orb at this position belongs to, or {@code null}.

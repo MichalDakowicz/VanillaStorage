@@ -3,6 +3,7 @@ package vstorage.station;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.util.Mth;
@@ -39,7 +40,7 @@ public final class StationXp {
      *
      * @return true when the orb was taken, i.e. when the caller should cancel it
      */
-    public static boolean capture(ServerLevel level, ServerPlayer player, StationSession.Open open, int points) {
+    public static boolean capture(ServerLevel level, Player player, StationSession.Open open, int points) {
         NetworkGraphData data = NetworkGraphData.get(level);
         // Whole orbs or none. An orb's value is decided when it is created and there is no way to take half of
         // one without editing the entity, so a partial acceptance would either bank points twice or lose them.
@@ -47,13 +48,14 @@ public final class StationXp {
         int cap = VSConfig.SERVER.xpBankCap.get();
         if ((long) data.bankedXp(open.linkPos()) + points > cap) {
             // §4.10 — "XP bank full — claim it first", said rather than silently doing nothing.
-            player.sendSystemMessage(
+            if (player instanceof ServerPlayer recipient) recipient.sendSystemMessage(
                     net.minecraft.network.chat.Component.translatable("hint.vstorage.xp_bank_full"), true);
             return false;
         }
 
         data.bankXp(open.linkPos(), points);
-        send(player, data, open.linkPos());
+        // Unattended native grinding has no connection; its bank appears in the next normal menu sync.
+        if (player instanceof ServerPlayer recipient) send(recipient, data, open.linkPos());
         return true;
     }
 

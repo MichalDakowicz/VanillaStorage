@@ -58,7 +58,7 @@ public final class VSNetworkEvents {
         if (owner == null) {
             return;
         }
-        ServerPlayer player = owner.directPlayer() != null ? owner.directPlayer()
+        net.minecraft.world.entity.player.Player player = owner.directPlayer() != null ? owner.directPlayer()
                 : level.getServer().getPlayerList().getPlayer(owner.player());
         if (player == null) {
             return;
@@ -218,6 +218,7 @@ public final class VSNetworkEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) {
             return;
         }
+        vstorage.salvage.SalvageAutomationActor.release(level);
         NetworkGraphData data = existing(level);
         if (data != null) {
             data.chunks().releaseAll(level);

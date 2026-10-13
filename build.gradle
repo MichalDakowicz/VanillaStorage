@@ -76,6 +76,9 @@ neoForge {
                     ? 'build/sophisticated-gametest' : 'build/gametest')
             systemProperty 'vstorage.sophisticatedTests',
                     providers.gradleProperty('vstorageSophisticatedTests').isPresent().toString()
+            if (providers.gradleProperty('vstorageGameTests').isPresent()) {
+                programArguments.addAll '--tests', providers.gradleProperty('vstorageGameTests').get()
+            }
         }
 
         // Data generation is split because the model/blockstate providers are client assets and the tag, recipe
@@ -217,6 +220,10 @@ var syncSophisticatedTestMods = tasks.register('syncSophisticatedTestMods', Sync
     from(providers.gradleProperty('vstorageSophisticatedModsDir').orElse('mods')) {
         include 'sophisticated*.jar', 'inventoryessentials*.jar', 'balm*.jar', 'kuma*.jar',
                 'EasyAnvils*.jar', 'PuzzlesLib*.jar'
+    }
+    // Reproduce networking-library mixins from a profile's extracted jar without copying unrelated mods.
+    if (providers.gradleProperty('vstorageNetworkingTestJar').isPresent()) {
+        from(providers.gradleProperty('vstorageNetworkingTestJar'))
     }
     into layout.buildDirectory.dir('sophisticated-gametest/mods')
 }

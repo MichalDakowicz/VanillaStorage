@@ -125,7 +125,7 @@ final class SalvageAutomationGameTests {
             var kept = enchantedResource.toStack(1);
             kept.set(vstorage.registry.VSDataComponents.KEPT.get(), 1);
             var protectedOutcome = SalvageGrindstone.prepare(f.level, kept, SalvageResolver.Mode.SALVAGE,
-                    net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(f.level), station, true, 80);
+                    vstorage.salvage.SalvageAutomationActor.of(f.level), station, true, 80);
             if (protectedOutcome.outcome().allowed() || f.data.bankedXp(station.link().asLong()) != xp)
                 { helper.fail("auto-grinding bypassed keep protection or awarded preview XP"); return; }
             f.chest.setItem(0, enchantedResource.toStack(1)); f.refresh();
@@ -189,6 +189,76 @@ final class SalvageAutomationGameTests {
             f.data.takeBankedXp(station.link().asLong());
             helper.succeed();
         } finally { VSConfig.SERVER.salvageAutomation.set(previous); }
+    }
+
+    /** Also runnable alone with Foxified Networking: no mock packet listener is constructed by this test. */
+    static void connectionlessGrinding(GameTestHelper helper) {
+        boolean previous = VSConfig.SERVER.salvageAutomation.get();
+        VSConfig.SERVER.salvageAutomation.set(true);
+        java.util.function.Consumer<net.neoforged.neoforge.event.GrindstoneEvent.OnTakeItem> listener = null;
+        try {
+            var f = setup(helper);
+            var station = SalvageGrindstone.find(f.level, f.data, f.network);
+            var enchanted = worn(Items.IRON_PICKAXE);
+            enchanted.enchant(f.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+                    .getOrThrow(Enchantments.EFFICIENCY), 3);
+            var resource = ItemResource.of(enchanted);
+            f.chest.setItem(0, enchanted); f.refresh();
+            var settings = new SalvageSettings(ItemFilter.NONE.toggleItem(ItemResource.of(Items.IRON_PICKAXE)),
+                    RedstoneMode.ALWAYS, false, 80, true);
+            f.bench.setSettings(settings);
+            var off = f.bench.preview(1, f.level, f.data, f.network, station);
+            f.bench.setSettings(settings.withEnabled(true));
+            var on = f.bench.preview(1, f.level, f.data, f.network, station);
+            if (off.state() != SalvageAutoState.OFF || on.state() != SalvageAutoState.READY || on.ready() != 1
+                    || f.count(resource) != 1 || f.data.bankedXp(station.link().asLong()) != 0) {
+                helper.fail("Auto off/on native preview consumed stock, awarded XP or failed eligibility"); return;
+            }
+            boolean[] cancel = {true};
+            int[] takes = {0};
+            boolean[] wrongActor = {false};
+            listener = event -> {
+                if (event.getContainerAccess().evaluate((level, pos) -> level == f.level && pos.equals(station.pos()), false)) {
+                    takes[0]++;
+                    wrongActor[0] |= event.getPlayer() instanceof net.minecraft.server.level.ServerPlayer
+                            || !event.getPlayer().isFakePlayer();
+                    event.setXp(7);
+                    event.setCanceled(cancel[0]);
+                }
+            };
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(listener);
+            long tick = f.level.getGameTime() + 1000;
+            if (f.bench.run(f.level, f.data, tick) || f.count(resource) != 1
+                    || f.count(Items.IRON_NUGGET) != 0 || f.data.bankedXp(station.link().asLong()) != 0) {
+                helper.fail("cancelled automatic native take lost source or created material/XP"); return;
+            }
+            cancel[0] = false;
+            int interval = VSConfig.SERVER.nodeInterval.get();
+            if (!f.bench.run(f.level, f.data, tick += interval) || f.count(resource) != 0
+                    || f.count(Items.IRON_NUGGET) == 0 || f.data.bankedXp(station.link().asLong()) != 7) {
+                helper.fail("connectionless native take failed to consume once and bank exact hook XP"); return;
+            }
+            f.data.bankXp(station.link().asLong(), VSConfig.SERVER.xpBankCap.get() - 7);
+            f.chest.setItem(4, resource.toStack(1)); f.refresh();
+            if (!f.bench.run(f.level, f.data, tick += interval) || f.count(resource) != 0
+                    || f.data.bankedXp(station.link().asLong()) != VSConfig.SERVER.xpBankCap.get()) {
+                helper.fail("automatic grind failed with full XP bank"); return;
+            }
+            var orbs = f.level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class,
+                    new net.minecraft.world.phys.AABB(station.pos()).inflate(3));
+            if (orbs.stream().mapToInt(net.minecraft.world.entity.ExperienceOrb::getValue).sum() != 7
+                    || takes[0] != 3 || wrongActor[0]
+                    || vstorage.station.StationSession.owningOrbAt(f.level.dimension(),
+                            net.minecraft.world.phys.Vec3.atCenterOf(station.pos())) != null) {
+                helper.fail("native take actor created server connection, overflow XP was lost or session leaked"); return;
+            }
+            orbs.forEach(net.minecraft.world.entity.Entity::discard);
+            f.data.takeBankedXp(station.link().asLong());
+            helper.succeed();
+        } finally {
+            if (listener != null) net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(listener);
+            VSConfig.SERVER.salvageAutomation.set(previous);
+        }
     }
 
     static void boundedAutomation(GameTestHelper helper) {

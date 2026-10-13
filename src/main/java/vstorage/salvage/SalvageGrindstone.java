@@ -2,7 +2,7 @@ package vstorage.salvage;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
@@ -40,7 +40,7 @@ public final class SalvageGrindstone {
         public boolean grinds() { return this.menu != null; }
 
         /** Caller owns one physical source item. False leaves that source intact for return to its owner. */
-        public boolean take(ServerLevel level, ServerPlayer player, BlockPos bench, ItemStack source) {
+        public boolean take(ServerLevel level, Player player, BlockPos bench, ItemStack source) {
             if (this.menu == null || this.station == null) return true;
             var input = this.menu.getSlot(GrindstoneMenu.INPUT_SLOT);
             var result = this.menu.getSlot(GrindstoneMenu.RESULT_SLOT);
@@ -66,12 +66,12 @@ public final class SalvageGrindstone {
 
     /** All preview inputs are copies. No output take, inventory edit, XP or salvage happens here. */
     public static Prepared prepare(ServerLevel level, ItemStack stack, SalvageResolver.Mode mode,
-            ServerPlayer player, @Nullable Station station) {
+            Player player, @Nullable Station station) {
         return prepare(level, stack, mode, player, station, false, 100);
     }
 
     public static Prepared prepare(ServerLevel level, ItemStack stack, SalvageResolver.Mode mode,
-            ServerPlayer player, @Nullable Station station, boolean automated, int threshold) {
+            Player player, @Nullable Station station, boolean automated, int threshold) {
         var original = SalvageResolver.resolve(level, stack, mode, automated, threshold);
         if (stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME))
             return new Prepared(SalvageOutcome.refused(SalvageRefusal.RENAMED,

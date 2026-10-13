@@ -86,6 +86,7 @@ public final class VSGameTests {
         TESTS.register("inline_anvil", () -> VSGameTests::inlineAnvil);
         TESTS.register("chainmail_uncraft", () -> SalvageAutomationGameTests::chainmail);
         TESTS.register("automatic_salvage", () -> SalvageAutomationGameTests::automaticSalvage);
+        TESTS.register("automatic_salvage_networking", () -> SalvageAutomationGameTests::connectionlessGrinding);
         TESTS.register("bounded_automatic_salvage", () -> SalvageAutomationGameTests::boundedAutomation);
         TESTS.register("extract_leaves_reserve", () -> VSGameTests::extractLeavesReserve);
         TESTS.register("cutting_a_cable_splits_the_network", () -> VSGameTests::cuttingACableSplitsTheNetwork);

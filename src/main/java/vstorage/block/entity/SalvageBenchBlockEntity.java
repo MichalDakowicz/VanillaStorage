@@ -266,7 +266,7 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
                 if (++examined > 128) break;
                 var outcome = this.settings.grind() && linked != null
                         ? SalvageGrindstone.prepare(level, resource.toStack(1), SalvageResolver.Mode.SALVAGE,
-                                net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level), linked,
+                                vstorage.salvage.SalvageAutomationActor.of(level), linked,
                                 true, this.settings.threshold()).outcome()
                         : SalvageResolver.resolve(level, resource.toStack(1), SalvageResolver.Mode.SALVAGE,
                                 true, this.settings.threshold());
