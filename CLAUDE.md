@@ -125,12 +125,12 @@ Three layers, and each exists because the layer above it cannot cover that groun
 
 1. **JUnit, no Minecraft** (`src/test/java`) — the algorithms. Instant, so it is where regressions get pinned.
    A logic bug found in a test round should leave a test behind.
-2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There are twenty-six**
-   (`gametest/VSGameTests.java` and twenty-six `test_instance/` files), so a green run is a floor and not
-   coverage. The runner reports twenty-seven, including the built-in Minecraft test. The backpack slot test skips
+2. **Gametests** (`runGameTestServer`, namespace `vstorage`) — anything needing a live world. **There are twenty-nine**
+   (`gametest/VSGameTests.java` and twenty-nine `test_instance/` files), so a green run is a floor and not
+   coverage. The runner reports thirty, including the built-in Minecraft test. The backpack slot test skips
    when Backpacks is absent; `runGameTestServer -PvstorageSophisticatedTests` copies the Sophisticated jars from
    `mods/` into a separate test directory and requires Backpacks. The optional `vstorageSophisticatedModsDir`
-   property selects a profile's dependency directory, including Easy Anvils and PuzzlesLib. Ordinary tests use `build/gametest`, without
+   property selects a profile's dependency directory, including Easy Anvils, PuzzlesLib and Curios. Ordinary tests use `build/gametest`, without
    the dev client's mods or saves. This line said "exactly one" for
    three phases while there were none at all, and `runGameTestServer` passed the whole time — if you add one,
    update the number, and if the number looks suspiciously round, grep before believing it. The framework is

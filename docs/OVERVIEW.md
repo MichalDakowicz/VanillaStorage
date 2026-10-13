@@ -407,6 +407,13 @@ Three tiers, all without energy — you pay in build, not in batteries.
 | **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
 | **Storage Manual** | The guide book (§11) |
 
+**Opening without a held item.** Controls → Vanilla Storage includes **Open wireless terminal** and
+**Open backpack terminal (full screen)**, both initially unbound to avoid conflicts with modpack controls.
+They operate in-world with no screen open. The wireless key prefers a linked terminal in the selected hand,
+then offhand, then the rest of inventory, then active Curios slots. The server checks ownership and normal
+wireless reach; it never accepts a network link from the key packet. The source inventory slot stays locked
+until close, and its identity is rechecked through resize and while workstation pages are active.
+
 ### 4.13 Armory Rack — dense storage for non-stackables
 
 Tools, weapons, armour, and other max-stack-1 items are the worst thing that can happen to a chest
@@ -1373,6 +1380,11 @@ second column uses the space beneath it, bringing the terminal closer; overlappi
   terminal discards this temporary return context; ordinary wireless and wall terminals do not show this button.
   Hidden Craft controls leave no blank tile in either action rail; later controls move up until Craft returns.
 
+The backpack terminal key discovers owned backpacks through Backpacks' native inventory provider, including
+equipped handlers. It skips bags without an enabled linked upgrade and opens the full crafting terminal
+directly. The source backpack stays protected; removing/relinking its upgrade or replacing its contents UUID
+revokes access. Resize preserves the source and **B — Return to backpack** opens that same native context.
+
 **The integration uses Core's native upgrade API.** Sophisticated Core's
 `UpgradeGuiManager.registerTab` takes a third-party upgrade's GUI region directly, keyed by our own
 item's registry id — no shim, no mixin, nothing to be added to an allow list. The details are in
@@ -1437,6 +1449,18 @@ is a world that cannot be opened in the other.
 JEI / EMI / REI (recipe transfer, search sync, ghost-slot drag), Jade / WTHIT (cluster info on
 look), Iron Chests, Curios (wireless terminal in a slot), Modonomicon or Patchouli for the manual
 (§11). All soft dependencies.
+
+**Curios:** both wireless terminal variants fit a dedicated one-item **Wireless terminal** slot supplied by
+the mod, as well as compatible generic Curios slots. Link the item before equipping it and use the wireless
+key. Only active equipped slots supply access; cosmetic storage does not. Removing the terminal revokes the
+session, including after resize. No Curios classes are loaded when the optional mod is absent.
+
+**Optional GUI overlays:** TrashSlot registers native layouts anchored to the real player inventory card
+on Terminal, Hub, Artisan Bench and Armory Rack screens, keeping its trash slot and icon attached across
+resize/resource reload. FTB Library's sidebar moves its drawing, click area and recipe-viewer exclusion
+together to the nearest free visible location when a terminal or Tool Link composition occupies its configured
+corner. Native sidebar settings remain intact. If the whole sidebar cannot fit in available space, its native
+placement remains; resizing the screen or editing FTB's sidebar layout supplies room.
 
 **Naming an item without holding one — the two halves.** Every filter in the mod is written by clicking an item
 in your own inventory, which is a good gesture that cannot reach an item you are not carrying. Both halves of
@@ -1692,7 +1716,7 @@ above, gathered so they are findable in one place:
 
 1. The Armory Rack's model showing the last few items placed (§4.13) — the block is a static model today.
 2. Sophisticated's controller-claim warning and display/lock reading (§9.2). The priority tags are done.
-3. Jade/WTHIT, which §4.2 promises for the Storage Link's hover count, and Curios (§9.3).
+3. Jade/WTHIT, which §4.2 promises for the Storage Link's hover count. Curios wireless slots shipped in Portion 10 (§9.3).
 4. Manual chapters for wireless, Tool Links and the Sophisticated integration, and book entries linking to the
    recipe they describe (§11).
 5. Harnesses for the three §10 targets that have none: 0.5 ms/tick at 512 clusters and 50k items with eight

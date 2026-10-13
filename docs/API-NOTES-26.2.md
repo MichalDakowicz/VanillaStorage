@@ -2288,3 +2288,71 @@ Verified in cached `EditBox` and `AbstractContainerScreen` sources: ordinary let
 automation-node filter fields now forward focused non-Escape keys to EditBox and return true regardless of
 its result, matching the existing Hub, terminal and backpack behavior. Picker navigation and Escape retain
 their earlier dispatch order. This fixes the inventory binding even when rebound from E.
+
+## 74. Inventory terminal keys use server-owned source grants
+
+The existing client mapping already verifies the 26.2 `KeyMapping` constructor/category and conflict contexts.
+Opening keys use `KeyConflictContext.IN_GAME` plus `ClientTickEvent.Post`/`consumeClick`; focused screen
+actions still use `matches(KeyEvent)`. `OpenTerminalPayload` carries only a wireless/backpack gesture.
+The server requires the ordinary inventory menu with an empty cursor before discovering actual owned items.
+Source grants capture the chosen item components or backpack identity, recheck normal wireless reach, and
+survive terminal resize. A removed/relinked source cannot fall back to a second held terminal. The server
+sends `TerminalSourcePayload` to mirror source-slot locking in client prediction; protocol is now 9.
+
+## 75. Curios 16.0.0+26.2 equipped sources and slot data
+
+Verified in [Curios' official 26.2 source](https://github.com/TheIllusiveC4/Curios/tree/26.2):
+`CuriosApi.getCuriosInventory(LivingEntity)` returns `Optional<ICuriosItemHandler>`. Its equipped map exposes
+`getStacksHandler(identifier)`, `getStacks()` and active states. Only actual active stacks are read, and a
+grant rechecks the same identifier/index after resize. The dedicated slot uses `curios/slots/*.json`, with
+size, icon, tag validator and entity assignments in one definition (`entities: ["minecraft:player"]`).
+Its item validator reads `curios:vstorage_terminal`; generic-slot support also uses `curios:curio`.
+Both wireless variants are tagged, and no optional API is linked when Curios is absent.
+
+Mock game-test players never pass Curios' normal login initialization. The public capability `reset()`
+initializes native slot configuration; the capability is `CurioInventoryCapability`, not the underlying
+`CurioInventory` attachment. The regression then checks the actual data-defined slot, native tag validity,
+full terminal opening, resize and equipped-source removal. This test passes with the profile's Curios jar.
+
+## 76. A backpack upgrade key opens a full menu without a transient backpack screen
+
+Verified in [Backpacks' official 26.2 source](https://github.com/P3pp3rF1y/SophisticatedBackpacks/tree/26.2):
+`PlayerInventoryProvider.runOnBackpacks(Player, BackpackInventorySlotConsumer)` visits native inventory
+handlers, including equipped integrations. The nested callback accepts `(ItemStack, String handler,
+String identifier, int slot)`. `BackpackContext.Item(String, String, int)` resolves the real wrapper/context.
+Core's `UpgradeHandler.getSlotWrappers()` exposes installed wrappers; enabled terminal wrappers supply links.
+No client link/context is trusted, and no native backpack menu needs opening on the way to the full GUI.
+
+Native contexts, contents UUID and the current upgrade link are rechecked through the source grant. Source
+inventory/equipment slots are protected, and the same native return context is restored after resize. Existing
+`BackpackReturnTarget` supports both context buffer signatures (§66). The profile regression puts an
+unupgraded bag first, opens the later upgraded bag, protects it, resizes, returns to the exact native context,
+reopens and removes its upgrade to prove access revocation.
+
+## 77. TrashSlot 26.2.0.2 has a native per-menu layout API
+
+Verified in [TrashSlot's official 26.2 source](https://github.com/TwelveIterationMods/TrashSlot/tree/26.2) and
+the shipped Balm API: `RegisterTrashSlotContainerLayoutsEvent.EVENT.register(Consumer)` runs after layout
+reload. `registerLayout(MenuType, TrashContainerLayout)` selects a native menu's layout. Its
+`TrashSlotContainerContext.screen()` exposes the screen, while `ScreenBoundsProvider.SCREEN_ID` is the
+anchor used by native snaps. Override that bound with the actual player inventory card derived from real
+slots and the screen's padding. Delegate native snaps, availability and defaults rather than moving only
+an icon or deleting the slot. Terminal/Hub/Artisan/Armory have detached cards; Node/Salvage retain full frames.
+Minecraft's verified accessors are `getLeftPos/getTopPos/getImageWidth/getImageHeight`; old GUI aliases are
+deprecated. These are client-only optional classes behind a ModList guard.
+
+## 78. FTB Library 26.2.0.6 sidebar origins, hitboxes and exclusions must move together
+
+The user's Cellar answer identifies FTB Library, superseding the original JEI attribution. Verified against
+[FTB's official feature/26.2 source](https://github.com/FTBTeam/FTB-Library/blob/feature/26.2/common/src/main/java/dev/ftb/mods/ftblibrary/sidebar/SidebarGroupGuiButton.java)
+and the shipped jar: `SidebarGroupGuiButton.updateWidgetSize()` computes its corner position from physical
+window dimensions; `extractContents(GuiGraphicsExtractor,int,int,float)` draws using `xRenderStart` and
+`yRenderStart`. Widget X/Y drive its native hitbox, and static `lastDrawnArea` reports recipe-viewer exclusion.
+An optional pseudo mixin refreshes native size at render time, then shifts all these coordinates together
+when occupied Cellar cards or Tool Link panes intersect. Native corner preferences and edit settings survive.
+
+The pure `OverlayPlacement` candidate search picks the nearest free visible rectangle and leaves an already
+free corner stable. Four unit cases cover corners, expanded panes, detached-card gaps and no-fit screens.
+The latter preserves FTB placement rather than silently hiding buttons. Side terminal bounds reuse Core's
+verified `UpgradeSettingsTabControl.children()` and terminal tab geometry. Actual rendering/editing and
+TrashSlot drag/snap behavior still need the user's client; headless tests do not claim visual verification.
