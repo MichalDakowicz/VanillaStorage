@@ -408,9 +408,11 @@ Three tiers, all without energy — you pay in build, not in batteries.
 | **Storage Manual** | The guide book (§11) |
 
 **Opening without a held item.** Controls → Vanilla Storage includes **Open wireless terminal** and
-**Open backpack terminal (full screen)**, both initially unbound to avoid conflicts with modpack controls.
+**Open backpack terminal (full screen)**, both defaulting to **V** and independently rebindable.
 They operate in-world with no screen open. The wireless key prefers a linked terminal in the selected hand,
-then offhand, then the rest of inventory, then active Curios slots. The server checks ownership and normal
+then offhand, then the rest of inventory, then active Curios slots, then a backpack with an enabled linked
+terminal upgrade. A shared press sends one opening request. The backpack-only binding remains available
+when assigned separately. The server checks ownership and normal
 wireless reach; it never accepts a network link from the key packet. The source inventory slot stays locked
 until close, and its identity is rechecked through resize and while workstation pages are active.
 
@@ -1002,7 +1004,9 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
     anything — and an auto-focused box swallows every keypress, the space bar quick deposit is bound to included,
     which is a real reason to want it off. *(Added in round 4; the auto-focus toggle had been described here
     since the first draft and never built.)*
-- Sort by Name / Count / Mod, direction toggle, persisted. The direction is what gives a-z and z-a, and the
+- Sort by Name / Count / Mod, direction toggle, persisted in client config as one shared preference for full
+  terminals and backpack terminal tabs. Both controls save immediately; every opening path and game restart
+  restores the chosen mode and direction. The direction is what gives a-z and z-a, and the
   arrow is on the button so it can be found. **Descending shows ▲ and ascending ▼** — the arrow points at
   where the biggest value sits. It was the other way round until the user reported the arrows as backwards.
   - *Recently added and Durability were in this list and are gone (round 4, at the user's request).* Recently
@@ -1457,7 +1461,10 @@ session, including after resize. No Curios classes are loaded when the optional 
 
 **Optional GUI overlays:** TrashSlot registers native layouts anchored to the real player inventory card
 on Terminal, Hub, Artisan Bench and Armory Rack screens, keeping its trash slot and icon attached across
-resize/resource reload. FTB Library's sidebar moves its drawing, click area and recipe-viewer exclusion
+resize/resource reload. Native snap coordinates refresh with current card bounds, including Sophisticated's
+own backpack layouts. Embedded Tool Link screens do not take over the outer menu's TrashSlot state or draw
+another slot in their local viewport. Visibility and lock toggles remain native per-menu settings.
+FTB Library's sidebar moves its drawing, click area and recipe-viewer exclusion
 together to the nearest free visible location when a terminal or Tool Link composition occupies its configured
 corner. Native sidebar settings remain intact. If the whole sidebar cannot fit in available space, its native
 placement remains; resizing the screen or editing FTB's sidebar layout supplies room.

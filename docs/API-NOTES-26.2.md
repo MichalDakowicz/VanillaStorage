@@ -2356,3 +2356,54 @@ free corner stable. Four unit cases cover corners, expanded panes, detached-card
 The latter preserves FTB placement rather than silently hiding buttons. Side terminal bounds reuse Core's
 verified `UpgradeSettingsTabControl.children()` and terminal tab geometry. Actual rendering/editing and
 TrashSlot drag/snap behavior still need the user's client; headless tests do not claim visual verification.
+
+## 79. Embedded native screens can overwrite TrashSlot's global GUI state
+
+Verified against [TrashSlot's official 26.2 source](https://github.com/TwelveIterationMods/TrashSlot/blob/26.2/common/src/main/java/net/blay09/mods/trashslot/client/TrashSlotGuiHandler.java),
+the installed 26.2.0.2 jar and cached patched Minecraft `Screen`: `Screen.init(int,int)` posts screen-init
+events even when the screen is only an embedded Tool Link child. TrashSlot's `onScreenInit(Screen)` stores
+one static `currentContainerSettings` and `trashSlotComponent`. Its `onBackgroundDrawn(Screen,
+GuiGraphicsExtractor,int,int,float)` then renders that component with the callback screen's pose and slots.
+Initializing or rendering a local-origin workstation can therefore replace the real terminal/backpack's
+state and draw a detached overlay in the clipped child viewport.
+
+Mark children before `init`, retain weak screen references, and exclude marked children from TrashSlot init,
+render, mouse and key callbacks. Top-level native workstation screens remain ordinary TrashSlot owners.
+The native mouse callbacks return boolean cancellation; skipping a child returns false. Optional pseudo
+mixins target exact native signatures and remain in the client mixin list.
+
+## 80. TrashSlot saved snaps do not automatically recompute coordinates after layout changes
+
+Verified in the same official source: `TrashSlotComponent.update(int,int)` resolves snap X/Y only while
+dragging; `drawBackground(GuiGraphicsExtractor)` reads `ContainerSettings.slotX/slotY` relative to its owner
+and uses the saved snap only to choose a sprite. `ContainerSettings` has public snap/X/Y getters and setters.
+`Snap.x/y(TrashSlotContainerContext,int)` return optional absolute coordinates. Range providers return empty
+when an old coordinate is outside the resized edge; constant/corner providers derive current bounds.
+
+Refresh a saved snap before native update when neither dragging nor holding the left mouse button. Limit
+this to our detached-card layouts and Core's native `SophisticatedContainerLayout`. If an edge range rejects
+old coordinates, resolve the whole default snap and its visual together. A null snap denotes free placement
+and is preserved. Visibility/lock preferences and native drag saving are unchanged.
+
+Core's [official 26.2 layout](https://github.com/P3pp3rF1y/SophisticatedCore/blob/26.2/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/trashslot/SophisticatedContainerLayout.java)
+already registers backpack/player-inventory snaps; do not replace that integration. The affected profile's
+`sophisticatedbackpacks:backpack` record was explicitly disabled. Restoring only that visibility flag is a
+separate, backed-up profile repair, not a forced default in mod code.
+
+## 81. Terminal defaults and shared opening gestures
+
+Cached Minecraft `InputConstants` defines `KEY_V = 86`; existing NeoForge key mappings accept it with the
+IN_GAME conflict context. Drain both terminal mappings before sending one request, so a shared V press
+cannot race two opens. The server's ordinary inventory/Curios route quietly tries the guarded backpack
+source discovery when no wireless source exists. A separately assigned backpack-only key stays specific.
+The payload shape and protocol version 9 are unchanged.
+
+## 82. Collect serialization errors instead of accepting a partial block save in tests
+
+Cached patched Minecraft sources expose `TagValueOutput.createWithContext(ProblemReporter,
+HolderLookup.Provider)`, `buildResult()`, and `BlockEntity.saveWithFullMetadata(ValueOutput)`.
+`ProblemReporter.Collector.isEmpty()` and `getReport()` expose codec failures that ordinary convenience
+save calls only log. `ItemResource.CODEC` rejects `ItemResource.EMPTY` (air). An untouched Salvage Bench
+must omit its optional `last_processed` field; load already defaults an absent field to EMPTY.
+The world regression now rejects any serialization problem for both untouched and active benches, and
+round-trips actual last-item/count progress after processing.
