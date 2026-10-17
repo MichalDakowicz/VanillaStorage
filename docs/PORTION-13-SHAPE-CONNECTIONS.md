@@ -46,3 +46,12 @@ with zero failures, errors or skips. All 32 required world tests pass both with 
 optional integration mods and without optional mods. No game client is launched. Visual appearance, actual chunk/resource reload,
 lighting and complete-profile behavior remain the live checks above. Baseline NeoForge 26.2.0.63 is used;
 the earlier upstream NeoForm issue still prevents isolated exact-loader 26.2.0.90 testing. Protocol remains 9.
+
+## Deployment
+
+The tested jar is staged at `build/portions/portion-13/vstorage-0.1.0.jar`, from source commit
+`fd821f26e52a01e0e133c7f2286427dfafe5bfce`. SHA-256:
+`AFAA3D3A152425BC3B0F9C587D277889B84E31F20EF466142FB4FABD431885E3`.
+
+The target profile reopened before installation. Its Portion 12 jar remains in place; installation waits
+for the user to close Minecraft. No profile config or world data is changed.
