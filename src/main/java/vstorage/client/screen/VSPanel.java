@@ -7,12 +7,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
+import vstorage.settings.TerminalGeometry;
 
 /**
  * Vanilla-styled GUI chrome, drawn rather than blitted.
@@ -124,9 +123,6 @@ public final class VSPanel {
      */
     public static final int WHOLE = 0xFF7BB6E0;
 
-    /** Vanilla's slot sprite, so a resource pack restyling chests restyles the terminal too. */
-    public static final Identifier SLOT = Identifier.withDefaultNamespace("container/slot");
-
     /** Width of a drawn scrollbar, matching vanilla's creative-tab scroller so the gesture feels familiar. */
     public static final int SCROLLBAR_WIDTH = 6;
 
@@ -151,9 +147,10 @@ public final class VSPanel {
         graphics.verticalLine(x + width - 1, y, y + height - 1, HIGHLIGHT);
     }
 
-    /** One 18×18 item cell, using vanilla's slot sprite. */
+    /** Our own 18×18 recessed cell; replacing Minecraft's slot sprite must not restyle our inventory (§7). */
     public static void slot(GuiGraphicsExtractor graphics, int x, int y) {
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT, x - 1, y - 1, 18, 18);
+        inset(graphics, x - TerminalGeometry.SLOT_INSET, y - TerminalGeometry.SLOT_INSET,
+                TerminalGeometry.CELL, TerminalGeometry.CELL);
     }
 
     /**
