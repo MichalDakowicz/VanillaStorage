@@ -45,8 +45,12 @@ Protocol remains 9. The final build also passes after source review and model fo
 
 Staged at `build/portions/portion-12/vstorage-0.1.0.jar`, source commit
 `7976e39ff78bd472d861ebd6e880b77c71508bb0`. The staged jar contains all five framed parents, an empty axe
-contribution and pickaxe entries for all changed blocks. Installation is waiting for the active profile to
-close; its current jar was not changed. The manifest records the staged hash and deployment state.
+contribution and pickaxe entries for all changed blocks. Installed on 2026-10-17 at 15:36:54 UTC after the
+user closed Minecraft and process/window checks confirmed it was stopped.
+
+Installed SHA-256: `E0B218CA26F09BEEB06F11857796AA99DD81FF1EEE731B62E08A47DB9373D16E`.
+Previous jar backup: `build/portions/portion-12/backup-20261017T153654Z/vstorage-0.1.0.jar`.
+The manifest records both hashes, the backup and installed state. Profile config and world data were not edited.
 
 Target: `C:\Users\MSI\AppData\Roaming\ModrinthApp\profiles\NeoForge 26.2\mods\vstorage-0.1.0.jar`.
 Installation backs up the old jar and verifies the new SHA-256, without editing profile config or world data.
