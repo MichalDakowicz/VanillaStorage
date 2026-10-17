@@ -545,6 +545,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
                 stationMenu, this.minecraft.player.getInventory(),
                 Component.literal(this.menu.inlineStationTitle()));
         this.inlineScreen = screen;
+        vstorage.client.EmbeddedScreens.mark(screen);
         this.positionInlineScreen();
         if (stationMenu instanceof net.minecraft.world.inventory.BeaconMenu beacon) {
             this.inlineBeaconPrimary = beacon.getPrimaryEffect();

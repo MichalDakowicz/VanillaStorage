@@ -10,6 +10,7 @@ import net.blay09.mods.trashslot.api.layout.TrashContainerLayout;
 import net.blay09.mods.trashslot.api.layout.TrashSlotAvailability;
 import net.blay09.mods.trashslot.api.layout.TrashSlotContainerContext;
 import net.blay09.mods.trashslot.client.TrashContainerLayoutManager;
+import net.blay09.mods.trashslot.client.ContainerSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.Identifier;
@@ -31,6 +32,34 @@ public final class TrashSlotSupport {
             event.registerLayout(VSMenus.ARMORY_RACK.get(), layout);
             event.registerLayout(VSMenus.ARTISAN_BENCH.get(), layout);
         });
+    }
+
+    /** Re-evaluate a saved native snap against the current inventory bounds, without overriding free dragging. */
+    public static void refreshSnap(TrashSlotContainerContext context, ContainerSettings settings) {
+        var layout = context.layout();
+        if (!(layout instanceof InventoryLayout) && !layout.getClass().getName().equals(
+                "net.p3pp3rf1y.sophisticatedcore.compat.trashslot.SophisticatedContainerLayout")) return;
+        if (settings.getSnap() == null) return;
+        var fallback = layout.getDefaultSnap(context);
+        var selected = layout.getSnap(context, settings.getSnap());
+        var snap = selected.or(() -> fallback).orElse(null);
+        if (snap == null) return;
+        var screen = context.screen();
+        int x = settings.getSlotX() + screen.getLeftPos();
+        int y = settings.getSlotY() + screen.getTopPos();
+        // TrashSlot uses a saved snap for its sprite, but otherwise keeps old relative coordinates until
+        // dragged. Recompute both coordinates together when a detached card or backpack changes size.
+        // A range snap can reject its previous X/Y after shrinking. In that case use the complete default
+        // snap, including its visual: mixing a corner's coordinates with an edge's sprite detaches its seam.
+        if ((snap.x().isPresent() && snap.x(context, x).isEmpty())
+                || (snap.y().isPresent() && snap.y(context, y).isEmpty())) snap = fallback.orElse(snap);
+        settings.setSlotX(snap.x(context, x).orElse(x) - screen.getLeftPos());
+        settings.setSlotY(snap.y(context, y).orElse(y) - screen.getTopPos());
+        if (!selected.filter(snap::equals).isPresent()) {
+            var resolved = snap;
+            layout.getSnaps(context).entrySet().stream().filter(it -> it.getValue().equals(resolved))
+                    .map(Map.Entry::getKey).findFirst().ifPresent(settings::setSnap);
+        }
     }
 
     private record InventoryLayout(TrashContainerLayout fallback) implements TrashContainerLayout {
