@@ -72,7 +72,6 @@ public class VSModels extends ModelProvider {
 
     /** §8.1 — the one texture every block in the mod shares. */
     private static final Material BASE_COAT = new Material(VanillaStorage.id("block/base"));
-    private static final Material BUILDING_COAT = new Material(VanillaStorage.id("block/base_building"));
     private static final Material BUILDING_FRAMED = new Material(VanillaStorage.id("block/base_building_framed"));
 
     /** §4.13 — the rack is built from planks, so its base uses the vanilla wood texture directly. */
@@ -191,22 +190,25 @@ public class VSModels extends ModelProvider {
     private static final ModelTemplate VS_CUBE = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cube")), Optional.empty(), BASE);
 
-    /** Full blocks keep the base-coat border; slab and stair faces use the matching center field. */
+    /** Frame every building face, including the cut edges of partial-height slabs and stair treads (§8.7). */
     private void buildingForms(BlockModelGenerators blockModels) {
         Block full = VSBlocks.BASE_COAT_BLOCK.get();
         Block slab = VSBlocks.BASE_COAT_SLAB.get();
         Block stairs = VSBlocks.BASE_COAT_STAIRS.get();
         TextureMapping cube = TextureMapping.cube(BUILDING_FRAMED);
         TextureMapping shaped = new TextureMapping()
-                .put(TextureSlot.BOTTOM, BUILDING_COAT)
-                .put(TextureSlot.TOP, BUILDING_COAT)
-                .put(TextureSlot.SIDE, BUILDING_COAT);
+                .put(TextureSlot.BOTTOM, BUILDING_FRAMED)
+                .put(TextureSlot.TOP, BUILDING_FRAMED)
+                .put(TextureSlot.SIDE, BUILDING_FRAMED);
         Identifier fullModel = ModelTemplates.CUBE_ALL.create(full, cube, blockModels.modelOutput);
-        Identifier slabBottom = ModelTemplates.SLAB_BOTTOM.create(slab, shaped, blockModels.modelOutput);
-        Identifier slabTop = ModelTemplates.SLAB_TOP.create(slab, shaped, blockModels.modelOutput);
-        Identifier inner = ModelTemplates.STAIRS_INNER.create(stairs, shaped, blockModels.modelOutput);
-        Identifier straight = ModelTemplates.STAIRS_STRAIGHT.create(stairs, shaped, blockModels.modelOutput);
-        Identifier outer = ModelTemplates.STAIRS_OUTER.create(stairs, shaped, blockModels.modelOutput);
+        // Vanilla's templates crop UVs on half faces, which also crops away the new frame's cut edge.
+        // Our parents preserve native geometry, culling and item transforms but fit the full framed sprite
+        // onto each rectangular face. Items and every rotated/top/inner/outer state share these parents.
+        Identifier slabBottom = framedBuildingTemplate("slab", "").create(slab, shaped, blockModels.modelOutput);
+        Identifier slabTop = framedBuildingTemplate("slab_top", "_top").create(slab, shaped, blockModels.modelOutput);
+        Identifier inner = framedBuildingTemplate("inner_stairs", "_inner").create(stairs, shaped, blockModels.modelOutput);
+        Identifier straight = framedBuildingTemplate("stairs", "").create(stairs, shaped, blockModels.modelOutput);
+        Identifier outer = framedBuildingTemplate("outer_stairs", "_outer").create(stairs, shaped, blockModels.modelOutput);
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                 full, BlockModelGenerators.plainVariant(fullModel)));
         blockModels.blockStateOutput.accept(BlockModelGenerators.createSlab(
@@ -218,6 +220,11 @@ public class VSModels extends ModelProvider {
         blockModels.registerSimpleItemModel(full, fullModel);
         blockModels.registerSimpleItemModel(slab, slabBottom);
         blockModels.registerSimpleItemModel(stairs, straight);
+    }
+
+    private static ModelTemplate framedBuildingTemplate(String shape, String suffix) {
+        return new ModelTemplate(Optional.of(VanillaStorage.id("block/vs_framed_" + shape)), Optional.of(suffix),
+                TextureSlot.BOTTOM, TextureSlot.TOP, TextureSlot.SIDE);
     }
 
     /** Base coat with the overlay on the model's north face — the one the blockstate's rotation aims. */

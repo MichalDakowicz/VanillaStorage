@@ -1,8 +1,8 @@
 {
-  "parent": "minecraft:block/slab_top",
+  "parent": "vstorage:block/vs_framed_slab_top",
   "textures": {
-    "bottom": "vstorage:block/base_building",
-    "side": "vstorage:block/base_building",
-    "top": "vstorage:block/base_building"
+    "bottom": "vstorage:block/base_building_framed",
+    "side": "vstorage:block/base_building_framed",
+    "top": "vstorage:block/base_building_framed"
   }
 }
