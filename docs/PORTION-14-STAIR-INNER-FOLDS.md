@@ -38,3 +38,12 @@ pass both with the profile's optional integration mods and without optional mods
 all five native surface-model checks pass, and the packaged stair meshes match the validated generated
 models. Live client appearance remains for the user to confirm; no client is launched. Tests use baseline NeoForge 26.2.0.63;
 the earlier upstream NeoForm issue still blocks isolated exact-loader 26.2.0.90 testing.
+
+Installed on 17 October 2026 at 16:22:16 UTC (18:22:16 Warsaw) into
+`C:\Users\MSI\AppData\Roaming\ModrinthApp\profiles\NeoForge 26.2\mods\vstorage-0.1.0.jar`.
+The profile was stopped. The installed jar matches staged source commit
+`36b258728f1607d44aeda3242a4eebd3b10d3e17` and SHA-256
+`76E9E09E035184614CF60CD1C7E7637D3197D5D1C6BE0D3717635B536A64A03C`.
+The previous Portion 13 jar was backed up and hash-verified at
+`build/portions/portion-14/backup-20261017T162216Z/vstorage-0.1.0.jar`.
+No profile config or world data was changed.
