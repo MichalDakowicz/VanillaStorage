@@ -561,12 +561,24 @@ public final class VSConfig {
         /** Where a deliberate player-inventory shift-click goes while the backpack terminal is open. */
         public final ModConfigSpec.BooleanValue backpackShiftClickToNetwork;
 
+        /** One client preference shared by every full terminal and backpack terminal (§7). */
+        public final ModConfigSpec.ConfigValue<String> sortMode;
+        public final ModConfigSpec.BooleanValue sortDescending;
+
         private Client(ModConfigSpec.Builder builder) {
             builder.push("terminal");
 
             this.searchAutoFocus = builder
                     .comment("Put the cursor in the terminal's search box when it opens.")
                     .define("searchAutoFocus", true);
+
+            this.sortMode = builder
+                    .comment("Terminal item order, shared across blocks, wireless keys and backpack terminals: NAME, COUNT or MOD.")
+                    .define("sortMode", "NAME", value -> value instanceof String name
+                            && java.util.Set.of("NAME", "COUNT", "MOD").contains(name));
+            this.sortDescending = builder
+                    .comment("Reverse the terminal item order. Saved together with the sort mode when its button changes.")
+                    .define("sortDescending", false);
 
             this.jeiSearchSync = builder
                     .comment("Legacy search-sync enable flag, retained to preserve existing separate-search preferences."
@@ -594,6 +606,12 @@ public final class VSConfig {
             var next = this.searchMode().next();
             this.jeiSearchMode.set(next);
             this.jeiSearchSync.set(next != vstorage.settings.SearchSyncMode.SEPARATE);
+            CLIENT_SPEC.save();
+        }
+
+        public void saveSort(String mode, boolean descending) {
+            this.sortMode.set(mode);
+            this.sortDescending.set(descending);
             CLIENT_SPEC.save();
         }
     }

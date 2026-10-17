@@ -81,8 +81,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
     private EditBox search;
     private Button sortButton;
 
-    private TerminalView.Sort sort = TerminalView.Sort.NAME;
-    private boolean descending;
+    private TerminalView.Sort sort = TerminalView.Sort.valueOf(VSConfig.CLIENT.sortMode.get());
+    private boolean descending = VSConfig.CLIENT.sortDescending.get();
 
     /** The filtered, ordered cells the grid draws, rebuilt only when the list or the query changed. */
     private List<TerminalCell> visible = List.of();
@@ -446,6 +446,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         } else {
             this.sort = this.sort.next();
         }
+        VSConfig.CLIENT.saveSort(this.sort.name(), this.descending);
         this.refreshSortTile();
         this.viewRevision = Long.MIN_VALUE;
     }

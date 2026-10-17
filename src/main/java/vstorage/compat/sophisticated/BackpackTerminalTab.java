@@ -143,8 +143,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     private String query = "";
     private final vstorage.settings.HeldGrid<vstorage.network.sync.NetworkItemEntry, ItemResource> heldOrder =
             TerminalView.heldOrder();
-    private TerminalView.Sort sort = TerminalView.Sort.COUNT;
-    private boolean reverse;
+    private TerminalView.Sort sort = TerminalView.Sort.valueOf(VSConfig.CLIENT.sortMode.get());
+    private boolean reverse = VSConfig.CLIENT.sortDescending.get();
     private int craftingTop;
     private boolean showHelp;
     private int helpScroll;
@@ -203,6 +203,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
                     } else {
                         this.sort = this.sort.next();
                     }
+                    VSConfig.CLIENT.saveSort(this.sort.name(), this.reverse);
                     this.rebuild();
                 }, () -> false)));
         this.rail.add(this.addHideableChild(new WidthButton(this)));
