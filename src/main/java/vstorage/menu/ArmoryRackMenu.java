@@ -34,7 +34,7 @@ public class ArmoryRackMenu extends AbstractContainerMenu {
     /** The inner margin of both cards. Five: at 176 pixels wide, nine slots and their well leave no more. */
     public static final int CARD_PAD = 5;
 
-    public static final int SLOTS_TOP = 18;
+    public static final int SLOTS_TOP = TerminalGeometry.inventorySlotsTop(CARD_PAD);
 
     /** The line that says what the rack takes, under the slots — see the screen for why it is there. */
     public static final int ACCEPTS_Y = SLOTS_TOP + ROWS * 18 + 5;

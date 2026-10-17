@@ -89,7 +89,7 @@ class TerminalGeometryTest {
                     + TerminalGeometry.panelWidth(columns));
             int keep = TerminalGeometry.keepRailLeft(columns);
             int station = TerminalGeometry.rightLeft(columns);
-            assertEquals(TerminalGeometry.PANEL_LEFT + TerminalGeometry.inventoryCardWidth()
+            assertEquals(TerminalGeometry.inventoryCardLeft(columns) + TerminalGeometry.inventoryCardWidth()
                     + TerminalGeometry.GAP, keep);
             assertTrue(TerminalGeometry.stationTabsLeft(columns, false) >= keep + TerminalGeometry.TILE);
             assertEquals(station, TerminalGeometry.stationTabsLeft(columns, true));
@@ -123,6 +123,46 @@ class TerminalGeometryTest {
         assertEquals(TerminalGeometry.LEFT_COLUMN - TerminalGeometry.TILE, TerminalGeometry.RAIL_LEFT);
         assertTrue(TerminalGeometry.EQUIP_LEFT + TerminalGeometry.EQUIP_WIDTH <= TerminalGeometry.LEFT_COLUMN);
         assertTrue(TerminalGeometry.RAIL_LEFT >= 0);
+    }
+
+    @Test
+    void inventoryIsCenteredUnderEveryPanelWidthAndItsSideCardsFollow() {
+        for (int columns = TerminalLayout.MIN_COLUMNS; columns <= TerminalLayout.MAX_COLUMNS; columns++) {
+            int left = TerminalGeometry.inventoryCardLeft(columns);
+            int leftMargin = left - TerminalGeometry.PANEL_LEFT;
+            int rightMargin = TerminalGeometry.PANEL_LEFT + TerminalGeometry.panelWidth(columns)
+                    - left - TerminalGeometry.inventoryCardWidth();
+            assertTrue(Math.abs(leftMargin - rightMargin) <= 1);
+            assertEquals(TerminalGeometry.GAP, left - TerminalGeometry.equipLeft(columns) - TerminalGeometry.EQUIP_WIDTH);
+            assertEquals(TerminalGeometry.GAP, TerminalGeometry.keepRailLeft(columns)
+                    - left - TerminalGeometry.inventoryCardWidth());
+            assertTrue(TerminalGeometry.equipLeft(columns) >= 0);
+        }
+        for (int width : new int[] {176, 220, 320, 362}) {
+            for (int pad : new int[] {5, 8}) {
+                if (width < TerminalGeometry.inventoryCardWidth(pad)) continue;
+                int left = TerminalGeometry.centeredInventoryLeft(0, width, pad);
+                assertTrue(Math.abs(left - (width - left - TerminalGeometry.inventoryCardWidth(pad))) <= 1);
+            }
+        }
+    }
+
+    @Test
+    void visibleEquipmentAndInventoryCellsHaveSymmetricMargins() {
+        int visibleEquipmentStart = TerminalGeometry.equipInset() - TerminalGeometry.SLOT_INSET;
+        assertEquals(visibleEquipmentStart, TerminalGeometry.EQUIP_WIDTH
+                - visibleEquipmentStart - TerminalGeometry.CELL);
+        assertEquals(visibleEquipmentStart, TerminalGeometry.EQUIP_HEIGHT
+                - visibleEquipmentStart - TerminalGeometry.EQUIP_SLOTS * TerminalGeometry.CELL);
+        for (int pad : new int[] {5, 8}) {
+            int visibleInventoryStart = TerminalGeometry.inventorySlotsLeft(pad) - TerminalGeometry.SLOT_INSET;
+            assertEquals(visibleInventoryStart, TerminalGeometry.inventoryCardWidth(pad)
+                    - visibleInventoryStart - 9 * TerminalGeometry.CELL);
+            int wellTop = pad + TerminalGeometry.LINE;
+            int firstCell = TerminalGeometry.inventorySlotsTop(pad) - TerminalGeometry.SLOT_INSET;
+            int wellHeight = 3 * TerminalGeometry.CELL + 2 * TerminalGeometry.WELL_PAD;
+            assertEquals(firstCell - wellTop, wellTop + wellHeight - firstCell - 3 * TerminalGeometry.CELL);
+        }
     }
 
     /** The whole point of the class: what it says fits, fits — and it is the tallest such grid. */

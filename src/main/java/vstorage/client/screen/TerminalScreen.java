@@ -152,7 +152,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         // card and "Inventory" heads the player's.
         this.titleLabelX = TerminalGeometry.PANEL_LEFT + TerminalGeometry.CARD_PAD;
         this.titleLabelY = TerminalGeometry.TITLE_Y;
-        this.inventoryLabelX = TerminalGeometry.PANEL_LEFT + TerminalGeometry.CARD_PAD;
+        this.inventoryLabelX = TerminalGeometry.inventoryCardLeft(menu.gridColumns()) + TerminalGeometry.CARD_PAD;
         this.inventoryLabelY = menu.inventoryCardTop() + TerminalGeometry.CARD_PAD;
     }
 
@@ -1102,7 +1102,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
      * <p>Nine slots wide whatever the grid is doing, which is the whole point of it being a second card.
      */
     private void drawInventoryCard(GuiGraphicsExtractor graphics) {
-        int left = this.leftPos + TerminalGeometry.PANEL_LEFT;
+        int left = this.leftPos + TerminalGeometry.inventoryCardLeft(this.menu.gridColumns());
         int top = this.topPos + this.menu.inventoryCardTop();
         int width = TerminalGeometry.inventoryCardWidth();
         VSPanel.panel(graphics, left, top, width, TerminalGeometry.INVENTORY_CARD_HEIGHT);
@@ -1113,7 +1113,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         VSPanel.inset(
                 graphics,
                 wellLeft,
-                firstRow - TerminalGeometry.WELL_PAD,
+                firstRow - TerminalGeometry.SLOT_INSET - TerminalGeometry.WELL_PAD,
                 wellWidth,
                 3 * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
         // The hotbar's well shares a border with the one above it: vanilla puts the hotbar 58 pixels below the
@@ -1122,7 +1122,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         VSPanel.inset(
                 graphics,
                 wellLeft,
-                firstRow + 56,
+                firstRow + 56 - TerminalGeometry.SLOT_INSET,
                 wellWidth,
                 TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
     }
@@ -1190,7 +1190,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
      * the item grid loses a row.
      */
     private void drawEquipmentCard(GuiGraphicsExtractor graphics) {
-        int left = this.leftPos + TerminalGeometry.EQUIP_LEFT;
+        int left = this.leftPos + TerminalGeometry.equipLeft(this.menu.gridColumns());
         int top = this.topPos + this.menu.inventoryCardTop();
         VSPanel.panel(graphics, left, top, TerminalGeometry.EQUIP_WIDTH, TerminalGeometry.EQUIP_HEIGHT);
         VSPanel.inset(

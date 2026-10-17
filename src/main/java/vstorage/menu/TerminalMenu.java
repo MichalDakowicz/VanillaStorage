@@ -278,7 +278,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 containerId,
                 inventory,
                 pos,
-                GRID_LEFT,
+                TerminalGeometry.inventoryLeft(layout.columns()),
                 inventoryTopFor(layout, workArea),
                 networkDimension);
         this.wireless = wireless;
@@ -322,7 +322,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
      */
     private void addEquipmentSlots(Inventory inventory, TerminalLayout layout, boolean crafting) {
         Player owner = inventory.player;
-        int left = TerminalGeometry.equipSlotsLeft();
+        int left = TerminalGeometry.equipSlotsLeft(layout.columns());
         int top = TerminalGeometry.equipSlotsTop(layout.rows(), crafting);
 
         for (int i = 0; i < ARMOUR_SLOTS.length; i++) {

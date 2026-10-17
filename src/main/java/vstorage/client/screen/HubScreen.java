@@ -741,7 +741,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> implements ItemD
                 graphics,
                 this.font,
                 this.playerInventoryTitle,
-                this.leftPos,
+                this.leftPos + HubMenu.INVENTORY_CARD_LEFT,
                 this.topPos + HubMenu.CARD_HEIGHT + vstorage.settings.TerminalGeometry.GAP,
                 HubMenu.CARD_PAD);
         for (Slot slot : this.menu.slots) {

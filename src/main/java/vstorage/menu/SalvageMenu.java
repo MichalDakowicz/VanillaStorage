@@ -34,6 +34,7 @@ import vstorage.salvage.SalvageResolver;
 import vstorage.salvage.SalvageYield;
 import vstorage.settings.ItemFilter;
 import vstorage.settings.SalvageSettings;
+import vstorage.settings.TerminalGeometry;
 
 /**
  * The Salvage Bench's three panes, server side (OVERVIEW §4.14, §4.15).
@@ -111,7 +112,7 @@ public class SalvageMenu extends AbstractNetworkMenu {
     public static final int IMAGE_HEIGHT = INVENTORY_TOP + 76 + 7;
 
     /** Centred, because a 162-pixel inventory pinned left of a 362-pixel panel reads as a layout bug. */
-    private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2;
+    private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2 + TerminalGeometry.SLOT_INSET;
 
     /** How often the panes are refreshed while open. Fast enough to feel live, rare enough to be free. */
     private static final int RESEND_INTERVAL = 20;

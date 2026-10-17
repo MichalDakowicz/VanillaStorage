@@ -468,8 +468,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         if (this.stationActive) output.x = -2000;
         for (int i = 0; i < TerminalGeometry.EQUIP_SLOTS; i++) {
             var slot = this.getContainer().getSlots().get(10 + i);
-            slot.x = this.x + TerminalGeometry.EQUIP_PAD + TerminalGeometry.WELL_PAD - this.screen.getLeftPos();
-            slot.y = this.equipmentTop() + TerminalGeometry.EQUIP_PAD + TerminalGeometry.WELL_PAD
+            slot.x = this.x + TerminalGeometry.equipInset() - this.screen.getLeftPos();
+            slot.y = this.equipmentTop() + TerminalGeometry.equipInset()
                     + i * CELL - this.screen.getTopPos();
         }
         if (this.stationActive) this.screen.getCraftingUIAddition().onCraftingSlotsHidden();
@@ -937,8 +937,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         VSPanel.inset(graphics, this.x + TerminalGeometry.EQUIP_PAD, this.equipmentTop() + TerminalGeometry.EQUIP_PAD,
                 CELL + TerminalGeometry.WELL_PAD * 2, TerminalGeometry.EQUIP_SLOTS * CELL + TerminalGeometry.WELL_PAD * 2);
         for (int i = 0; i < TerminalGeometry.EQUIP_SLOTS; i++) VSPanel.slot(graphics,
-                this.x + TerminalGeometry.EQUIP_PAD + TerminalGeometry.WELL_PAD,
-                this.equipmentTop() + TerminalGeometry.EQUIP_PAD + TerminalGeometry.WELL_PAD + i * CELL);
+                this.x + TerminalGeometry.equipInset(),
+                this.equipmentTop() + TerminalGeometry.equipInset() + i * CELL);
         graphics.text(this.font, VSPanel.clip(this.font, Component.translatable("gui.vstorage.strip.title"),
                 bodyWidth - SEARCH_WIDTH - TerminalGeometry.CARD_PAD * 2 - GAP),
                 this.bodyLeft() + TerminalGeometry.CARD_PAD, this.y + TerminalGeometry.TITLE_Y, VSPanel.LABEL, false);

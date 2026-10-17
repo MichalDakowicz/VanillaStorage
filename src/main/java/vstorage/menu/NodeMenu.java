@@ -12,6 +12,7 @@ import vstorage.block.entity.AutomationNodeBlockEntity;
 import vstorage.network.payload.NodeSettingsPayload;
 import vstorage.registry.VSMenus;
 import vstorage.settings.NodeSettings;
+import vstorage.settings.TerminalGeometry;
 
 /**
  * One automation node's configuration screen, server side (OVERVIEW §4.7).
@@ -43,7 +44,7 @@ public class NodeMenu extends AbstractNetworkMenu {
     public static final int IMAGE_HEIGHT = INVENTORY_TOP + 76 + 7;
 
     /** Centred, because a 162-pixel inventory pinned left of a 220-pixel panel reads as a layout bug. */
-    private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2;
+    private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2 + TerminalGeometry.SLOT_INSET;
 
     private final NodeRole role;
 

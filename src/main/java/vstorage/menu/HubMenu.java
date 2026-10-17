@@ -75,7 +75,9 @@ public class HubMenu extends AbstractNetworkMenu {
     /** The inner margin of both cards. Wider than the terminal's: a 320-pixel panel needs a real border. */
     public static final int CARD_PAD = 8;
 
-    public static final int INVENTORY_LEFT = TerminalGeometry.inventorySlotsLeft(CARD_PAD);
+    public static final int INVENTORY_CARD_LEFT = TerminalGeometry.centeredInventoryLeft(0, IMAGE_WIDTH, CARD_PAD);
+
+    public static final int INVENTORY_LEFT = INVENTORY_CARD_LEFT + TerminalGeometry.inventorySlotsLeft(CARD_PAD);
 
     public static final int INVENTORY_TOP =
             CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventorySlotsTop(CARD_PAD);
