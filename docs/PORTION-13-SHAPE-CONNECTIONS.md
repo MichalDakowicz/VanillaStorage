@@ -53,5 +53,8 @@ The tested jar is staged at `build/portions/portion-13/vstorage-0.1.0.jar`, from
 `fd821f26e52a01e0e133c7f2286427dfafe5bfce`. SHA-256:
 `AFAA3D3A152425BC3B0F9C587D277889B84E31F20EF466142FB4FABD431885E3`.
 
-The target profile reopened before installation. Its Portion 12 jar remains in place; installation waits
-for the user to close Minecraft. No profile config or world data is changed.
+Installed after the user closed Minecraft, on 17 October 2026 at 16:08:18 UTC (18:08:18 Warsaw), into
+`C:\Users\MSI\AppData\Roaming\ModrinthApp\profiles\NeoForge 26.2\mods\vstorage-0.1.0.jar`.
+The installed SHA-256 matches the staged jar. The previous Portion 12 jar is backed up at
+`build/portions/portion-13/backup-20261017T160818Z/vstorage-0.1.0.jar`; its SHA-256 was verified before
+replacement. No profile config or world data is changed. Live client checks remain pending.
