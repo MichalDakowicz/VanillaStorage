@@ -316,7 +316,9 @@ public class SalvageBenchBlockEntity extends BlockEntity implements MenuProvider
         output.putBoolean("powered", this.powered);
         output.putBoolean("pulse_pending", this.pulsePending);
         output.putLong("processed", this.processed);
-        output.store("last_processed", ItemResource.CODEC, this.lastProcessed);
+        // ItemResource's persistent codec rejects air. A new/idle bench has no last item; omitting that
+        // optional field matches loadAdditional's default and avoids a serialization error on every save.
+        if (!this.lastProcessed.isEmpty()) output.store("last_processed", ItemResource.CODEC, this.lastProcessed);
     }
 
     @Override

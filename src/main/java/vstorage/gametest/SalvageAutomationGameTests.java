@@ -62,6 +62,14 @@ final class SalvageAutomationGameTests {
         return stack;
     }
 
+    private static net.minecraft.nbt.CompoundTag saveBench(GameTestHelper helper, Fixture fixture) {
+        var problems = new net.minecraft.util.ProblemReporter.Collector();
+        var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(problems, fixture.level.registryAccess());
+        fixture.bench.saveWithFullMetadata(output);
+        if (!problems.isEmpty()) helper.fail("salvage bench persistence reported errors: " + problems.getReport());
+        return output.buildResult();
+    }
+
     static void chainmail(GameTestHelper helper) {
         var level = helper.getLevel();
         Item[] pieces = {Items.CHAINMAIL_HELMET, Items.CHAINMAIL_CHESTPLATE, Items.CHAINMAIL_LEGGINGS, Items.CHAINMAIL_BOOTS};
@@ -93,6 +101,12 @@ final class SalvageAutomationGameTests {
         VSConfig.SERVER.salvageAutomation.set(true);
         try {
             var f = setup(helper);
+            var emptySaved = saveBench(helper, f);
+            var emptyLoaded = (SalvageBenchBlockEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(
+                    f.benchPos, f.level.getBlockState(f.benchPos), emptySaved, f.level.registryAccess());
+            if (emptyLoaded == null || !emptyLoaded.preview(1, f.level, f.data, f.network, null).progress().last().isEmpty()) {
+                helper.fail("new salvage bench did not restore empty progress"); return;
+            }
             var plain = worn(Items.IRON_PICKAXE);
             var enchanted = plain.copy();
             enchanted.enchant(f.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY), 3);
@@ -146,14 +160,14 @@ final class SalvageAutomationGameTests {
             if (f.bench.run(f.level, f.data, tick += interval)) { helper.fail("redstone gate ignored"); return; }
             f.bench.onSignalChanged(true);
             if (!f.bench.run(f.level, f.data, tick += interval)) { helper.fail("powered automation failed"); return; }
-            var saved = f.bench.saveWithFullMetadata(f.level.registryAccess());
+            var saved = saveBench(helper, f);
             var loaded = (SalvageBenchBlockEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(
                     f.benchPos, f.level.getBlockState(f.benchPos), saved, f.level.registryAccess());
             if (loaded == null || !loaded.settings().equals(f.bench.settings()))
                 { helper.fail("automation settings did not survive save/load"); return; }
             var progress = f.bench.preview(1, f.level, f.data, f.network, station);
             if (progress.progress().processed() != 4) { helper.fail("actual progress count not four"); return; }
-            if (loaded.preview(1, f.level, f.data, f.network, station).progress().processed() != 4)
+            if (!loaded.preview(1, f.level, f.data, f.network, station).progress().equals(progress.progress()))
                 { helper.fail("actual progress count did not survive block save/load"); return; }
             var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), f.level.registryAccess());
             vstorage.network.payload.SalvageAutomationPayload.STREAM_CODEC.encode(buffer, progress);
@@ -246,11 +260,14 @@ final class SalvageAutomationGameTests {
             }
             var orbs = f.level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class,
                     new net.minecraft.world.phys.AABB(station.pos()).inflate(3));
-            if (orbs.stream().mapToInt(net.minecraft.world.entity.ExperienceOrb::getValue).sum() != 7
+            int overflow = orbs.stream().mapToInt(net.minecraft.world.entity.ExperienceOrb::getValue).sum();
+            var leakedOwner = vstorage.station.StationSession.owningOrbAt(f.level.dimension(),
+                    net.minecraft.world.phys.Vec3.atCenterOf(station.pos()));
+            if (overflow != 7
                     || takes[0] != 3 || wrongActor[0]
-                    || vstorage.station.StationSession.owningOrbAt(f.level.dimension(),
-                            net.minecraft.world.phys.Vec3.atCenterOf(station.pos())) != null) {
-                helper.fail("native take actor created server connection, overflow XP was lost or session leaked"); return;
+                    || leakedOwner != null) {
+                helper.fail("native take regression: overflow=" + overflow + ", orbs=" + orbs.size()
+                        + ", takes=" + takes[0] + ", wrongActor=" + wrongActor[0] + ", leakedOwner=" + leakedOwner); return;
             }
             orbs.forEach(net.minecraft.world.entity.Entity::discard);
             f.data.takeBankedXp(station.link().asLong());
