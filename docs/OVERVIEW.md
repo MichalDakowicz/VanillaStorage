@@ -1323,11 +1323,14 @@ These three are ordinary building blocks: they have no wiring, dye or paint stat
 All three forms join matching exposed coplanar copper surfaces. A half-block occupancy snapshot comes from
 native full/slab/stair shapes, including top slabs, upside-down stairs, inner/outer corners and waterlogging.
 Shared hidden faces disappear; coplanar faces from separate stair elements form one surface rather than
-retaining internal box seams. Borders follow the actual surface silhouette at a fixed two-pixel width.
+retaining internal box seams. Borders follow the outer surface silhouette at a fixed two-pixel width.
+Inward tread/riser folds remain plain copper on both meeting faces, including straight, inner/outer and
+upside-down stairs. Solid backing continues the field across these folds without rendering buried faces;
+convex step nosings and exposed side outlines retain their borders.
 
 **A full block can join half of its tall side to a slab.** The matching half opens into the slab's surface;
 the remaining exposed half keeps its border. Slab rows and stair/slab combinations join wherever surface
-height and plane match. Surfaces at different heights retain their step edge.
+height and plane match. Different heights retain borders at convex step edges, not at inward folds.
 
 Texture scale remains **one source texel per model pixel** on every patch. The field keeps its normal scale;
 cut edges sample narrow strips of the same copper frame. World geometry and isolated item/fallback models

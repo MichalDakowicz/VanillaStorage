@@ -100,7 +100,9 @@ and, at an inside corner, per quarter of a face — from the neighbours a block 
 `BuildingSurface` and `SurfaceFrame` generate non-overlapping visible patches from native half-block
 occupancy. The shared item/fallback generator inherits vanilla item transforms and emits the same isolated
 surface patches; world rendering also considers neighbour occupancy. Field UVs remain at native scale and
-cut edges reuse existing frame strips without new bitmap art. The old stretched `vs_framed_*` parents are removed.
+cut edges reuse existing frame strips without new bitmap art. Visible geometry and solid backing use separate
+masks so inward stair tread/riser folds stay unframed on both faces, while outer edges retain their strips.
+The old stretched `vs_framed_*` parents are removed.
 `tools/check_building_surface_models.ps1 -MinecraftJar <official-client-jar>` verifies exact exposed-surface
 coverage against vanilla volume, no duplicate patches, correct cullfaces and one-to-one UV scale.
 

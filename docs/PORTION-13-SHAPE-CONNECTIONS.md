@@ -1,5 +1,8 @@
 # Portion 13 — shape-aware copper surfaces and mixed block/slab joins
 
+Portion 14 supersedes the inward-fold border expectation below. Use
+`PORTION-14-STAIR-INNER-FOLDS.md` for the current stair tread/riser checks.
+
 Includes Portions 1–12. This corrects the rejected stretched-face implementation and expands connections
 across all decorative building forms. Decorative forms remain building material; no network wiring is added.
 

@@ -30,6 +30,26 @@ public final class SurfaceFrame {
         return u >= -1 && u <= 2 && v >= -1 && v <= 2 && (mask & bit(u, v)) != 0;
     }
 
+    /**
+     * Keep inward folds unframed without drawing the solid continuation that hides the seam (§8.7).
+     * The separate masks matter on both faces of a stair fold: the backing continues through the lower
+     * tread into the upper step, while the riser continues down into the lower step. Sampling that backing
+     * first preserves the existing edge-strip UVs; clipping before sampling would put the old border back.
+     */
+    public static List<Patch> mesh(int mask, int frameMask) {
+        if ((mask & ~frameMask) != 0) throw new IllegalArgumentException("Visible cells need solid backing");
+        if (mask == frameMask) return mesh(mask);
+        if ((mask & CENTER) == 0) return List.of();
+        Sample[] pixels = new Sample[256];
+        for (Patch patch : mesh(frameMask)) {
+            var sample = new Sample(patch.tile(), patch.u0() - patch.x0(), patch.v0() - patch.y0());
+            for (int y = patch.y0(); y < patch.y1(); y++) for (int x = patch.x0(); x < patch.x1(); x++) {
+                if (inside(mask, x, y)) pixels[x + 16 * y] = sample;
+            }
+        }
+        return rectangles(pixels);
+    }
+
     public static List<Patch> mesh(int mask) {
         if ((mask & CENTER) == 0) return List.of();
         var full = fullFace(mask);
@@ -40,6 +60,10 @@ public final class SurfaceFrame {
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
             if (inside(mask, x, y)) pixels[x + 16 * y] = sample(mask, x, y);
         }
+        return rectangles(pixels);
+    }
+
+    private static List<Patch> rectangles(Sample[] pixels) {
         var result = new ArrayList<Patch>();
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
             Sample sample = pixels[x + 16 * y];
