@@ -939,7 +939,12 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 
 - **Two cards, not one slab.** One panel meant one width governed both halves — a nine-wide grid gave the
   inventory a strip with fourteen pixels of nothing in it, a sixteen-wide grid gave it a hundred and forty.
-  The inventory card is nine slots wide whatever the grid does.
+  The inventory card is nine slots wide whatever the grid does, centered beneath the content panel.
+  The Hub uses the same centered card; terminal equipment and keep controls follow its edges when resized.
+  Real item slots and their drawn frames share the same geometry. A slot's item origin is one pixel inside
+  its 18px cell, so visible inventory and armour/offhand cells have equal opposing margins.
+  Inventory cells draw their own recessed frames in the mod's panel palette; a resource pack replacing
+  Minecraft's container-slot sprite does not replace these frames.
 - **The icon rail** carries help, sort, craft mode and quick deposit. Every one of them already existed; they
   were crowded into the panel's top row, competing with the title and the search box, and quick deposit was a
   keybind with nothing on screen saying so. *(The reference layout has seven tiles. A settings tile and a jobs
@@ -1316,9 +1321,15 @@ PowerShell deriver that stripped edges off the old flat placeholder is deleted.
 Players can craft the default copper base material as a Base Coat Block, then craft matching slabs and stairs.
 These three are ordinary building blocks: they have no wiring, dye or paint state and do not join the network.
 An isolated full block keeps the base-coat border; adjacent full blocks and double slabs join their frame into one outline.
-Slabs and stairs use the borderless center field, so their exposed surfaces meet without extra frame lines.
+Half slabs and stairs also use the framed copper texture. Five model parents retain vanilla geometry,
+culling and item transforms, while fitting the complete frame onto each rectangular face, including cut
+edges and stair treads. Top/bottom slabs and straight/inner/outer stairs all show borders in-world and as items.
 All six copper tiles derive from the same brushed field as §8.6.
 Functional blocks keep the framed connected coat.
+
+All mod blocks use pickaxes as their effective mining tool, including terminals, rack, backpack dock and
+monitor that previously retained wood-era axe tags or lacked a mining tag. The existing drop requirements
+are unchanged and no new tool tier is required; even a wooden pickaxe is effective.
 
 All cables keep branching world models (§4.16); their inventory models show straight segments because
 there are no neighbours in an inventory. Tool Links receive the same block tint source as other dyeable nodes,

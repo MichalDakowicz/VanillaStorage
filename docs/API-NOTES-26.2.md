@@ -2407,3 +2407,33 @@ save calls only log. `ItemResource.CODEC` rejects `ItemResource.EMPTY` (air). An
 must omit its optional `last_processed` field; load already defaults an absent field to EMPTY.
 The world regression now rejects any serialization problem for both untouched and active benches, and
 round-trips actual last-item/count progress after processing.
+
+## 83. Slot item origins and visible 18px cell bounds differ by one pixel
+
+Our existing slot drawing used `(slot.x - 1, slot.y - 1, 18, 18)`, while menus treated the item origin as the
+cell's outer origin. That leaves one less pixel at top/left and one extra at bottom/right. Include a shared
+`SLOT_INSET = 1` in inventory/equipment item origins, keeping well rectangles fixed. Core's terminal tab must
+apply the same inset to both its real equipment slots and drawn cells. Center detached cards independently
+of the wider network panel, moving server/client slot X, label, equipment and keep controls together.
+Pure regressions cover every terminal width, multiple panel paddings and equal opposing visible margins.
+
+## 84. Native slab/stair models crop away cut-edge borders
+
+Verified against the cached official Minecraft 26.2 client jar: `block/slab`, `slab_top`, `stairs`,
+`inner_stairs` and `outer_stairs` use cropped UV rectangles for partial faces. Switching from borderless
+material to a framed texture alone still loses edges at those cuts. Five custom parents keep all geometry,
+cullfaces, particle references and item transforms, fitting the whole framed sprite to every rectangular
+face instead. The parity-check script compares all non-UV fields with the official parents and checks full
+sprite extents on every face. Existing vanilla blockstate generators retain slab type and stair rotations.
+
+Cached `ModelTemplate(Optional<Identifier>, Optional<String>, TextureSlot...)` uses its suffix in
+`create(Block,TextureMapping,BiConsumer<Identifier,ModelInstance>)`. Empty suffix preserves the default model
+name; `_top`, `_inner` and `_outer` preserve the existing generated blockstate/item references.
+
+## 85. Test generated mining tags through native tool behavior
+
+Cached `ItemStack` exposes `getDestroySpeed(BlockState)` and `isCorrectToolForDrops(BlockState)`. The new
+world regression iterates `VSBlocks.BLOCKS.getEntries()` and checks loaded pickaxe/axe tags plus actual wooden
+pickaxe speed and drop eligibility. This catches missing generated tags as well as wood-era classification.
+Datagen emits an empty axe contribution and includes every registered mod block in the pickaxe contribution;
+vanilla tags are not replaced and no tool-tier tags are added.
