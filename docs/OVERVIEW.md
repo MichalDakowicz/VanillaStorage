@@ -1320,10 +1320,23 @@ PowerShell deriver that stripped edges off the old flat placeholder is deleted.
 
 Players can craft the default copper base material as a Base Coat Block, then craft matching slabs and stairs.
 These three are ordinary building blocks: they have no wiring, dye or paint state and do not join the network.
-An isolated full block keeps the base-coat border; adjacent full blocks and double slabs join their frame into one outline.
-Half slabs and stairs also use the framed copper texture. Five model parents retain vanilla geometry,
-culling and item transforms, while fitting the complete frame onto each rectangular face, including cut
-edges and stair treads. Top/bottom slabs and straight/inner/outer stairs all show borders in-world and as items.
+All three forms join matching exposed coplanar copper surfaces. A half-block occupancy snapshot comes from
+native full/slab/stair shapes, including top slabs, upside-down stairs, inner/outer corners and waterlogging.
+Shared hidden faces disappear; coplanar faces from separate stair elements form one surface rather than
+retaining internal box seams. Borders follow the actual surface silhouette at a fixed two-pixel width.
+
+**A full block can join half of its tall side to a slab.** The matching half opens into the slab's surface;
+the remaining exposed half keeps its border. Slab rows and stair/slab combinations join wherever surface
+height and plane match. Surfaces at different heights retain their step edge.
+
+Texture scale remains **one source texel per model pixel** on every patch. The field keeps its normal scale;
+cut edges sample narrow strips of the same copper frame. World geometry and isolated item/fallback models
+use the same surface algorithm. Native shape, placement, collision, waterlogging and item transforms remain.
+No stretched whole-face UVs or extra coplanar overlay faces are used.
+
+Shape reads occur only during chunk meshing. A bounded 512-entry mesh cache is shared across building
+states and recreated on resource reload. Full cube faces retain one/four-quad connected-tile shortcuts;
+an isolated full cube uses six quads and an isolated half slab uses fourteen. No tick or network work is added.
 All six copper tiles derive from the same brushed field as §8.6.
 Functional blocks keep the framed connected coat.
 

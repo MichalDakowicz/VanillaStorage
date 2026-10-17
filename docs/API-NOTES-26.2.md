@@ -2419,6 +2419,10 @@ Pure regressions cover every terminal width, multiple panel paddings and equal o
 
 ## 84. Native slab/stair models crop away cut-edge borders
 
+The whole-face fitting workaround below was rejected in live testing because it stretches texture and
+does not join partial shapes. It is superseded by the shared surface mesher in §86; its five parents and
+validator are removed. The native UV/template signature observations remain valid.
+
 Verified against the cached official Minecraft 26.2 client jar: `block/slab`, `slab_top`, `stairs`,
 `inner_stairs` and `outer_stairs` use cropped UV rectangles for partial faces. Switching from borderless
 material to a framed texture alone still loses edges at those cuts. Five custom parents keep all geometry,
@@ -2437,3 +2441,30 @@ world regression iterates `VSBlocks.BLOCKS.getEntries()` and checks loaded picka
 pickaxe speed and drop eligibility. This catches missing generated tags as well as wood-era classification.
 Datagen emits an empty axe contribution and includes every registered mod block in the pickaxe contribution;
 vanilla tags are not replaced and no tool-tier tags are added.
+
+## 86. Native half-block shapes and one-to-one surface UVs
+
+Verified in cached 26.2 sources: `BlockState.getShape(BlockGetter,BlockPos)` accepts
+`EmptyBlockGetter.INSTANCE` and `BlockPos.ZERO`; `VoxelShape.toAabbs()` exposes native occupied boxes.
+Full blocks and every native slab/stair state align to the half-block grid. `SlabBlock.TYPE` distinguishes
+BOTTOM/TOP/DOUBLE; `StairBlock.FACING`, `HALF` and `SHAPE` describe all rotations and corner forms.
+Native state adapters cache eight-octant masks; immutable four-long keys hold 27 neighbour masks.
+
+Surface generation checks occupied-to-empty transitions at planes 0/8/16. Each plane has a small 4x4
+coplanar half-cell region so a neighbour can cover only half an edge. Existing five connected copper tiles
+supply field, edge and corner samples. Every patch's UV span equals its physical span. Full faces retain
+the earlier connected-tile shortcut; partial rectangles use fixed-width strips and irregular contours use
+greedy affine patches. No native stair-element overlap or stretched whole-face texture is retained.
+
+`BakedQuad` has an overload accepting four `Vector3fc` positions, four packed UVs, `Direction` and
+`MaterialInfo`, supplying unspecified normals/default colors. `UVPair.pack` and `TextureAtlasSprite.getU/V`
+use fractional atlas coordinates as already verified in `ConnectedBasePart`. Native face UV axes are
+DOWN `(x,-z)`, UP `(x,z)`, NORTH `(-x,-y)`, SOUTH `(x,-y)`, WEST `(z,-y)`, EAST `(-z,-y)`.
+Their outward winding is `(u0,v0),(u0,v1),(u1,v1),(u1,v0)`, covered by a pure regression.
+
+`ModelInstance` extends `Supplier<JsonElement>`, so data generation can supply the same isolated mesh as
+explicit JSON elements. Child elements replace native parent geometry while inheriting its item transforms.
+Zero-thickness single-face elements represent patches; only boundary planes receive matching cullfaces.
+The validator compares their entire pixel coverage with official native volume, rejecting duplicate/missing
+faces and any difference between physical/UV spans. All native stair/slab states and neighbour-only geometry
+key changes are covered by a world regression. Client rendering itself still needs the user's live check.

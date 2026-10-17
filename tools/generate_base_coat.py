@@ -341,7 +341,7 @@ def main() -> None:
     base_tiles = tiles()
     for name, sprite in base_tiles.items():
         sprite.save(f"block/{name}.png")
-    # Full blocks show the familiar base-coat border. Slab and stair surfaces share its seamless center field.
+    # The shape-aware building mesher samples this field and the existing connected frame strips at native scale.
     copper_baked(base_tiles["base/interior"]).save("block/base_building.png")
     copper_baked(base_tiles["base"]).save("block/base_building_framed.png")
     for name in ("interior", "column", "row", "corner"):

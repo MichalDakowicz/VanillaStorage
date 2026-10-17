@@ -6,13 +6,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.SlabType;
 import vstorage.block.CableBlock;
 import vstorage.block.NetworkNodeBlock;
 import vstorage.network.PaintView;
-import vstorage.registry.VSBlocks;
 
 /**
  * Which of a block's eighteen neighbours its base coat joins (OVERVIEW §8.6).
@@ -25,7 +22,7 @@ import vstorage.registry.VSBlocks;
  *
  * <p><b>For functional blocks, the join test is dye equality.</b> §8.6 asks for a frame that continues only
  * between blocks on one network, and for those neighbours this class looks at that reduces to the dye.
- * Decorative full blocks and double slabs have no dye or network state; they join only the same building material.
+ * Decorative full blocks, slabs and stairs use the separate shape-aware {@link BuildingSurface} mesher.
  *
  * <ul>
  *   <li>{@code NetworkGraphData.connects} joins two <em>face-adjacent</em> positions unless a cable cut separates
@@ -129,15 +126,6 @@ public final class BaseCoatJoin {
         }
         TrimColor mine = state.getValue(NetworkNodeBlock.COLOR);
         return scan(pos, neighbour -> joins(level, neighbour, mine, anyPaint));
-    }
-
-    /** Decorative full blocks and double slabs join without joining a functional network or partial-height shape. */
-    public static int buildingNeighbourhood(BlockGetter level, BlockPos pos) {
-        return scan(pos, neighbour -> {
-            BlockState other = level.getBlockState(neighbour);
-            return other.is(VSBlocks.BASE_COAT_BLOCK.get())
-                    || other.is(VSBlocks.BASE_COAT_SLAB.get()) && other.getValue(SlabBlock.TYPE) == SlabType.DOUBLE;
-        });
     }
 
     private static int scan(BlockPos pos, Predicate<BlockPos> joins) {

@@ -20,6 +20,11 @@ import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import org.jspecify.annotations.Nullable;
@@ -190,25 +195,26 @@ public class VSModels extends ModelProvider {
     private static final ModelTemplate VS_CUBE = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cube")), Optional.empty(), BASE);
 
-    /** Frame every building face, including the cut edges of partial-height slabs and stair treads (§8.7). */
+    /** Shape-aware meshes preserve texel scale, silhouette borders and native stair/slab item transforms (§8.7). */
     private void buildingForms(BlockModelGenerators blockModels) {
         Block full = VSBlocks.BASE_COAT_BLOCK.get();
         Block slab = VSBlocks.BASE_COAT_SLAB.get();
         Block stairs = VSBlocks.BASE_COAT_STAIRS.get();
         TextureMapping cube = TextureMapping.cube(BUILDING_FRAMED);
-        TextureMapping shaped = new TextureMapping()
-                .put(TextureSlot.BOTTOM, BUILDING_FRAMED)
-                .put(TextureSlot.TOP, BUILDING_FRAMED)
-                .put(TextureSlot.SIDE, BUILDING_FRAMED);
         Identifier fullModel = ModelTemplates.CUBE_ALL.create(full, cube, blockModels.modelOutput);
-        // Vanilla's templates crop UVs on half faces, which also crops away the new frame's cut edge.
-        // Our parents preserve native geometry, culling and item transforms but fit the full framed sprite
-        // onto each rectangular face. Items and every rotated/top/inner/outer state share these parents.
-        Identifier slabBottom = framedBuildingTemplate("slab", "").create(slab, shaped, blockModels.modelOutput);
-        Identifier slabTop = framedBuildingTemplate("slab_top", "_top").create(slab, shaped, blockModels.modelOutput);
-        Identifier inner = framedBuildingTemplate("inner_stairs", "_inner").create(stairs, shaped, blockModels.modelOutput);
-        Identifier straight = framedBuildingTemplate("stairs", "").create(stairs, shaped, blockModels.modelOutput);
-        Identifier outer = framedBuildingTemplate("outer_stairs", "_outer").create(stairs, shaped, blockModels.modelOutput);
+        var slabState = slab.defaultBlockState();
+        var stairState = stairs.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST)
+                .setValue(StairBlock.HALF, Half.BOTTOM);
+        Identifier slabBottom = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_slab"),
+                slabState.setValue(SlabBlock.TYPE, SlabType.BOTTOM), "slab");
+        Identifier slabTop = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_slab_top"),
+                slabState.setValue(SlabBlock.TYPE, SlabType.TOP), "slab_top");
+        Identifier inner = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_stairs_inner"),
+                stairState.setValue(StairBlock.SHAPE, StairsShape.INNER_RIGHT), "inner_stairs");
+        Identifier straight = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_stairs"),
+                stairState.setValue(StairBlock.SHAPE, StairsShape.STRAIGHT), "stairs");
+        Identifier outer = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_stairs_outer"),
+                stairState.setValue(StairBlock.SHAPE, StairsShape.OUTER_RIGHT), "outer_stairs");
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                 full, BlockModelGenerators.plainVariant(fullModel)));
         blockModels.blockStateOutput.accept(BlockModelGenerators.createSlab(
@@ -220,11 +226,6 @@ public class VSModels extends ModelProvider {
         blockModels.registerSimpleItemModel(full, fullModel);
         blockModels.registerSimpleItemModel(slab, slabBottom);
         blockModels.registerSimpleItemModel(stairs, straight);
-    }
-
-    private static ModelTemplate framedBuildingTemplate(String shape, String suffix) {
-        return new ModelTemplate(Optional.of(VanillaStorage.id("block/vs_framed_" + shape)), Optional.of(suffix),
-                TextureSlot.BOTTOM, TextureSlot.TOP, TextureSlot.SIDE);
     }
 
     /** Base coat with the overlay on the model's north face — the one the blockstate's rotation aims. */
