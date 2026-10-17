@@ -58,8 +58,14 @@ public final class SophisticatedSupport {
 
     public static void openTerminalFromKey(ServerPlayer player) {
         if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()) return;
-        if (loaded() && ModList.get().isLoaded("sophisticatedbackpacks") && BackpackTerminalKey.open(player)) return;
+        if (tryOpenTerminalFromKey(player)) return;
         player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.vstorage.backpack.no_terminal"), true);
+    }
+
+    /** Quiet fallback for the shared opening key; optional classes stay behind the mod guard. */
+    public static boolean tryOpenTerminalFromKey(ServerPlayer player) {
+        return player.containerMenu == player.inventoryMenu && player.containerMenu.getCarried().isEmpty()
+                && loaded() && ModList.get().isLoaded("sophisticatedbackpacks") && BackpackTerminalKey.open(player);
     }
 
     /**

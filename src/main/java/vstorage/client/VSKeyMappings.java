@@ -50,11 +50,11 @@ public final class VSKeyMappings {
             InputConstants.KEY_SPACE,
             CATEGORY);
 
-    /** Unbound by default: modpacks already assign most convenient in-world keys. */
+    /** Shared V opens one full terminal; either binding can still be reassigned independently (§7). */
     public static final KeyMapping OPEN_WIRELESS = new KeyMapping("key.vstorage.open_wireless",
-            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.KEY_V, CATEGORY);
     public static final KeyMapping OPEN_BACKPACK_TERMINAL = new KeyMapping("key.vstorage.open_backpack_terminal",
-            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.KEY_V, CATEGORY);
 
     private VSKeyMappings() {}
 
@@ -75,15 +75,15 @@ public final class VSKeyMappings {
 
     private static void onTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         var minecraft = net.minecraft.client.Minecraft.getInstance();
-        while (OPEN_WIRELESS.consumeClick()) {
-            if (minecraft.player != null && minecraft.gui.screen() == null)
-                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
-                        new vstorage.network.payload.OpenTerminalPayload(false));
-        }
-        while (OPEN_BACKPACK_TERMINAL.consumeClick()) {
-            if (minecraft.player != null && minecraft.gui.screen() == null)
-                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
-                        new vstorage.network.payload.OpenTerminalPayload(true));
+        boolean wireless = false;
+        boolean backpack = false;
+        while (OPEN_WIRELESS.consumeClick()) wireless = true;
+        while (OPEN_BACKPACK_TERMINAL.consumeClick()) backpack = true;
+        // Both defaults share a key. Sending two requests used to race two menu opens and show a false
+        // missing-source hint. The wireless route now falls back to a linked backpack on the server.
+        if ((wireless || backpack) && minecraft.player != null && minecraft.gui.screen() == null) {
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                    new vstorage.network.payload.OpenTerminalPayload(backpack && !wireless));
         }
     }
 }

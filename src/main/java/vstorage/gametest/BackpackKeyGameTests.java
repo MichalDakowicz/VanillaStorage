@@ -34,10 +34,10 @@ final class BackpackKeyGameTests {
             wrapper.getUpgradeHandler().setStackInSlot(0, upgrade);
             var identity = wrapper.getContentsUuid();
             player.getInventory().setItem(18, bag);
-            SophisticatedSupport.openTerminalFromKey(player);
+            vstorage.item.WirelessTerminalItem.openFromKey(player);
             if (!(player.containerMenu instanceof TerminalMenu full) || !full.hasCraftingGrid()
                     || !full.stillValid(player) || !full.canReturnToBackpack()) {
-                helper.fail("backpack key failed to skip unupgraded bag or open full crafting terminal"); return;
+                helper.fail("shared key failed to fall back to an upgraded backpack and open full crafting terminal"); return;
             }
             var sourceSlot = full.slots.stream().filter(slot -> slot.container == player.getInventory()
                     && slot.getContainerSlot() == 18).findFirst().orElseThrow();

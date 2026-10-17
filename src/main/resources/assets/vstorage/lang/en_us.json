@@ -510,7 +510,7 @@
   "message.vstorage.salvage.disabled": "Salvaging is disabled on this server.",
   "message.vstorage.wireless.linked": "Linked to the hub at %s, %s, %s.",
   "message.vstorage.wireless.unlinked": "Not linked — right-click a Network Hub with this first.",
-  "message.vstorage.wireless.no_terminal": "No linked wireless terminal in your inventory or Curios slots.",
+  "message.vstorage.wireless.no_terminal": "No linked terminal in your inventory, Curios slots or accessible backpacks.",
   "message.vstorage.wireless.out_of_range": "Out of range — walk closer to a Resonator, or build a Beacon Uplink.",
   "message.vstorage.wireless.no_emitter": "This network has no wireless range — place a Resonator on it.",
   "message.vstorage.wireless.uplink_offline": "Uplink offline — beacon obstructed.",

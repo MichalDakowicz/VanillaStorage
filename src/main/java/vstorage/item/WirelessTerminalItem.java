@@ -230,7 +230,11 @@ public class WirelessTerminalItem extends Item {
     public static void openFromKey(ServerPlayer player) {
         if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()) return;
         var source = vstorage.wireless.WirelessSource.find(player);
-        if (source == null) { hint(player, "message.vstorage.wireless.no_terminal"); return; }
+        if (source == null) {
+            if (!vstorage.compat.sophisticated.SophisticatedSupport.tryOpenTerminalFromKey(player))
+                hint(player, "message.vstorage.wireless.no_terminal");
+            return;
+        }
         var reach = WirelessReach.resolve(player.level(), source.link(), player);
         if (!reach.connected()) { hint(player, WirelessReach.refusalKey(reach)); return; }
         open(player, source.link(), reach.tier(), source.crafting());

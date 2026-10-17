@@ -82,6 +82,7 @@ final class TerminalHotkeyGameTests {
         else {
             var player = player(helper);
             vstorage.compat.sophisticated.SophisticatedSupport.openTerminalFromKey(player);
+            WirelessTerminalItem.openFromKey(player);
             if (player.containerMenu != player.inventoryMenu) helper.fail("absent backpack mod opened a terminal");
             else helper.succeed();
         }
