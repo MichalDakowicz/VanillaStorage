@@ -90,16 +90,17 @@ public class VSBlockTags extends BlockTagsProvider {
                         key(VSBlocks.TOOL_CABLE.get()),
                         key(VSBlocks.IMPORT_CABLE.get()),
                         key(VSBlocks.EXPORT_CABLE.get()),
-                        key(VSBlocks.STOCK_CABLE.get()));
-
-        // The terminal and the rack are wooden frames and always were mineable by hand; the axe is simply the
-        // fast way.
-        this.tag(BlockTags.MINEABLE_WITH_AXE)
-                .add(
+                        key(VSBlocks.STOCK_CABLE.get()),
+                        // §8 — copper is the shared housing material, including the access/storage blocks
+                        // that used to retain wood-era axe tags. Keep their existing drop requirements.
                         key(VSBlocks.STORAGE_TERMINAL.get()),
                         key(VSBlocks.CRAFTING_TERMINAL.get()),
                         key(VSBlocks.ARMORY_RACK.get()),
-                        key(VSBlocks.BACKPACK_DOCK.get()));
+                        key(VSBlocks.BACKPACK_DOCK.get()),
+                        key(VSBlocks.STORAGE_MONITOR.get()));
+
+        // Emit an empty contribution so regeneration removes every old axe entry without replacing vanilla's.
+        this.tag(BlockTags.MINEABLE_WITH_AXE);
 
         // No `needs_*_tool` tag on any of them: the tier gate exists to pace progression through ore, and
         // these are crafted from materials you already had. Any pickaxe is the correct tool.

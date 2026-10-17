@@ -79,6 +79,7 @@ public final class VSGameTests {
             DeferredRegister.create(Registries.TEST_FUNCTION, VanillaStorage.MOD_ID);
 
     static {
+        TESTS.register("copper_mining_tools", () -> MiningToolGameTests::run);
         TESTS.register("insert_rejects_when_full", () -> VSGameTests::insertRejectsWhenFull);
         TESTS.register("hub_container_names", () -> VSGameTests::hubContainerNames);
         TESTS.register("insert_past_refusing_barrels", () -> VSGameTests::insertPastRefusingBarrels);
