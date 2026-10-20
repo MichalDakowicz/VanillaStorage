@@ -1153,27 +1153,16 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (player == null || !this.stillValid(player)) {
             return;
         }
-        player.setData(VSAttachments.KEEP_LIST.get(), payload.keepList());
+        KeepList next = player.getData(VSAttachments.KEEP_LIST.get()).withTogglesFrom(payload.keepList());
+        player.setData(VSAttachments.KEEP_LIST.get(), next);
         PacketDistributor.sendToPlayer(
-                player, new KeepListPayload(this.containerId, payload.keepList()));
+                player, new KeepListPayload(this.containerId, next));
     }
 
     /**
-     * The pin gesture (§7): marks or unmarks the one stack in the clicked slot.
-     *
-     * <p>This replaced a client-side {@code togglePin(stack.getItem())} sent as a whole new keep list, which is
-     * how the reported bug happened — the click named a stack and the list stored its type, so every diamond sword
-     * was locked along with the one you meant. See {@link vstorage.registry.VSDataComponents#KEPT}.
-     *
-     * <p><b>A stack of a type pinned the old way is converted, not toggled.</b> Toggling would have marked it
-     * while the type pin still held every sibling, so the click would have appeared to do nothing; removing only
-     * the pin would have unlocked the very stack the player just clicked. Removing the type and marking this stack
-     * is what the player was asking for all along, in one click, and it is how the old pins drain away.
-     *
-     * <p>The stack is changed in place rather than replaced with a marked copy, so nothing moves in or out of a
-     * slot and the held Wireless Terminal's locked slot needs no exception (a mark on the terminal is harmless:
-     * Deposit All skips that slot anyway). The change reaches the client through the menu's ordinary slot sync,
-     * which compares components with {@code ItemStack.matches}.
+     * Shift-right-click reserves or releases an inventory position, including an empty refill slot (§7).
+     * The server validates the real menu slot; the reply updates keep preferences rather than the item's NBT.
+     * Old type pins convert into one reserved slot, leaving identical items elsewhere unprotected.
      */
     public void handle(KeepMarkPayload payload) {
         ServerPlayer player = this.serverPlayer();
@@ -1187,24 +1176,12 @@ public class TerminalMenu extends AbstractNetworkMenu {
         // The player's own inventory only, re-checked rather than trusted from the screen, which refuses the
         // gesture elsewhere too: a Crafting Terminal's grid slots are menu slots as well (§4.5), and a kept
         // ingredient is a statement about nobody's pack.
-        if (slot.container != player.getInventory() || !slot.hasItem()) {
+        if (slot.container != player.getInventory()) {
             return;
         }
 
-        ItemStack stack = slot.getItem();
-        KeepList keep = player.getData(VSAttachments.KEEP_LIST.get());
-        if (keep.pins().contains(stack.getItem())) {
-            player.setData(VSAttachments.KEEP_LIST.get(), keep.withoutPin(stack.getItem()));
-            // Re-sent from the next broadcastChanges rather than sent from here, so the shorter list and the
-            // newly marked stack reach the screen in the same pass: the sibling stacks lose their corner in the
-            // same frame this one keeps it.
-            this.sentKeepList = false;
-            vstorage.settings.KeepMarks.mark(stack, slot.getContainerSlot());
-        } else if (KeepList.marked(stack)) {
-            stack.remove(VSDataComponents.KEPT.get());
-        } else {
-            vstorage.settings.KeepMarks.mark(stack, slot.getContainerSlot());
-        }
+        KeepList keep = vstorage.settings.KeepMarks.toggle(player, slot.getContainerSlot());
+        PacketDistributor.sendToPlayer(player, new KeepListPayload(this.containerId, keep));
         slot.setChanged();
     }
 

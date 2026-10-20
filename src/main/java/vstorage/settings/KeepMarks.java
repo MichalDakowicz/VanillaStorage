@@ -13,33 +13,15 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import vstorage.registry.VSDataComponents;
 
 /**
- * Takes the keep mark off a stack the moment it moves (OVERVIEW §7).
+ * Migrates legacy keep components into player-owned slot locks (OVERVIEW §7).
  *
- * <p><b>The mark means "this stack, in this slot", and is only ever true where it was made.</b> It stores the
- * player-inventory index it was set in, and anywhere else — another inventory slot, a chest, the cursor put down
- * somewhere new, the ground, the network — it is stripped. The first version of the per-stack mark travelled with
- * the item, and that was the reason it was asked to stop: a kept sword put in a chest stayed a different item
- * from every other sword, would not stack with its twin, and sat in the terminal as a second row. An item that
- * has left the place it was kept in is not being kept any more, so it goes back to being an ordinary one.
+ * <p><b>New locks never write an item component.</b> Old marks still need a registered reader so existing saves
+ * load safely. A mark in its original player slot reserves that position, then is stripped from the stack.
+ * Stray marks in other slots, item entities and network inserts are stripped without creating reservations.
  *
- * <p>Three doors, because there is no single "an item moved" event:
- * <ul>
- *   <li><b>Every server-side menu</b>, through a {@link ContainerListener}: the player's own inventory menu from
- *       login and respawn, everything opened with {@code openMenu} from {@link PlayerContainerEvent.Open}, and
- *       the terminal's embedded workstation pages, which are never opened that way. A listener fires only when a
- *       slot's contents actually changed, so an idle screen costs nothing (§10) — the alternative, scanning the
- *       inventory on every player tick, would be forty-one lookups a tick to catch an event that happens a few
- *       times a session.</li>
- *   <li><b>Item entities</b>, as they join a level: a thrown stack, a death drop, a cursor dropped outside a
- *       window, and anything an item frame or armour stand gives back when broken.</li>
- *   <li><b>The network itself</b>, in {@code NetworkRouter#insert}: the terminal's deposit gestures take the
- *       cursor straight into the router, and the cursor is not a slot, so no listener ever sees it.</li>
- * </ul>
- *
- * <p><b>Known gap, left rather than chased:</b> a block that hands an item straight back into the inventory —
- * a chiseled bookshelf, a decorated pot — puts it in the first free slot, and if that happens to be the very
- * slot the stack was kept in, the mark survives. It is a coincidence of indices on an item that never left the
- * player's hands for long, and closing it would need a hook into every such block.
+ * <p>Menu listeners piggyback on real slot changes; an initial pass runs only when a menu opens. There is no
+ * player-tick inventory scan. Login, respawn and native container-open events cover normal menus, and embedded
+ * workstation pages install the same listener explicitly. Slot locks themselves persist on the player.
  */
 public final class KeepMarks {
     private KeepMarks() {}
@@ -72,12 +54,27 @@ public final class KeepMarks {
      * harmless on either side of {@code setSynchronizer}.
      */
     public static void watch(AbstractContainerMenu menu) {
+        // Migrate before the initial keep-list snapshot. Later listeners handle old stacks introduced by
+        // a save, command or another container without adding an inventory scan to each player tick (§10).
+        for (Slot slot : menu.slots) strayIn(slot);
         menu.addSlotListener(LISTENER);
     }
 
-    /** The mark for a stack kept in one player-inventory slot. */
+    /** Legacy fixture writer; production lock controls use toggle and never add this component. */
     public static void mark(ItemStack stack, int inventorySlot) {
         stack.set(VSDataComponents.KEPT.get(), inventorySlot);
+    }
+
+    /** New locks live on the player so resource identity and refill matching stay unchanged. */
+    public static vstorage.settings.KeepList toggle(net.minecraft.world.entity.player.Player player, int inventorySlot) {
+        ItemStack stack = player.getInventory().getItem(inventorySlot);
+        var keep = player.getData(vstorage.registry.VSAttachments.KEEP_LIST.get());
+        keep = keep.pins().contains(stack.getItem())
+                ? keep.withoutPin(stack.getItem()).withSlot(inventorySlot, true) : keep.toggleSlot(inventorySlot);
+        stack.remove(VSDataComponents.KEPT.get());
+        player.getInventory().setChanged();
+        player.setData(vstorage.registry.VSAttachments.KEEP_LIST.get(), keep);
+        return keep;
     }
 
     /** The same stack without the mark: the network's and the ground's view of it. */
@@ -88,7 +85,7 @@ public final class KeepMarks {
     }
 
     /**
-     * Strips the mark from a slot's stack unless it is sitting in the inventory slot it was kept in.
+     * Migrates a correctly placed legacy mark, then strips the component from every marked stack.
      *
      * <p><b>Replaced through {@link Slot#set}, never changed in place, and that is load-bearing.</b> A listener
      * runs inside {@code broadcastChanges}, which hands it the same memoised copy it is about to send to the
@@ -103,8 +100,13 @@ public final class KeepMarks {
         if (keptAt == null) {
             return;
         }
-        if (slot.container instanceof Inventory && slot.getContainerSlot() == keptAt) {
-            return;
+        if (slot.container instanceof Inventory inventory && slot.getContainerSlot() == keptAt
+                && inventory.player instanceof net.minecraft.server.level.ServerPlayer player) {
+            var keep = player.getData(vstorage.registry.VSAttachments.KEEP_LIST.get());
+            player.setData(vstorage.registry.VSAttachments.KEEP_LIST.get(), keep.withSlot(keptAt, true));
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                    new vstorage.network.payload.KeepListPayload(player.containerMenu.containerId,
+                            player.getData(vstorage.registry.VSAttachments.KEEP_LIST.get())));
         }
         slot.set(stripped(stack));
     }

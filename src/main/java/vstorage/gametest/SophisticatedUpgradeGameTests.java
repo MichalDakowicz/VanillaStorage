@@ -230,6 +230,7 @@ final class SophisticatedUpgradeGameTests {
         if (player.getInventory().countItem(Items.OAK_PLANKS) != planks + 128
                 || !crafting.getSlots().getFirst().getItem().isEmpty())
             helper.fail("backpack shift-double-click must craft remaining materials");
+        BackpackDepositGameTests.run(helper, player, menu, crafting, chest, storageLink);
         recipeTransfer(helper, player, menu, crafting, chest, storageLink);
         equipmentAndKeepList(helper, player, menu, crafting);
         workstation(helper, player, menu, crafting, chest, storageLink);

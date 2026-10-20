@@ -31,6 +31,9 @@ public final class SophisticatedClientHooks {
             UpgradeGuiManager.registerTab(SophisticatedHooks.CONTAINER_TYPE, BackpackTerminalTab::new);
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onScreenOpened);
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onShiftClick);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onDepositKey);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onDepositRelease);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SophisticatedClientHooks::onDrawLocks);
         });
     }
 
@@ -42,7 +45,39 @@ public final class SophisticatedClientHooks {
      * opens, and a single shot forces a full relaunch to see the other case. Several lets one session compare
      * an occupied slot with an empty one, which is the comparison that actually settles this.
      */
+    private static void onDepositKey(net.neoforged.neoforge.client.event.ScreenEvent.KeyPressed.Pre event) {
+        if (!(event.getScreen() instanceof StorageScreenBase<?> screen)) return;
+        for (var child : screen.getUpgradeSettingsControl().children()) {
+            if (child instanceof BackpackTerminalTab tab && tab.quickDeposit(event.getKeyEvent())) {
+                event.setCanceled(true);
+                return;
+            }
+        }
+    }
+
+    private static void onDepositRelease(net.neoforged.neoforge.client.event.ScreenEvent.KeyReleased.Pre event) {
+        if (event.getScreen() instanceof StorageScreenBase<?> screen)
+            screen.getUpgradeSettingsControl().children().forEach(child -> {
+                if (child instanceof BackpackTerminalTab tab) tab.releaseDeposit(event.getKeyEvent());
+            });
+    }
+
     private static int probesLeft = 5;
+
+    private static void onDrawLocks(net.neoforged.neoforge.client.event.ScreenEvent.Render.Post event) {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player == null || !(event.getScreen() instanceof StorageScreenBase<?> screen)
+                || screen.getUpgradeSettingsControl().children().stream()
+                        .noneMatch(child -> child instanceof BackpackTerminalTab tab && tab.terminalOpen())) return;
+        var keep = vstorage.client.BackpackStripView.keepList();
+        for (var slot : screen.getMenu().slots) {
+            if (slot.container == player.getInventory() && slot.isActive() && keep.lockedSlots().contains(slot.getContainerSlot())) {
+                int x = screen.getLeftPos() + slot.x;
+                int y = screen.getTopPos() + slot.y;
+                event.getGuiGraphics().fill(x + 13, y - 1, x + 17, y + 3, 0xFFE0A030);
+            }
+        }
+    }
 
     private static int quickMoveProbesLeft = 12;
 
@@ -72,6 +107,20 @@ public final class SophisticatedClientHooks {
 
     private static void onShiftClick(net.neoforged.neoforge.client.event.ScreenEvent.MouseButtonPressed.Pre event) {
         var click = event.getMouseButtonEvent();
+        if (click.button() == 1 && click.hasShiftDown() && event.getScreen() instanceof StorageScreenBase<?> screen) {
+            var player = net.minecraft.client.Minecraft.getInstance().player;
+            if (player != null && screen.getUpgradeSettingsControl().children().stream()
+                    .anyMatch(child -> child instanceof BackpackTerminalTab tab && tab.terminalOpen())) {
+                for (var slot : screen.getMenu().slots) {
+                    if (slot.container == player.getInventory() && screen.isMouseOverSlot(slot, click.x(), click.y())) {
+                        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                                new vstorage.network.payload.KeepMarkPayload(screen.getMenu().containerId, slot.index));
+                        event.setCanceled(true);
+                        return;
+                    }
+                }
+            }
+        }
         if (!vstorage.config.VSConfig.CLIENT.backpackShiftClickToNetwork.get() || click.button() != 0
                 || !click.hasShiftDown() || click.hasControlDown()
                 || !(event.getScreen() instanceof StorageScreenBase<?> screen)) return;

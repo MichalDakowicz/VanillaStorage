@@ -33,10 +33,19 @@ public final class VSTooltips {
 
     private static void onItemTooltip(ItemTooltipEvent event) {
         ItemStack stack = event.getItemStack();
-        // §7 — on any item, not only ours, and before the namespace check below for that reason. The keep mark
-        // is the one piece of this mod's state that rides on a vanilla item, and without a line saying so a kept
-        // sword that refuses to stack with its twin, or sits in the terminal as a second row, is a mystery.
-        if (KeepList.marked(stack)) {
+        // §7 — the hovered inventory position owns its lock; the displayed item's components stay unchanged.
+        var player = Minecraft.getInstance().player;
+        var screen = Minecraft.getInstance().gui.screen();
+        var container = screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> inventory
+                ? inventory : null;
+        var hovered = container == null ? null : container.getHoveredSlot();
+        KeepList keep = screen instanceof vstorage.client.screen.TerminalScreen terminal ? terminal.getMenu().keepList()
+                : player != null && container != null && vstorage.compat.sophisticated.SophisticatedSupport.ownsTerminal(player,
+                        container.getMenu().containerId) ? BackpackStripView.keepList() : KeepList.DEFAULT;
+        boolean lockedSlot = player != null && hovered != null && hovered.container == player.getInventory()
+                && keep.lockedSlots().contains(hovered.getContainerSlot())
+                && ItemStack.isSameItemSameComponents(hovered.getItem(), stack);
+        if (KeepList.marked(stack) || lockedSlot) {
             event.getToolTip().add(Component.translatable("tooltip.vstorage.kept").withStyle(ChatFormatting.GOLD));
         }
         Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());

@@ -1,5 +1,26 @@
 # Minecraft 26.2 / NeoForge 26.2.0.63 — API notes
 
+## Refill-safe slot locks and quick-deposit keys (Portion 16)
+
+Verified patched `InputConstants.isKeyDown(Window, int)` and `KeyMapping.getKey()`: sample raw KEYSYM state on
+screen/tab creation instead of GUI-context `KeyMapping.isDown`. `KeyEvent` does not carry PRESS/REPEAT action,
+so a game-free release/press latch blocks held-on-open and repeated presses. `ScreenEvent.KeyPressed.Pre` and
+`KeyReleased.Pre` expose `getKeyEvent()` and reach the native backpack even when its own widgets own focus.
+
+Verified upstream Sophisticated Backpacks `26.2` RefillUpgradeWrapper and installed 26.2-3.25.92.2105 signatures:
+the constructor takes `(IStorageWrapper, ItemStack, Consumer<ItemStack>)`; `getFilterLogic()` supports exact
+component matching, and `tick(Entity, Level, BlockPos)` refills through the player's item capability. Its ANY
+target counts exact ItemResource matches. A keep component changes that resource; a player-owned slot lock does
+not. The installed integration test uses that real wrapper/filter/tick path.
+
+Backpack dump inserts into the actual InventoryHandler and extracts from PlayerInventoryWrapper in the same
+NeoForge transaction. Native capacity/slot rules apply and no network link is needed. Source slots come only
+from the open menu's real player inventory and must allow pickup, preserving the owner backpack and binding
+constraints. The client chooses the existing B/S inventory destination; server validates and applies keep rules.
+
+The optional `locked_slots` KeepList field is persisted on the existing copy-on-death attachment. Legacy `kept`
+components remain registered only for loading/migration, then are stripped. Keep-list packet version is 10.
+
 ## Shift-crafting output limits (Portion 15)
 
 Verified upstream Core `CraftingUpgradeContainer` and `StorageContainerMenuBase` on branch `26.2`, and

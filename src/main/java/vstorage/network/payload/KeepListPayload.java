@@ -15,7 +15,7 @@ import vstorage.settings.KeepList;
  * than from what it hoped it stored. One record, one packet, both ways.
  *
  * @param containerId the terminal menu this belongs to
- * @param keepList    the whole list, never a delta: it is four fields and a handful of items
+ * @param keepList    complete server view; client toggle edits preserve server-owned pins and slot locks
  */
 public record KeepListPayload(int containerId, KeepList keepList) implements CustomPacketPayload {
 

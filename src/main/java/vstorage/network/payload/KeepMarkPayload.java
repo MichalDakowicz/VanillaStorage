@@ -7,22 +7,14 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import vstorage.VanillaStorage;
 
 /**
- * "Keep this stack" or "stop keeping it", client to server (OVERVIEW §7).
+ * Toggles a player-owned inventory-slot reservation (OVERVIEW §7).
  *
- * <p>A slot rather than an item, because the thing being kept is now the stack in that slot and not its type —
- * see {@code VSDataComponents#KEPT} for the bug that changed it. The pin gesture used to ride on
- * {@link KeepListPayload}, and could, because a type pin was a field of the player's list; a mark is a change to
- * an item in the player's inventory, so the server has to find that item itself.
+ * <p>The server checks the actual open terminal/backpack, slot bounds and player-inventory ownership. Empty
+ * slots are valid reservations for supplies that have run out. The reply is KeepListPayload, not item data:
+ * locking a firework must leave its components identical to the backpack's refill filter.
  *
- * <p>Its own payload rather than another {@code TerminalActionPayload} action, because that record's fields
- * are a resource and an amount, and carrying a slot index in {@code amount} would be a field that means two
- * things depending on a third.
- *
- * <p>Nothing here is trusted: the server re-checks that the slot exists in the open menu, that it shows the
- * player's own inventory, and that it holds something. The client asks; the menu decides.
- *
- * @param containerId the terminal menu this belongs to
- * @param slot        the menu slot index clicked, as {@code Slot#index}
+ * @param containerId the open terminal or backpack menu
+ * @param slot the clicked menu slot index; converted to a player-inventory position by the server
  */
 public record KeepMarkPayload(int containerId, int slot) implements CustomPacketPayload {
 
