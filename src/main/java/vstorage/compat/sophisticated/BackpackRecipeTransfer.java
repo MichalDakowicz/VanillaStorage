@@ -16,7 +16,7 @@ import vstorage.wireless.WirelessReach;
 /**
  * Fills Core's persistent crafting slots from grid, unlocked backpack/player slots and network (§9.1, §9.3).
  * A complete set is staged before any input is replaced. Failed sets return borrowed items; old ingredients
- * remain held until the new grid commits, then go to inventory, network or floor in that order (§5.6).
+ * remain held until the new grid commits, then go to network, inventory or floor in that order (§5.6).
  */
 public final class BackpackRecipeTransfer {
     private BackpackRecipeTransfer() {}
@@ -73,7 +73,7 @@ public final class BackpackRecipeTransfer {
         if (completed == 0) return;
         // Switching away from an inline station returns its real inputs before committing the crafting page.
         var page = crafting.workstations(owner);
-        if (page != null) page.closeStationPage(player);
+        if (page != null) page.closeStationPageForSwitch(player);
         for (int i = 0; i < 9; i++) crafting.getSlots().get(i).set(prepared.get(i));
         for (var stack : remaining) returnStack(player, level, data, reach.network(), stack);
         var recipeId = net.minecraft.resources.Identifier.tryParse(payload.recipe());
@@ -119,10 +119,6 @@ public final class BackpackRecipeTransfer {
 
     private static void returnStack(ServerPlayer player, ServerLevel level, NetworkGraphData data, int network,
             ItemStack stack) {
-        if (stack.isEmpty() || player.getInventory().add(stack)) return;
-        var inserted = NetworkRouter.insert(level, data, network, ItemResource.of(stack), stack.getCount(), false, false);
-        stack.shrink(inserted.moved() + inserted.voided());
-        // A full inventory and refusing network leave no container for this already-owned remainder (§5.6).
-        if (!stack.isEmpty()) player.drop(stack, false);
+        vstorage.menu.DisplacedInputs.returnStack(player, level, data, network, stack);
     }
 }

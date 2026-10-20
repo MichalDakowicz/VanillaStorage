@@ -1084,6 +1084,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
             case WITHDRAW_TO_INVENTORY -> this.withdraw(player, level, data, payload, true);
             case CLEAR_GRID -> this.clearGrid(player, level, data);
             case REFILL_GRID -> this.refillGrid(player, level, data);
+            case CRAFT_MAX -> {
+                if (payload.containerId() == this.containerId && this.crafting != null && this.inlineStation == null
+                        && this.getCarried().isEmpty()) this.crafting.craftBulk(level, data, this.network(), true);
+            }
         }
     }
 
@@ -1329,7 +1333,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
                             this.containerId,
                             vstorage.station.StationLinks.listOn(level, data, this.network())));
             case OPEN -> this.openStation(player, level, data, BlockPos.of(payload.station()));
-            case CRAFTING -> this.closeInlineStation(player);
+            case CRAFTING -> this.closeStationPageForSwitch(player);
         }
     }
 
@@ -1360,7 +1364,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
             AbstractContainerMenu stationMenu = adopted.provider().createMenu(
                     this.containerId, player.getInventory(), player);
             if (stationMenu != null && supportsInlineStation(stationMenu)) {
-                this.closeInlineStation(player);
+                this.closeStationPageForSwitch(player);
                 this.inlineStation = stationMenu;
                 this.inlineStationPos = station.asLong();
                 this.inlineLinkPos = adopted.link().asLong();
@@ -1392,7 +1396,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
 
         // Native fallback closes this terminal. Release an inline session first, before its reach grant.
-        this.closeInlineStation(player);
+        this.closeStationPageForSwitch(player);
 
         // §4.10 — the reach grant has to happen before the menu opens, because a vanilla station menu checks
         // the distance on its very first tick and would shut itself. It also has to be able to refuse: the
@@ -1444,6 +1448,15 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     /** Releases station inputs through its native removed handler while leaving the host's cursor alone. */
     public void closeStationPage(ServerPlayer player) {
+        this.closeInlineStation(player);
+    }
+
+    /** A successful recipe/page switch returns real manual inputs before native cleanup can give them away. */
+    public void closeStationPageForSwitch(ServerPlayer player) {
+        var level = this.serverLevel();
+        var data = this.data();
+        if (this.inlineStation != null && level != null && data != null)
+            DisplacedInputs.returnStation(player, level, data, this.network(), this.inlineStation);
         this.closeInlineStation(player);
     }
 
@@ -1604,7 +1617,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (this.inlineStation == null) {
             return;
         }
-        this.inlineStation.setCarried(this.getCarried());
+        AbstractContainerMenu station = this.inlineStation;
+        ServerLevel stationLevel = this.serverLevel();
+        BlockPos stationPos = BlockPos.of(this.inlineStationPos);
+        var before = stationLevel == null ? null : stationLevel.getBlockState(stationPos);
+        station.setCarried(this.getCarried());
         if (player instanceof ServerPlayer serverPlayer
                 && this.inlineStation instanceof net.minecraft.world.inventory.AbstractFurnaceMenu
                 && slot == 2 && this.inlineStation.getSlot(2).hasItem()) {
@@ -1613,10 +1630,20 @@ public class TerminalMenu extends AbstractNetworkMenu {
             if (open != null && level != null) vstorage.station.StationXp.send(serverPlayer,
                     NetworkGraphData.get(level), open.linkPos());
         }
-        this.inlineStation.clicked(slot, button, input, player);
-        this.setCarried(this.inlineStation.getCarried());
+        station.clicked(slot, button, input, player);
+        this.setCarried(station.getCarried());
+        // Anvil wear is the native operation's own block replacement, not a different workstation (§4.10).
+        // The old exact-block guard closed the page as soon as an anvil chipped. Accept only the damage
+        // successor produced during this click; arbitrary replacement and final break still invalidate it.
+        if (this.inlineStation == station && station instanceof net.minecraft.world.inventory.AnvilMenu
+                && before != null && before.getBlock() == this.inlineBlock
+                && before.is(net.minecraft.tags.BlockTags.ANVIL)) {
+            var damaged = net.minecraft.world.level.block.AnvilBlock.damage(before);
+            if (damaged != null && stationLevel.getBlockState(stationPos).equals(damaged))
+                this.inlineBlock = damaged.getBlock();
+        }
         if (player instanceof ServerPlayer) {
-            this.inlineStation.broadcastChanges();
+            station.broadcastChanges();
             this.broadcastChanges();
         }
     }
@@ -1894,11 +1921,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return ItemStack.EMPTY;
         }
 
-        // §4.5 — shift-clicking the result crafts to the limit of the materials. Handled before the deposit
+        // §4.5 — shift-clicking the result crafts one output stack. Handled before the deposit
         // path below, and it has to be: depositing a result slot would hand the network a crafted item without
         // consuming a single ingredient.
         if (this.crafting != null && this.crafting.isResultSlot(slotIndex)) {
-            this.crafting.craftAll(level, data, this.network());
+            this.crafting.craftBulk(level, data, this.network(), false);
             return ItemStack.EMPTY;
         }
 

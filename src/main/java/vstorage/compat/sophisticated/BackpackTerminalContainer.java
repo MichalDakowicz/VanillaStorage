@@ -31,6 +31,8 @@ public class BackpackTerminalContainer extends CraftingUpgradeContainer {
 
     private static final String COLUMNS = "columns";
     private static final String ROWS = "rows";
+    private static final String CRAFT_MAX = "craftMax";
+    private boolean maximumCraft;
     private @org.jspecify.annotations.Nullable BackpackWorkstationMenu workstations;
 
     public BackpackTerminalContainer(
@@ -70,6 +72,34 @@ public class BackpackTerminalContainer extends CraftingUpgradeContainer {
         super.handlePacket(tag);
         tag.getInt(COLUMNS).ifPresent(columns -> this.getUpgradeWrapper().setColumns(columns));
         tag.getInt(ROWS).ifPresent(rows -> this.getUpgradeWrapper().setRows(rows));
+        if (tag.getBoolean(CRAFT_MAX).orElse(false) && this.getPlayer() instanceof ServerPlayer player
+                && player.containerMenu instanceof net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase<?> owner
+                && this.isOpen() && owner.stillValid(player) && owner.getCarried().isEmpty()
+                && (this.workstations == null || this.workstations.inlineStation() == null)) {
+            this.maximumCraft = true;
+            try {
+                owner.clicked(this.getSlots().get(9).index, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE, player);
+                owner.broadcastChanges();
+            } finally {
+                this.maximumCraft = false;
+            }
+        }
+    }
+
+    /** Keep Core's native consumption, destination preference, remainders and refill path. */
+    @Override
+    public int getRepeatedQuickMoveLimit(Slot slot, ItemStack transferredStack) {
+        if (slot == this.getSlots().get(9)) return Math.max(1, vstorage.crafting.ShiftCrafting.limit(
+                transferredStack.getCount(), transferredStack.getMaxStackSize(), this.maximumCraft));
+        return super.getRepeatedQuickMoveLimit(slot, transferredStack);
+    }
+
+    public void craftMaximum() {
+        this.sendDataToServer(() -> {
+            var tag = new CompoundTag();
+            tag.putBoolean(CRAFT_MAX, true);
+            return tag;
+        });
     }
 
     @Override

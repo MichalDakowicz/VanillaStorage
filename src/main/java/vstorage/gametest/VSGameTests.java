@@ -103,6 +103,8 @@ public final class VSGameTests {
         TESTS.register("workstation_planner_gates", () -> VSGameTests::workstationPlannerGates);
         TESTS.register("autocraft_without_grid_items", () -> VSGameTests::autocraftWithoutGridItems);
         TESTS.register("crafting_transfer_replaces_grid", () -> VSGameTests::craftingTransferReplacesGrid);
+        TESTS.register("crafting_shift_amounts", () -> VSGameTests::craftingShiftAmounts);
+        TESTS.register("recipe_switch_returns", () -> VSGameTests::recipeSwitchReturns);
         TESTS.register("crafting_close_is_server_owned", () -> VSGameTests::craftingCloseIsServerOwned);
         TESTS.register("autocraft_pin_is_session_scoped", () -> VSGameTests::autocraftPinIsSessionScoped);
         TESTS.register("workstation_instant_steps", () -> VSGameTests::workstationInstantSteps);
@@ -176,6 +178,103 @@ public final class VSGameTests {
             helper.fail("output pins did not survive resync or leaked into a reopened terminal");
             return;
         }
+        helper.succeed();
+    }
+
+    /** Displaced inputs belong to network first, including partial refusals and component-bearing stacks. */
+    private static void recipeSwitchReturns(GameTestHelper helper) {
+        var network = buildNetwork(helper, CRAFT_CHEST);
+        helper.setBlock(CRAFT_BENCH, VSBlocks.CRAFTING_TERMINAL.get());
+        helper.setBlock(CRAFT_LINK, VSBlocks.TOOL_LINK.get());
+        helper.setBlock(CRAFT_STATION, Blocks.STONECUTTER);
+        network.data().flushPendingUpdates();
+        var player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        discardMockPackets(player);
+        var terminal = helper.absolutePos(CRAFT_BENCH);
+        var stationPos = helper.absolutePos(CRAFT_STATION);
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(terminal));
+        var menu = new TerminalMenu(3, player.getInventory(), terminal, TerminalLayout.DEFAULT,
+                true, false, null, true);
+        player.containerMenu = menu;
+        var chest = (net.minecraft.world.Container) helper.getLevel().getBlockEntity(helper.absolutePos(CRAFT_CHEST));
+        chest.setItem(0, new ItemStack(Items.OAK_LOG));
+        reindex(helper, network);
+        menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.OPEN, stationPos.asLong()));
+        var station = menu.inlineStation();
+        station.getSlot(0).set(new ItemStack(Items.STONE, 3));
+        station.clickMenuButton(player, 0);
+        var wanted = new java.util.ArrayList<ItemResource>(java.util.Collections.nCopies(9, ItemResource.EMPTY));
+        wanted.set(0, ItemResource.of(Items.DIAMOND));
+        menu.handle(new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        if (menu.inlineStation() != station || station.getSlot(0).getItem().getCount() != 3)
+            { helper.fail("failed recipe switch displaced workstation inputs"); return; }
+        wanted.set(0, ItemResource.of(Items.OAK_LOG));
+        menu.handle(new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        if (menu.inlineStation() != null || chest.countItem(Items.STONE) != 3
+                || player.getInventory().countItem(Items.STONE) != 0
+                || chest.countItem(Items.STONE_SLAB) != 0)
+            { helper.fail("successful switch did not return only real inputs to network"); return; }
+        menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.OPEN, stationPos.asLong()));
+        menu.inlineStation().getSlot(0).set(new ItemStack(Items.STONE, 2));
+        menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0));
+        if (chest.countItem(Items.STONE) != 5 || player.getInventory().countItem(Items.STONE) != 0)
+            { helper.fail("page switch returned manual inputs to inventory before network"); return; }
+
+        var named = new ItemStack(Items.DIAMOND, 5);
+        named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("displaced input"));
+        for (int i = 0; i < chest.getContainerSize(); i++) chest.setItem(i, new ItemStack(Items.STONE, 64));
+        chest.setItem(0, named.copyWithCount(62));
+        for (int i = 0; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+        player.getInventory().setItem(9, named.copyWithCount(63));
+        reindex(helper, network);
+        vstorage.menu.DisplacedInputs.returnStack(player, helper.getLevel(), network.data(), network.id(), named.copy());
+        int dropped = helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(terminal).inflate(4)).stream()
+                .filter(entity -> ItemStack.isSameItemSameComponents(entity.getItem(), named))
+                .mapToInt(entity -> entity.getItem().getCount()).sum();
+        if (chest.getItem(0).getCount() != 64 || player.getInventory().getItem(9).getCount() != 64 || dropped != 2)
+            { helper.fail("partial network/inventory refusal lost or duplicated component-bearing inputs"); return; }
+        vstorage.menu.DisplacedInputs.returnStack(player, helper.getLevel(), network.data(), network.id(), named.copyWithCount(1));
+        player.setGameMode(GameType.CREATIVE);
+        vstorage.menu.DisplacedInputs.returnStack(player, helper.getLevel(), network.data(), network.id(), named.copyWithCount(1));
+        dropped = helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(terminal).inflate(4)).stream()
+                .filter(entity -> ItemStack.isSameItemSameComponents(entity.getItem(), named))
+                .mapToInt(entity -> entity.getItem().getCount()).sum();
+        if (dropped != 4)
+            { helper.fail("full network/inventory refusal lost inputs in Survival or Creative"); return; }
+        helper.succeed();
+    }
+
+    /** Four-output recipes exposed the old per-recipe rather than per-output stack limit. */
+    private static void craftingShiftAmounts(GameTestHelper helper) {
+        Network network = buildNetwork(helper, CRAFT_CHEST);
+        BlockPos terminalAt = new BlockPos(1, 1, 2);
+        helper.setBlock(terminalAt, VSBlocks.CRAFTING_TERMINAL.get());
+        network.data().flushPendingUpdates();
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        discardMockPackets(player);
+        BlockPos absolute = helper.absolutePos(terminalAt);
+        player.setPos(absolute.getX() + 0.5, absolute.getY() + 1, absolute.getZ() + 0.5);
+        TerminalMenu menu = new TerminalMenu(2, player.getInventory(), absolute,
+                TerminalLayout.DEFAULT, true, false, null, true);
+        player.containerMenu = menu;
+        menu.slots.stream().filter(slot -> menu.isCraftInputSlot(slot.index)).findFirst().orElseThrow()
+                .set(new ItemStack(Items.OAK_LOG, 32));
+        menu.broadcastChanges();
+        var output = menu.slots.stream().filter(net.minecraft.world.inventory.ResultSlot.class::isInstance)
+                .findFirst().orElseThrow();
+        menu.clicked(output.index, 0, ContainerInput.QUICK_MOVE, player);
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != 64)
+            { helper.fail("single shift-click must craft one output stack"); return; }
+        menu.handle(new TerminalActionPayload(menu.containerId, TerminalActionPayload.Action.CRAFT_MAX,
+                ItemResource.EMPTY, 0, false));
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != 128)
+            { helper.fail("shift-double-click must craft remaining materials"); return; }
         helper.succeed();
     }
 
@@ -631,7 +730,54 @@ public final class VSGameTests {
         if (player.containerMenu != menu || menu.inlineStation() != null || !menu.getCarried().is(Items.IRON_PICKAXE)) {
             helper.fail("closing inline anvil lost cursor or terminal"); return;
         }
+        anvilDamage(helper, menu, player, station, easyAnvils);
         helper.succeed();
+    }
+
+    /** Creative never damages an anvil; force the Survival damage roll while taking a repaired item. */
+    static void anvilDamage(GameTestHelper helper, TerminalMenu menu, ServerPlayer player,
+            BlockPos station, boolean easyAnvils) {
+        player.setGameMode(GameType.SURVIVAL);
+        player.giveExperienceLevels(100);
+        for (String stage : new String[] {"anvil", "damaged_anvil"}) {
+            menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0));
+            var block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(easyAnvils
+                    ? "easyanvils:minecraft/" + stage : "minecraft:" + stage));
+            helper.getLevel().setBlock(station, block.defaultBlockState(), 3);
+            menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.OPEN, station.asLong()));
+            var pickaxe = new ItemStack(Items.IRON_PICKAXE);
+            pickaxe.setDamageValue(40);
+            menu.setCarried(pickaxe);
+            menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                    0, 0, ContainerInput.PICKUP));
+            menu.setCarried(new ItemStack(Items.IRON_INGOT, 2));
+            menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                    1, 0, ContainerInput.PICKUP));
+            long seed = 0;
+            for (; seed < 100000; seed++) {
+                player.getRandom().setSeed(seed);
+                if (player.getRandom().nextFloat() < 0.001F) break;
+            }
+            player.getRandom().setSeed(seed);
+            menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                    2, 0, ContainerInput.PICKUP));
+            if (!menu.getCarried().is(Items.IRON_PICKAXE) || menu.getCarried().getDamageValue() != 0)
+                { helper.fail("anvil damage lost repaired item for " + stage + ": " + menu.getCarried()); return; }
+            boolean broken = stage.equals("damaged_anvil");
+            if (broken ? !helper.getLevel().getBlockState(station).isAir()
+                    : helper.getLevel().getBlockState(station).getBlock() == block)
+                { helper.fail("forced anvil damage roll did not change " + stage); return; }
+            for (int tick = 0; tick < 20; tick++) menu.broadcastChanges();
+            if (!menu.getCarried().is(Items.IRON_PICKAXE))
+                { helper.fail("anvil damage validation lost repaired cursor"); return; }
+            if (!broken && menu.inlineStation() == null)
+                { helper.fail("chipping prematurely closed still usable anvil"); return; }
+            if (broken && menu.inlineStation() != null)
+                { helper.fail("broken anvil kept accepting actions"); return; }
+            menu.setCarried(ItemStack.EMPTY);
+        }
     }
 
     /** Native grinding preserves preview inputs, pays XP once and still respects manual/automation refusals. */

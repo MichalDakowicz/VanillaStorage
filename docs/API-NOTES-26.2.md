@@ -1,5 +1,37 @@
 # Minecraft 26.2 / NeoForge 26.2.0.63 — API notes
 
+## Shift-crafting output limits (Portion 15)
+
+Verified upstream Core `CraftingUpgradeContainer` and `StorageContainerMenuBase` on branch `26.2`, and
+`javap` on installed Core `26.2-1.4.102.2285`: `getRepeatedQuickMoveLimit(Slot, ItemStack)` returns a number
+of recipe runs, including the first quick move. A positive value bounds the native loop even when refill is
+disabled; zero selects its fallback repeat loop. The transferred stack carries the count of one recipe's
+output. Our subclass divides the output's stack size by that count for one-stack shift-clicks. Its transient
+maximum flag is set only around a validated server-side native click; Core retains all consumption and routing.
+
+## Anvil wear during inline result take (Portion 15)
+
+Verified patched `AnvilMenu#onTake` and Easy Anvils `26.2.x` `AnvilMenuMixin` /
+`ItemInteractionHandler#onTakeAnvilOutputItemStack`: both damage the world block synchronously during result
+take, using `AnvilBlock.damage(BlockState)`; final damage removes the block. Easy Anvils replaces that callback
+and can exempt rename-only operations from wear, so the regression repairs damaged gear in Survival instead.
+`Player#getRandom().setSeed(long)` controls the damage roll; spending levels does not consume this RNG.
+The host accepts only the exact `AnvilBlock.damage` successor observed during the click, not arbitrary anvil
+replacement between ticks. Vanilla and profile Easy Anvils are exercised with the same deterministic test.
+
+## Explicit inventory insertion for displaced inputs (Portion 15)
+
+Verified NeoForge 26.2.0.63 `PlayerInventoryWrapper` source: `of(Player)` wraps the player's inventory, and
+`insert(ItemResource, int, TransactionContext)` returns an accepted count. Unlike `Inventory.add`, this lets
+the return path retain a partial refusal and preserves overflow even in Creative. Routing uses the existing
+`NetworkRouter.insert(..., false, false)` overload to disable configured void overflow for automatic returns.
+The manual-workspace whitelist excludes chest/furnace/brewing inventories; input slots must accept their
+current stack, which excludes generated result slots before any native cleanup runs.
+
+`runGameTestServer` takes one test pattern: a comma-separated value is treated as one unmatched pattern and
+can leave only Minecraft's built-in test running. Validate the reported test count; full Portion 15 suites
+contain 34 required tests (33 mod tests plus the built-in).
+
 Everything here was read out of the decompiled sources produced by ModDevGradle
 (`build/moddev/artifacts/minecraft-patched-26.2.0.63-sources.jar` and the NeoForge sources jar in
 the Gradle cache), not from memory. 26.x renamed and restructured a lot relative to 1.21.x, so

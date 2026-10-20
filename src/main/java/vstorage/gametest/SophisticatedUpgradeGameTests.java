@@ -219,16 +219,38 @@ final class SophisticatedUpgradeGameTests {
                     + ", result=" + crafting.getSlots().get(9).getItem());
             return;
         }
+        crafting.getSlots().getFirst().set(new ItemStack(Items.OAK_LOG, 32));
+        menu.broadcastChanges();
+        menu.clicked(crafting.getSlots().get(9).index, 0, ContainerInput.QUICK_MOVE, player);
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != planks + 64)
+            helper.fail("backpack single shift-click must craft one output stack");
+        var maximum = new net.minecraft.nbt.CompoundTag();
+        maximum.putBoolean("craftMax", true);
+        crafting.handlePacket(maximum);
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != planks + 128
+                || !crafting.getSlots().getFirst().getItem().isEmpty())
+            helper.fail("backpack shift-double-click must craft remaining materials");
         recipeTransfer(helper, player, menu, crafting, chest, storageLink);
         equipmentAndKeepList(helper, player, menu, crafting);
         workstation(helper, player, menu, crafting, chest, storageLink);
         playerSlotDeposit(helper, player, menu, crafting, chest, storageLink, link);
         fullTerminalSwap(helper, player, menu, crafting, link);
-        for (String tier : new String[] {"backpack", "iron_backpack", "gold_backpack", "diamond_backpack", "netherite_backpack"}) {
+        for (String tier : new String[] {"backpack", "copper_backpack", "iron_backpack", "gold_backpack", "diamond_backpack", "netherite_backpack"}) {
             var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(
                     Identifier.fromNamespaceAndPath("sophisticatedbackpacks", tier)));
             var outcome = vstorage.salvage.SalvageResolver.resolve(level, stack, vstorage.salvage.SalvageResolver.Mode.UNCRAFT, false);
             if (!outcome.allowed() || !outcome.productive()) helper.fail("backpack uncraft chain missing or empty for " + tier);
+            if (tier.equals("copper_backpack")) {
+                var base = BuiltInRegistries.ITEM.getValue(
+                        Identifier.fromNamespaceAndPath("sophisticatedbackpacks", "backpack"));
+                if (outcome.successor().size() != 1 || !outcome.successor().getFirst().resource().is(base)
+                        || outcome.yields().stream().noneMatch(yield -> yield.resource().is(Items.COPPER_INGOT)
+                                && yield.amount() > 0 && yield.amount() <= 8))
+                    helper.fail("copper backpack must step down to leather and return copper materials");
+                if (vstorage.salvage.SalvageResolver.resolve(level, stack,
+                        vstorage.salvage.SalvageResolver.Mode.UNCRAFT, true).allowed())
+                    helper.fail("copper backpack uncraft must remain manual-only");
+            }
         }
         backpackUncraftContents(helper, player, chest, storageLink, link);
         linkedBackpackUncraftRefused(helper);
@@ -505,11 +527,19 @@ final class SophisticatedUpgradeGameTests {
         }
         if (player.getInventory().getItem(0).isEmpty() || !ItemStack.matches(menu.getCarried(), result))
             helper.fail("workstation payload bypassed the backpack's locked owner slot");
-        page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
-                vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0L));
-        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 2
+        var wanted = new java.util.ArrayList<ItemResource>(java.util.Collections.nCopies(9, ItemResource.EMPTY));
+        wanted.set(0, ItemResource.of(Items.DIAMOND));
+        SophisticatedSupport.handleRecipeTransfer(player,
+                new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        if (page.inlineStation() != station || station.getSlot(0).getItem().getCount() != 2)
+            helper.fail("failed backpack recipe switch displaced workstation inputs");
+        wanted.set(0, ItemResource.of(Items.STONE));
+        SophisticatedSupport.handleRecipeTransfer(player,
+                new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 0
+                || chest.countItem(Items.STONE) != 3
                 || !ItemStack.matches(menu.getCarried(), result) || player.containerMenu != menu)
-            helper.fail("leaving a workstation lost inputs, cursor or the backpack menu");
+            helper.fail("recipe switch did not return workstation inputs to network or preserve backpack cursor");
         page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
                 vstorage.network.payload.StationActionPayload.Action.OPEN, stationPos));
         menu.setCarried(new ItemStack(Items.STONE));
@@ -517,9 +547,13 @@ final class SophisticatedUpgradeGameTests {
                 ContainerInput.PICKUP));
         helper.setBlock(new BlockPos(1, 1, 3), Blocks.AIR);
         for (int tick = 0; tick < 20; tick++) page.tickInlineStation();
-        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 3)
+        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 1)
             helper.fail("broken workstation page did not close and return its input");
         furnaceXp(helper, player, menu, crafting, stationPos);
+        VSGameTests.anvilDamage(helper, page, player, BlockPos.of(stationPos),
+                net.neoforged.fml.ModList.get().isLoaded("easyanvils"));
+        if (player.containerMenu != menu || !menu.getCarried().isEmpty())
+            helper.fail("anvil wear changed backpack host or left an unexpected cursor");
         crafting.setIsOpen(false);
         if (SophisticatedSupport.workstationMenu(player, menu.containerId).isPresent())
             helper.fail("a closed backpack tab accepted workstation actions");
@@ -547,7 +581,8 @@ final class SophisticatedUpgradeGameTests {
         if (chest.getItem(0).getCount() != 8 || !crafting.getSlots().get(8).getItem().is(Items.DIRT))
             helper.fail("stale JEI transfer changed backpack inputs or network items");
         SophisticatedSupport.handleRecipeTransfer(player, transfer);
-        if (chest.getItem(0).getCount() != 4 || player.getInventory().countItem(Items.DIRT) != 2
+        if (chest.getItem(0).getCount() != 4 || player.getInventory().countItem(Items.DIRT) != 0
+                || chest.countItem(Items.DIRT) != 2
                 || !crafting.getSlots().get(8).getItem().isEmpty()
                 || !crafting.getSlots().get(9).getItem().is(Items.CRAFTING_TABLE))
             helper.fail("JEI network transfer did not replace old inputs and resolve a shaped recipe");
