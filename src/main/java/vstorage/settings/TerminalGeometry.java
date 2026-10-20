@@ -24,6 +24,9 @@ public final class TerminalGeometry {
     /** One slot. */
     public static final int CELL = 18;
 
+    /** Slot coordinates identify the 16px item; its 18px background starts one pixel earlier (§7). */
+    public static final int SLOT_INSET = 1;
+
     /** Between two cards. Three, because at two the bevels of neighbouring cards read as one seam. */
     public static final int GAP = 3;
 
@@ -86,7 +89,7 @@ public final class TerminalGeometry {
      */
     public static final int LEFT_COLUMN = Math.max(TILE, EQUIP_WIDTH);
 
-    /** The equipment card's own left edge, which is the whole composition's (§7). */
+    /** The equipment card's default left edge; resized layouts use {@link #equipLeft(int)} (§7). */
     public static final int EQUIP_LEFT = 0;
 
     /** The icon rail: the left-hand column of tiles, right-aligned in {@link #LEFT_COLUMN}. */
@@ -109,7 +112,7 @@ public final class TerminalGeometry {
     /** The first row of items. */
     public static final int GRID_TOP = GRID_WELL_TOP + WELL_PAD;
 
-    /** The grid's left edge, which is also the inventory card's. */
+    /** The network grid's left edge; the fixed-width player inventory is centered separately. */
     public static final int GRID_LEFT = PANEL_LEFT + CARD_PAD + WELL_PAD;
 
     /**
@@ -137,7 +140,7 @@ public final class TerminalGeometry {
     public static final int INVENTORY_CARD_HEIGHT = CARD_PAD * 2 + LINE + INVENTORY_BLOCK;
 
     /** How far into its card the first inventory slot sits. */
-    public static final int INVENTORY_INSET_Y = CARD_PAD + LINE + WELL_PAD;
+    public static final int INVENTORY_INSET_Y = CARD_PAD + LINE + WELL_PAD + SLOT_INSET;
 
     /**
      * The narrowest the mod's card is ever drawn.
@@ -175,19 +178,39 @@ public final class TerminalGeometry {
         return pad * 2 + WELL_PAD * 2 + 9 * CELL;
     }
 
+    /** Center a fixed nine-slot card beneath a wider content panel (§7). */
+    public static int centeredInventoryLeft(int panelLeft, int panelWidth, int pad) {
+        return panelLeft + (panelWidth - inventoryCardWidth(pad)) / 2;
+    }
+
+    public static int inventoryCardLeft(int columns) {
+        return centeredInventoryLeft(PANEL_LEFT, panelWidth(columns), CARD_PAD);
+    }
+
+    public static int inventoryLeft(int columns) {
+        return inventoryCardLeft(columns) + inventorySlotsLeft(CARD_PAD);
+    }
+
+    /** Equipment follows the inventory card, while the upper icon rail keeps its own column. */
+    public static int equipLeft(int columns) {
+        return inventoryCardLeft(columns) - GAP - EQUIP_WIDTH;
+    }
+
     public static int inventoryCardHeight(int pad) {
         return pad * 2 + LINE + INVENTORY_BLOCK;
     }
 
     /** How far below the card's top edge the first inventory slot sits. */
     public static int inventorySlotsTop(int pad) {
-        return pad + LINE + WELL_PAD;
+        return pad + LINE + WELL_PAD + SLOT_INSET;
     }
 
     /** How far right of the card's left edge the first inventory slot sits. */
     public static int inventorySlotsLeft(int pad) {
-        return pad + WELL_PAD;
+        return pad + WELL_PAD + SLOT_INSET;
     }
+
+    public static int equipInset() { return EQUIP_PAD + WELL_PAD + SLOT_INSET; }
 
     /** The right-hand column: the scrollbar's card, then Crafting and workstation side tabs. */
     public static int rightLeft(int columns) {
@@ -196,7 +219,7 @@ public final class TerminalGeometry {
 
     /** Keep-list icons sit one card gap from the player's inventory at every grid size. */
     public static int keepRailLeft(int columns) {
-        return PANEL_LEFT + inventoryCardWidth() + GAP;
+        return inventoryCardLeft(columns) + inventoryCardWidth() + GAP;
     }
 
     /** Plain terminals offset station tabs so they cannot cover the keep icons beside inventory. */
@@ -295,8 +318,8 @@ public final class TerminalGeometry {
     }
 
     /** The equipment card's first slot, panel-local. The menu places five real {@code Slot}s from this. */
-    public static int equipSlotsLeft() {
-        return EQUIP_LEFT + EQUIP_PAD + WELL_PAD;
+    public static int equipSlotsLeft(int columns) {
+        return equipLeft(columns) + equipInset();
     }
 
     /**
@@ -306,7 +329,7 @@ public final class TerminalGeometry {
      * as a tile that happens to be nearby.
      */
     public static int equipSlotsTop(int rows, boolean crafting) {
-        return inventoryCardTop(rows, crafting) + EQUIP_PAD + WELL_PAD;
+        return inventoryCardTop(rows, crafting) + equipInset();
     }
 
     public static int height(int rows, boolean crafting) {

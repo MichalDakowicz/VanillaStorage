@@ -75,7 +75,9 @@ public class HubMenu extends AbstractNetworkMenu {
     /** The inner margin of both cards. Wider than the terminal's: a 320-pixel panel needs a real border. */
     public static final int CARD_PAD = 8;
 
-    public static final int INVENTORY_LEFT = TerminalGeometry.inventorySlotsLeft(CARD_PAD);
+    public static final int INVENTORY_CARD_LEFT = TerminalGeometry.centeredInventoryLeft(0, IMAGE_WIDTH, CARD_PAD);
+
+    public static final int INVENTORY_LEFT = INVENTORY_CARD_LEFT + TerminalGeometry.inventorySlotsLeft(CARD_PAD);
 
     public static final int INVENTORY_TOP =
             CARD_HEIGHT + TerminalGeometry.GAP + TerminalGeometry.inventorySlotsTop(CARD_PAD);
@@ -384,7 +386,7 @@ public class HubMenu extends AbstractNetworkMenu {
      * <p>Most-common rather than first-found: a drawer bank with one chest on the end should read as a drawer
      * bank, the same way its priority default does (§5.5).
      */
-    private static Component dominantContainerName(ServerLevel level, LongSet members) {
+    public static Component dominantContainerName(ServerLevel level, LongSet members) {
         if (members.isEmpty()) {
             return Component.translatable("gui.vstorage.cluster.empty");
         }
@@ -410,9 +412,13 @@ public class HubMenu extends AbstractNetworkMenu {
                 bestCount = entry.getIntValue();
             }
         }
-        return best == null
-                ? Component.translatable("gui.vstorage.cluster.offline")
-                : best.getName();
+        if (best == null) return Component.translatable("gui.vstorage.cluster.offline");
+        // Sophisticated's block translation is a template such as "%s%sBarrel". Its block item supplies
+        // the wood/name arguments, even on a default stack. Block.getName() skips that formatter entirely
+        // and sent literal placeholders to every Hub tab. Use the item's display-name API for all providers;
+        // blocks without an item retain their ordinary block name.
+        ItemStack icon = new ItemStack(best);
+        return icon.isEmpty() ? best.getName() : icon.getHoverName();
     }
 
     // ------------------------------------------------------------- server acts

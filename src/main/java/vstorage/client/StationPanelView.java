@@ -65,6 +65,19 @@ public final class StationPanelView {
         return ticks < switchPendingUntil;
     }
 
+    /** Public only for optional overlay placement; reuse current layout rather than a second station model. */
+    public static List<net.minecraft.client.renderer.Rect2i> overlayAreas(Screen screen) {
+        if (!active(screen)) return List.of();
+        var at = layout(screen);
+        var areas = new ArrayList<net.minecraft.client.renderer.Rect2i>();
+        areas.add(new net.minecraft.client.renderer.Rect2i(at.x, at.y, at.width, at.height()));
+        areas.add(new net.minecraft.client.renderer.Rect2i(at.nativeLeft, at.nativeTop, at.nativeWidth, at.nativeHeight));
+        areas.add(new net.minecraft.client.renderer.Rect2i(at.tabsX, at.tabsY, CELL, MAX_TABS * (CELL + GAP)));
+        if (at.inline) areas.add(new net.minecraft.client.renderer.Rect2i(at.inventoryLeft(), at.inventoryTop,
+                TerminalGeometry.inventoryCardWidth(), TerminalGeometry.INVENTORY_CARD_HEIGHT));
+        return areas;
+    }
+
     static int inlineStationHeight(Screen screen) {
         if (!active(screen)) {
             return 0;

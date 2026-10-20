@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "vstorage:crafting_close_is_server_owned",
+  "max_ticks": 40,
+  "setup_ticks": 2,
+  "structure": "minecraft:empty",
+  "required": true
+}

@@ -73,7 +73,11 @@ public record SalvageActionPayload(int containerId, Action action, ItemResource 
         CYCLE_FILTER_MODE,
 
         /** Set the automation durability threshold to {@code amount}, clamped server-side. */
-        SET_THRESHOLD
+        SET_THRESHOLD,
+        TOGGLE_GRIND,
+        CLEAR_FILTER,
+        REFRESH_AUTOMATION,
+        CLAIM_GRINDSTONE_XP
     }
 
     private static final Action[] ACTIONS = Action.values();

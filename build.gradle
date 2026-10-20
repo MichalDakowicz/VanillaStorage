@@ -76,6 +76,9 @@ neoForge {
                     ? 'build/sophisticated-gametest' : 'build/gametest')
             systemProperty 'vstorage.sophisticatedTests',
                     providers.gradleProperty('vstorageSophisticatedTests').isPresent().toString()
+            if (providers.gradleProperty('vstorageGameTests').isPresent()) {
+                programArguments.addAll '--tests', providers.gradleProperty('vstorageGameTests').get()
+            }
         }
 
         // Data generation is split because the model/blockstate providers are client assets and the tag, recipe
@@ -151,6 +154,10 @@ dependencies {
     // `gradlew deployJar` exists for (see the task at the bottom of this file). Adding it here would risk the
     // dev client's boot to gain a test that would not be the real one anyway.
     compileOnly "maven.modrinth:sophisticated-core:${sophisticated_core_version}"
+    // Optional native TrashSlot layout and Curios item APIs; guards keep these off absent-mod runtimes.
+    compileOnly 'maven.modrinth:trashslot:ieRJa1yh'
+    compileOnly 'maven.modrinth:balm:5wreNQrF'
+    compileOnly 'maven.modrinth:curios:BI7D0sbK'
 
     // Unit tests are deliberately Minecraft-free so they stay instant: the pure-logic layers (graph
     // connectivity, routing order, salvage arithmetic) are written without game imports and tested
@@ -212,7 +219,16 @@ tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
 
 var syncSophisticatedTestMods = tasks.register('syncSophisticatedTestMods', Sync) {
     onlyIf { providers.gradleProperty('vstorageSophisticatedTests').isPresent() }
-    from(layout.projectDirectory.dir('mods')) { include 'sophisticated*.jar' }
+    // A live profile can update independently from mods/. Test its dependency jars in the isolated runner
+    // without writing to that profile or launching another client.
+    from(providers.gradleProperty('vstorageSophisticatedModsDir').orElse('mods')) {
+        include 'sophisticated*.jar', 'inventoryessentials*.jar', 'balm*.jar', 'kuma*.jar',
+                'EasyAnvils*.jar', 'PuzzlesLib*.jar', 'curios*.jar'
+    }
+    // Reproduce networking-library mixins from a profile's extracted jar without copying unrelated mods.
+    if (providers.gradleProperty('vstorageNetworkingTestJar').isPresent()) {
+        from(providers.gradleProperty('vstorageNetworkingTestJar'))
+    }
     into layout.buildDirectory.dir('sophisticated-gametest/mods')
 }
 tasks.named('runGameTestServer').configure {

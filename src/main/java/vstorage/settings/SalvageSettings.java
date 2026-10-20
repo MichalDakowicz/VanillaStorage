@@ -10,10 +10,9 @@ import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 /**
  * One Salvage Bench's automation setup (OVERVIEW §4.14).
  *
- * <p>Four fields, and the shape of them is an argument: automation is off at the block as well as off in the
- * config, it cannot run without a filter, and the threshold is a number the player sets rather than a number the
- * mod assumes. §4.14 calls the whole automation path "optional and paranoid"; this record is where the paranoia
- * is written down.
+ * <p>Automation stays off at each bench until the player enables it. An allow list needs entries; an explicit
+ * block list can accept all eligible damaged gear. Grinding enchantments is a separate opt-in, and the
+ * per-bench threshold must be the one execution actually uses (§4.14).
  *
  * <p><b>Enabled here is not enough.</b> {@code salvageBench.automation} in the server config gates it as well,
  * and the config wins — turning it on at a block a server has forbidden does nothing. Two switches rather than
@@ -28,8 +27,9 @@ import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
  * @param redstone  when it may act, from the same four modes the nodes use
  * @param enabled   the per-block on/off switch
  * @param threshold the durability percentage below which an item is fair game
+ * @param grind whether eligible enchanted loot may first use a linked native grindstone
  */
-public record SalvageSettings(ItemFilter filter, RedstoneMode redstone, boolean enabled, int threshold) {
+public record SalvageSettings(ItemFilter filter, RedstoneMode redstone, boolean enabled, int threshold, boolean grind) {
     /** The widest a threshold may be set. 100 means "any damaged item", which is still not "any item". */
     public static final int MAX_THRESHOLD = 100;
 
@@ -37,10 +37,14 @@ public record SalvageSettings(ItemFilter filter, RedstoneMode redstone, boolean 
      * What a freshly placed bench does: nothing.
      *
      * <p>Off, with no filter, which are two independent reasons it will not act. §4.14 asks for automation to be
-     * a deliberate choice, and a default that needed only one switch flipped would not be one.
+     * a deliberate choice: the bench starts off with an empty allow list and grinding disabled.
      */
     public static final SalvageSettings DEFAULT =
             new SalvageSettings(ItemFilter.NONE, RedstoneMode.ALWAYS, false, 10);
+
+    public SalvageSettings(ItemFilter filter, RedstoneMode redstone, boolean enabled, int threshold) {
+        this(filter, redstone, enabled, threshold, false);
+    }
 
     private static final Codec<RedstoneMode> REDSTONE_CODEC =
             Codec.STRING.xmap(RedstoneMode::byName, RedstoneMode::getSerializedName);
@@ -51,7 +55,8 @@ public record SalvageSettings(ItemFilter filter, RedstoneMode redstone, boolean 
                             .optionalFieldOf("redstone", RedstoneMode.ALWAYS)
                             .forGetter(SalvageSettings::redstone),
                     Codec.BOOL.optionalFieldOf("enabled", false).forGetter(SalvageSettings::enabled),
-                    Codec.INT.optionalFieldOf("threshold", 10).forGetter(SalvageSettings::threshold))
+                    Codec.INT.optionalFieldOf("threshold", 10).forGetter(SalvageSettings::threshold),
+                    Codec.BOOL.optionalFieldOf("grind", false).forGetter(SalvageSettings::grind))
             .apply(instance, SalvageSettings::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, SalvageSettings> STREAM_CODEC = StreamCodec.composite(
@@ -63,6 +68,8 @@ public record SalvageSettings(ItemFilter filter, RedstoneMode redstone, boolean 
             SalvageSettings::enabled,
             ByteBufCodecs.VAR_INT,
             SalvageSettings::threshold,
+            ByteBufCodecs.BOOL,
+            SalvageSettings::grind,
             SalvageSettings::new);
 
     /** Clamped on construction, because the value arrives from a client packet and from older saves. */
@@ -74,26 +81,31 @@ public record SalvageSettings(ItemFilter filter, RedstoneMode redstone, boolean 
      * Whether this bench would act at all, ignoring redstone and the world.
      *
      * <p>The empty-filter rule lives here rather than at the call site so that the screen and the tick pass are
-     * reading the same sentence: §4.14's "requires a filter — an empty filter salvages nothing, ever" is one
-     * method, not two agreeing conditions.
+     * reading the same sentence: an empty allow list refuses, while a deliberately selected empty block list
+     * accepts eligible damaged gear. Hard refusals remain in the resolver whichever mode is chosen.
      */
     public boolean armed() {
-        return this.enabled && !this.filter.isEmpty();
+        return this.enabled && SalvageAutoState.filterReady(this.filter.mode() == ItemFilter.Mode.BLACKLIST,
+                this.filter.isEmpty());
     }
 
     public SalvageSettings withFilter(ItemFilter filter) {
-        return new SalvageSettings(filter, this.redstone, this.enabled, this.threshold);
+        return new SalvageSettings(filter, this.redstone, this.enabled, this.threshold, this.grind);
     }
 
     public SalvageSettings withRedstone(RedstoneMode redstone) {
-        return new SalvageSettings(this.filter, redstone, this.enabled, this.threshold);
+        return new SalvageSettings(this.filter, redstone, this.enabled, this.threshold, this.grind);
     }
 
     public SalvageSettings withEnabled(boolean enabled) {
-        return new SalvageSettings(this.filter, this.redstone, enabled, this.threshold);
+        return new SalvageSettings(this.filter, this.redstone, enabled, this.threshold, this.grind);
     }
 
     public SalvageSettings withThreshold(int threshold) {
-        return new SalvageSettings(this.filter, this.redstone, this.enabled, threshold);
+        return new SalvageSettings(this.filter, this.redstone, this.enabled, threshold, this.grind);
+    }
+
+    public SalvageSettings withGrind(boolean grind) {
+        return new SalvageSettings(this.filter, this.redstone, this.enabled, this.threshold, grind);
     }
 }

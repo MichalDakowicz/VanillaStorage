@@ -4,7 +4,7 @@ Asked for in round 4: _"provide me a list of block texturtes needed for the mod,
 face that has a texture, if a face has a backround also that, full list and if block should have a model eg
 backpack dock would look very good as a model instead of a block so items could be visible inside"_.
 
-This is the complete inventory. It is derived from `data/VSModels.java` and the eight model templates in
+This is the complete inventory. It is derived from `data/VSModels.java` and the model templates in
 `assets/vstorage/models/block/`, not from a list kept by hand — so if a block is added and this file is not
 updated, the file is what is wrong.
 
@@ -22,8 +22,10 @@ join itself (§8.6):
 
 The 39 block textures are five connected base-coat tiles, six copper building tiles,
 a narrow Rack frame, the cable collar, five cable role bands, six Backpack Dock parts, and fifteen role overlays. The decorative Base Coat Block keeps the border when alone
-and joins adjacent full blocks and double slabs into one outline. Half slabs and Stairs use the matching borderless center field
-on vanilla geometry. They carry no network state.
+and joins matching exposed faces of full blocks, half/double slabs and stairs. Shape-aware meshes use the
+same existing copper tiles at one texel per model pixel, with fixed two-pixel borders around the surface
+silhouette. Slabs can join just the matching half of a full block's side. Native shape, culling and item
+transforms remain; decorative forms carry no network state.
 
 **All forty are drawn by code.** Each group has
 a script in `tools/` that writes it, and the scripts are the source — to change a texture, change the script and
@@ -89,11 +91,20 @@ and, at an inside corner, per quarter of a face — from the neighbours a block 
 | `block/base/column.png`    | left and right         | a vertical run                                          |
 | `block/base/interior.png`  | nothing                | buried in a wall                                        |
 | `block/base/corner.png`    | the corner elbows only | an inside corner, the frame turning round a notch        |
-| `block/base_building.png`        | no frame               | decorative slab and stairs; copper baked in         |
-| `block/base_building_framed.png` | all four edges         | decorative full block; copper baked in              |
-| `block/base_building/*.png`      | connected variants     | adjacent decorative full blocks; copper baked in    |
+| `block/base_building.png`        | no frame               | retained center-field source; copper baked in       |
+| `block/base_building_framed.png` | all four edges         | decorative full block, slabs and stairs; copper baked in |
+| `block/base_building/*.png`      | connected variants     | connected full/slab/stair surfaces; copper baked in |
 | `block/rack_frame.png`           | thin outer rim         | Armory Rack over vanilla oak planks, all six faces  |
 | `block/cable/collar.png`         | lip, groove, dark mouth | the rim where a cable's arm meets a non-cable block, and its open face |
+
+`BuildingSurface` and `SurfaceFrame` generate non-overlapping visible patches from native half-block
+occupancy. The shared item/fallback generator inherits vanilla item transforms and emits the same isolated
+surface patches; world rendering also considers neighbour occupancy. Field UVs remain at native scale and
+cut edges reuse existing frame strips without new bitmap art. Visible geometry and solid backing use separate
+masks so inward stair tread/riser folds stay unframed on both faces, while outer edges retain their strips.
+The old stretched `vs_framed_*` parents are removed.
+`tools/check_building_surface_models.ps1 -MinecraftJar <official-client-jar>` verifies exact exposed-surface
+coverage against vanilla volume, no duplicate patches, correct cullfaces and one-to-one UV scale.
 
 **The cable's arms and core use `block/base/interior.png` directly**, sampled at each face's own position with no
 UVs in the model. That is what makes a run seamless: an arm ending at x=16 and the next block's arm starting at x=0

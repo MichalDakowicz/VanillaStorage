@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import org.jspecify.annotations.Nullable;
 import vstorage.block.entity.SalvageBenchBlockEntity;
 import vstorage.config.VSConfig;
 import vstorage.network.NetworkGraphData;
@@ -26,12 +27,14 @@ import vstorage.network.payload.SalvageSyncPayload;
 import vstorage.registry.VSMenus;
 import vstorage.routing.NetworkRouter;
 import vstorage.salvage.SalvageExecutor;
+import vstorage.salvage.SalvageGrindstone;
 import vstorage.salvage.SalvageOutcome;
 import vstorage.salvage.SalvageRefusal;
 import vstorage.salvage.SalvageResolver;
 import vstorage.salvage.SalvageYield;
 import vstorage.settings.ItemFilter;
 import vstorage.settings.SalvageSettings;
+import vstorage.settings.TerminalGeometry;
 
 /**
  * The Salvage Bench's three panes, server side (OVERVIEW §4.14, §4.15).
@@ -109,7 +112,7 @@ public class SalvageMenu extends AbstractNetworkMenu {
     public static final int IMAGE_HEIGHT = INVENTORY_TOP + 76 + 7;
 
     /** Centred, because a 162-pixel inventory pinned left of a 362-pixel panel reads as a layout bug. */
-    private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2;
+    private static final int INVENTORY_LEFT = (IMAGE_WIDTH - 162) / 2 + TerminalGeometry.SLOT_INSET;
 
     /** How often the panes are refreshed while open. Fast enough to feel live, rare enough to be free. */
     private static final int RESEND_INTERVAL = 20;
@@ -135,6 +138,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
     /** True while the Automation tab is open. Not a {@link SalvageResolver.Mode}: it queues nothing. */
     private boolean automationTab;
 
+    /** Refreshed by user actions; periodic preview only validates this station, without a network walk. */
+    private SalvageGrindstone.@Nullable Station grindstone;
+
     private final List<QueueRow> queue = new ArrayList<>();
 
     /** The client's copy, and on the server the last value sent. Authored on the block entity. */
@@ -142,6 +148,8 @@ public class SalvageMenu extends AbstractNetworkMenu {
 
     /** The last sync the client received, so the screen has something to draw before the first resend. */
     private SalvageSyncPayload view;
+    private vstorage.network.payload.SalvageAutomationPayload automationView =
+            vstorage.network.payload.SalvageAutomationPayload.empty(0);
 
     private long lastSignature = Long.MIN_VALUE;
     private int ticksSinceSend = RESEND_INTERVAL;
@@ -197,6 +205,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
         this.settings = payload.settings();
     }
 
+    public vstorage.network.payload.SalvageAutomationPayload automationView() { return this.automationView; }
+    public void applyAutomation(vstorage.network.payload.SalvageAutomationPayload payload) { this.automationView = payload; }
+
     // -------------------------------------------------------------- server API
 
     /**
@@ -218,6 +229,8 @@ public class SalvageMenu extends AbstractNetworkMenu {
             return;
         }
 
+        this.grindstone = vstorage.salvage.SalvageGrindstone.find(level, data, data.networkAt(this.pos));
+
         switch (payload.action()) {
             case MODE_SALVAGE -> this.switchMode(SalvageResolver.Mode.SALVAGE, false);
             case MODE_UNCRAFT -> this.switchMode(SalvageResolver.Mode.UNCRAFT, false);
@@ -238,6 +251,20 @@ public class SalvageMenu extends AbstractNetworkMenu {
                                     ? ItemFilter.Mode.BLACKLIST
                                     : ItemFilter.Mode.WHITELIST)));
             case SET_THRESHOLD -> this.editSettings(level, this.settings.withThreshold(payload.amount()));
+            case TOGGLE_GRIND -> this.editSettings(level, this.settings.withGrind(!this.settings.grind()));
+            case CLEAR_FILTER -> this.editSettings(level, this.settings.withFilter(
+                    ItemFilter.NONE.withMode(this.settings.filter().mode())).withEnabled(false));
+            case REFRESH_AUTOMATION -> {}
+            case CLAIM_GRINDSTONE_XP -> {
+                if (SalvageGrindstone.linked(level, data, data.networkAt(this.pos), this.grindstone)) {
+                    var selected = new vstorage.station.StationSession.Open(this.grindstone.link().asLong(),
+                            this.grindstone.pos().asLong(), this.pos.asLong(), level.dimension(), false, false, null);
+                    vstorage.station.StationSession.withInlineSelection(player, selected, () -> {
+                        vstorage.station.StationXp.claim(player);
+                        return null;
+                    });
+                }
+            }
         }
 
         // Answer immediately rather than waiting for the periodic resend: this screen's whole promise is that the
@@ -432,6 +459,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
 
     private void resend(ServerPlayer player, ServerLevel level, NetworkGraphData data) {
         PacketDistributor.sendToPlayer(player, this.buildSync(level, data));
+        if (this.automationTab && level.getBlockEntity(this.pos) instanceof SalvageBenchBlockEntity bench)
+            PacketDistributor.sendToPlayer(player, bench.preview(this.containerId, level, data,
+                    data.networkAt(this.pos), this.grindstone));
     }
 
     private SalvageSyncPayload buildSync(ServerLevel level, NetworkGraphData data) {
@@ -444,9 +474,16 @@ public class SalvageMenu extends AbstractNetworkMenu {
         Map<SalvageRefusal, Integer> warnings = new EnumMap<>(SalvageRefusal.class);
 
         for (QueueRow row : this.queue) {
-            SalvageOutcome outcome = SalvageResolver.resolve(level, row.resource().toStack(1), this.mode, false);
+            var prepared = vstorage.salvage.SalvageGrindstone.prepare(level, row.resource().toStack(1),
+                    this.mode, (ServerPlayer) this.player, this.grindstone);
+            SalvageOutcome outcome = prepared.outcome();
             rows.add(new SalvageSyncPayload.Row(row.resource(), row.count(), outcome));
             if (outcome.allowed()) {
+                if (prepared.grinds())
+                    warnings.merge(SalvageRefusal.ENCHANTMENTS_WILL_BE_REMOVED, row.count(), Integer::sum);
+                if (this.mode == SalvageResolver.Mode.UNCRAFT
+                        && vstorage.compat.sophisticated.SophisticatedSupport.backpackHasContents(row.resource().toStack(1)))
+                    warnings.merge(SalvageRefusal.CONTENTS_WILL_BE_EMPTIED, row.count(), Integer::sum);
                 for (int done = 0; done < row.count(); done++) {
                     SalvageResolver.accumulate(totals, outcome);
                 }
@@ -456,6 +493,9 @@ public class SalvageMenu extends AbstractNetworkMenu {
         }
 
         List<SalvageSyncPayload.Warning> warningList = new ArrayList<>(warnings.size());
+        Integer grinding = warnings.remove(SalvageRefusal.ENCHANTMENTS_WILL_BE_REMOVED);
+        if (grinding != null) warningList.add(new SalvageSyncPayload.Warning(
+                SalvageRefusal.ENCHANTMENTS_WILL_BE_REMOVED, grinding));
         warnings.forEach((refusal, count) -> warningList.add(new SalvageSyncPayload.Warning(refusal, count)));
 
         return new SalvageSyncPayload(

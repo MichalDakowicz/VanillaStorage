@@ -59,6 +59,11 @@ public final class SalvageResolver {
      *                  do by hand — undamaged items, trimmed items, anything on {@code vstorage:never_deposit}
      */
     public static SalvageOutcome resolve(ServerLevel level, ItemStack stack, Mode mode, boolean automated) {
+        return resolve(level, stack, mode, automated, VSConfig.SERVER.salvageThreshold.get());
+    }
+
+    /** Per-bench threshold is authoritative; the server config supplies the default, not a second hidden cap. */
+    public static SalvageOutcome resolve(ServerLevel level, ItemStack stack, Mode mode, boolean automated, int threshold) {
         if (stack.isEmpty()) {
             return SalvageOutcome.refused(SalvageRefusal.NO_RECIPE, 100);
         }
@@ -67,7 +72,14 @@ public final class SalvageResolver {
         }
 
         int percent = durabilityPercent(stack);
-        SalvageRefusal shared = sharedRefusal(stack, percent, automated);
+        var linkedStorage = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getValue(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("sophisticatedcore", "linked_storage_endpoint"));
+        if (linkedStorage != null && stack.has(linkedStorage)) {
+            // A linked endpoint resolves a shared canonical inventory rather than owning these contents.
+            // Downgrading it must not empty that whole group; require unlinking through the owning mod first.
+            return SalvageOutcome.refused(SalvageRefusal.LINKED_STORAGE, percent);
+        }
+        SalvageRefusal shared = sharedRefusal(stack, percent, automated, threshold);
         if (!shared.allowed()) {
             return SalvageOutcome.refused(shared, percent);
         }
@@ -90,12 +102,12 @@ public final class SalvageResolver {
      * tagged item is never salvageable whatever else is true, and there is no point telling someone their elytra
      * is undamaged.
      */
-    private static SalvageRefusal sharedRefusal(ItemStack stack, int percent, boolean automated) {
+    private static SalvageRefusal sharedRefusal(ItemStack stack, int percent, boolean automated, int threshold) {
         if (stack.is(VSTags.Items.UNSALVAGEABLE)) {
             return SalvageRefusal.UNSALVAGEABLE;
         }
-        // §4.14 — enchantments and names are never destroyed; the bench refuses rather than stripping. The
-        // grindstone keeps that job, and its XP payout with it.
+        // §4.14 — the base resolver never strips enchantments. Confirmed manual salvage can invoke an adopted
+        // native grindstone through SalvageGrindstone first; automation and unlinked benches still refuse.
         //
         // Curses are the exception, and the reason is that the refusal's own advice does not hold for them: a
         // grindstone strips every enchantment *except* curses, so "use a grindstone first" is impossible advice
@@ -137,7 +149,7 @@ public final class SalvageResolver {
         if (!stack.isDamageableItem() || stack.getDamageValue() <= 0) {
             return SalvageRefusal.NOT_DAMAGED;
         }
-        if (percent >= VSConfig.SERVER.salvageThreshold.get()) {
+        if (threshold < 100 && percent >= threshold) {
             return SalvageRefusal.ABOVE_THRESHOLD;
         }
         return SalvageRefusal.NONE;
@@ -206,6 +218,15 @@ public final class SalvageResolver {
 
         addTrim(level, index, stack, yields);
         boolean hasRecipe = addMaterials(level, current, fraction, efficiency, rounding, yields);
+        if (!hasRecipe) {
+            // Chainmail has no vanilla crafting recipe. An explicit base teardown supplies its material cost
+            // to both manual Uncraft and farm automation; upgrade chains never turn into an automatic downgrade.
+            UncraftRecipe teardown = index.chainFor(stack);
+            if (teardown != null && teardown.result().isEmpty() && !teardown.blocked(stack)) {
+                addTeardownReturns(level, teardown, fraction, yields);
+                hasRecipe = !teardown.returns().isEmpty();
+            }
+        }
 
         if (yields.isEmpty()) {
             // Two failures that used to share one sentence, and telling them apart is most of what round 4
@@ -400,36 +421,56 @@ public final class SalvageResolver {
         }
 
         float fraction = SalvageMath.durabilityFraction(stack.getDamageValue(), stack.getMaxDamage());
-        double efficiency = chain.efficiency().orElseGet(() -> VSConfig.SERVER.salvageEfficiency.get());
-        Rounding rounding = VSConfig.SERVER.salvageRoundingMode();
-
         List<SalvageYield> yields = new ArrayList<>();
         for (ItemStackTemplate tier : chain.tierMaterials()) {
             add(yields, SalvageYield.whole(resourceOf(tier), SalvageMath.fullReturn(tier.count())));
         }
-        VanillaRecipeIndex recipes = VanillaRecipeIndex.of(level);
-        for (ItemStackTemplate returned : chain.returns()) {
-            ItemResource resource = resourceOf(returned);
-            if (!ItemResource.of(resource.getItem()).equals(resource)) {
-                // A return carrying components of its own is a specific stack the chain asked for, and a nugget
-                // of it would not be one. Whole units only, which is the old behaviour.
-                int amount = SalvageMath.materialReturn(returned.count(), fraction, efficiency, rounding);
-                add(yields, SalvageYield.scaled(resource, amount));
-                continue;
-            }
-            // In parts, the same as a salvage, so an uncraft step returning "four iron" does not round a worn
-            // backpack's iron down to nothing when §4.14 would have paid it in nuggets.
-            Item material = resource.getItem();
-            SalvageUnits.Part unit = unitOf(recipes, VanillaRecipeIndex.keyOf(material));
-            int parts = SalvageMath.partsReturn(returned.count(), fraction, efficiency, rounding, unit.perUnit());
-            addParts(yields, material, unit, parts);
-        }
+        addTeardownReturns(level, chain, fraction, yields);
 
         List<SalvageYield> successor = chain.result()
                 .map(result -> List.of(SalvageYield.whole(resourceOf(result), Math.max(1, result.count()))))
                 .orElse(List.of());
 
         return new SalvageOutcome(SalvageRefusal.NONE, yields, percent, successor);
+    }
+
+    /** Explicit base teardowns share salvage's lossy arithmetic and one-part floor for nearly broken gear. */
+    private static void addTeardownReturns(ServerLevel level, UncraftRecipe chain, float fraction, List<SalvageYield> yields) {
+        double efficiency = chain.efficiency().orElseGet(() -> VSConfig.SERVER.salvageEfficiency.get());
+        Rounding rounding = VSConfig.SERVER.salvageRoundingMode();
+        VanillaRecipeIndex recipes = VanillaRecipeIndex.of(level);
+        boolean paid = false;
+        Item floorMaterial = null;
+        SalvageUnits.Part floorUnit = null;
+        var costs = new java.util.LinkedHashMap<ItemResource, Integer>();
+        for (ItemStackTemplate returned : chain.returns()) {
+            ItemResource resource = resourceOf(returned);
+            costs.merge(resource, returned.count(), (a, b) -> (int) Math.min(Integer.MAX_VALUE, (long) a + b));
+        }
+        for (var entry : costs.entrySet()) {
+            ItemResource resource = entry.getKey();
+            int consumed = entry.getValue();
+            if (!ItemResource.of(resource.getItem()).equals(resource)) {
+                // A return carrying components of its own is a specific stack the chain asked for, and a nugget
+                // of it would not be one. Whole units only, which is the old behaviour.
+                int amount = SalvageMath.materialReturn(consumed, fraction, efficiency, rounding);
+                add(yields, SalvageYield.scaled(resource, amount));
+                paid |= amount > 0;
+                continue;
+            }
+            // In parts, the same as a salvage, so an uncraft step returning "four iron" does not round a worn
+            // backpack's iron down to nothing when §4.14 would have paid it in nuggets.
+            Item material = resource.getItem();
+            SalvageUnits.Part unit = unitOf(recipes, VanillaRecipeIndex.keyOf(material));
+            int parts = SalvageMath.partsReturn(consumed, fraction, efficiency, rounding, unit.perUnit());
+            paid |= addParts(yields, material, unit, parts);
+            if (floorMaterial == null && (long) consumed * unit.perUnit() > 1) {
+                floorMaterial = material;
+                floorUnit = unit;
+            }
+        }
+        if (!paid && chain.result().isEmpty() && chain.tierMaterials().isEmpty() && floorMaterial != null)
+            addParts(yields, floorMaterial, floorUnit, 1);
     }
 
     // ----------------------------------------------------------------- shared

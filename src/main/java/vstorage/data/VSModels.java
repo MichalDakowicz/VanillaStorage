@@ -20,6 +20,11 @@ import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import org.jspecify.annotations.Nullable;
@@ -72,7 +77,6 @@ public class VSModels extends ModelProvider {
 
     /** §8.1 — the one texture every block in the mod shares. */
     private static final Material BASE_COAT = new Material(VanillaStorage.id("block/base"));
-    private static final Material BUILDING_COAT = new Material(VanillaStorage.id("block/base_building"));
     private static final Material BUILDING_FRAMED = new Material(VanillaStorage.id("block/base_building_framed"));
 
     /** §4.13 — the rack is built from planks, so its base uses the vanilla wood texture directly. */
@@ -191,22 +195,26 @@ public class VSModels extends ModelProvider {
     private static final ModelTemplate VS_CUBE = new ModelTemplate(
             Optional.of(VanillaStorage.id("block/vs_cube")), Optional.empty(), BASE);
 
-    /** Full blocks keep the base-coat border; slab and stair faces use the matching center field. */
+    /** Shape-aware meshes preserve texel scale, silhouette borders and native stair/slab item transforms (§8.7). */
     private void buildingForms(BlockModelGenerators blockModels) {
         Block full = VSBlocks.BASE_COAT_BLOCK.get();
         Block slab = VSBlocks.BASE_COAT_SLAB.get();
         Block stairs = VSBlocks.BASE_COAT_STAIRS.get();
         TextureMapping cube = TextureMapping.cube(BUILDING_FRAMED);
-        TextureMapping shaped = new TextureMapping()
-                .put(TextureSlot.BOTTOM, BUILDING_COAT)
-                .put(TextureSlot.TOP, BUILDING_COAT)
-                .put(TextureSlot.SIDE, BUILDING_COAT);
         Identifier fullModel = ModelTemplates.CUBE_ALL.create(full, cube, blockModels.modelOutput);
-        Identifier slabBottom = ModelTemplates.SLAB_BOTTOM.create(slab, shaped, blockModels.modelOutput);
-        Identifier slabTop = ModelTemplates.SLAB_TOP.create(slab, shaped, blockModels.modelOutput);
-        Identifier inner = ModelTemplates.STAIRS_INNER.create(stairs, shaped, blockModels.modelOutput);
-        Identifier straight = ModelTemplates.STAIRS_STRAIGHT.create(stairs, shaped, blockModels.modelOutput);
-        Identifier outer = ModelTemplates.STAIRS_OUTER.create(stairs, shaped, blockModels.modelOutput);
+        var slabState = slab.defaultBlockState();
+        var stairState = stairs.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST)
+                .setValue(StairBlock.HALF, Half.BOTTOM);
+        Identifier slabBottom = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_slab"),
+                slabState.setValue(SlabBlock.TYPE, SlabType.BOTTOM), "slab");
+        Identifier slabTop = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_slab_top"),
+                slabState.setValue(SlabBlock.TYPE, SlabType.TOP), "slab_top");
+        Identifier inner = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_stairs_inner"),
+                stairState.setValue(StairBlock.SHAPE, StairsShape.INNER_RIGHT), "inner_stairs");
+        Identifier straight = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_stairs"),
+                stairState.setValue(StairBlock.SHAPE, StairsShape.STRAIGHT), "stairs");
+        Identifier outer = BuildingModelData.create(blockModels, VanillaStorage.id("block/base_coat_stairs_outer"),
+                stairState.setValue(StairBlock.SHAPE, StairsShape.OUTER_RIGHT), "outer_stairs");
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(
                 full, BlockModelGenerators.plainVariant(fullModel)));
         blockModels.blockStateOutput.accept(BlockModelGenerators.createSlab(

@@ -1,0 +1,11 @@
+{
+  "neoforge:conditions": [
+    { "type": "neoforge:mod_loaded", "modid": "sophisticatedbackpacks" },
+    { "type": "vstorage:salvage_enabled" }
+  ],
+  "type": "vstorage:uncraft",
+  "input": "sophisticatedbackpacks:iron_backpack",
+  "output": { "id": "sophisticatedbackpacks:backpack" },
+  "returns": [ { "id": "minecraft:iron_ingot", "count": 8 } ],
+  "blocked_by": [ "minecraft:container", "minecraft:bundle_contents" ]
+}

@@ -47,13 +47,13 @@ public final class InventoryCard {
         VSPanel.inset(
                 graphics,
                 wellLeft,
-                firstRow - TerminalGeometry.WELL_PAD,
+                firstRow - TerminalGeometry.SLOT_INSET - TerminalGeometry.WELL_PAD,
                 wellWidth,
                 3 * TerminalGeometry.CELL + TerminalGeometry.WELL_PAD * 2);
         VSPanel.inset(
                 graphics,
                 wellLeft,
-                firstRow + 56,
+                firstRow + 56 - TerminalGeometry.SLOT_INSET,
                 wellWidth,
                 TerminalGeometry.CELL + TerminalGeometry.WELL_PAD * 2);
         graphics.text(font, title, left + pad, top + pad, VSPanel.LABEL, false);

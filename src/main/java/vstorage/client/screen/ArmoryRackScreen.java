@@ -56,7 +56,7 @@ public class ArmoryRackScreen extends AbstractContainerScreen<ArmoryRackMenu> {
         VSPanel.inset(
                 graphics,
                 this.leftPos + CARD_PAD,
-                this.topPos + ArmoryRackMenu.SLOTS_TOP - TerminalGeometry.WELL_PAD,
+                this.topPos + ArmoryRackMenu.SLOTS_TOP - TerminalGeometry.SLOT_INSET - TerminalGeometry.WELL_PAD,
                 this.imageWidth - CARD_PAD * 2,
                 ArmoryRackMenu.ROWS * TerminalGeometry.CELL + TerminalGeometry.WELL_PAD * 2);
         InventoryCard.draw(

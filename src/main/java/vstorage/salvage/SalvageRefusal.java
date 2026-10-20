@@ -56,7 +56,17 @@ public enum SalvageRefusal {
     NO_CHAIN("no_chain"),
 
     /** A backpack, and this is an automated pass: §4.15 is manual-only, always (§4.14). */
-    MANUAL_ONLY("manual_only");
+    MANUAL_ONLY("manual_only"),
+
+    /** A preview warning, not a resolver refusal: confirmed manual Uncraft will unload this backpack first. */
+    CONTENTS_WILL_BE_EMPTIED("contents_will_be_emptied"),
+
+    /** Its inventory belongs to a shared group rather than this physical item. */
+    LINKED_STORAGE("linked_storage"),
+
+    /** Preview warning: confirmed manual salvage uses a linked grindstone before consuming the item. */
+    ENCHANTMENTS_WILL_BE_REMOVED("enchantments_will_be_removed"),
+    RESERVED("reserved");
 
     private static final SalvageRefusal[] VALUES = values();
 

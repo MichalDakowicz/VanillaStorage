@@ -1,0 +1,11 @@
+{
+  "neoforge:conditions": [
+    { "type": "neoforge:mod_loaded", "modid": "sophisticatedbackpacks" },
+    { "type": "vstorage:salvage_enabled" }
+  ],
+  "type": "vstorage:uncraft",
+  "input": "sophisticatedbackpacks:netherite_backpack",
+  "output": { "id": "sophisticatedbackpacks:diamond_backpack" },
+  "tier_material": [ { "id": "minecraft:netherite_ingot" } ],
+  "blocked_by": [ "minecraft:container", "minecraft:bundle_contents" ]
+}

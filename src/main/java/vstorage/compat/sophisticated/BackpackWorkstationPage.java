@@ -202,6 +202,7 @@ final class BackpackWorkstationPage {
             };
         }
         this.inlineScreen = screen;
+        vstorage.client.EmbeddedScreens.mark(screen);
         this.positionInlineScreen();
         if (stationMenu instanceof net.minecraft.world.inventory.BeaconMenu beacon) {
             this.inlineBeaconPrimary = beacon.getPrimaryEffect();

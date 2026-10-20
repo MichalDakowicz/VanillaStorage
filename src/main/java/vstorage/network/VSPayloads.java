@@ -51,9 +51,8 @@ import vstorage.network.payload.TerminalSyncPayload;
  * menu would not let a legitimate click do. The client asks; it never tells.
  */
 public final class VSPayloads {
-    // Recipe transfer now carries the selected recipe, and strip snapshots carry Craft availability.
-    // Reject older peers during negotiation rather than decoding those changed records with the wrong codec.
-    private static final String VERSION = "2";
+    // Inventory/Curios/backpack open requests and source-slot notices require matching peers.
+    private static final String VERSION = "9";
 
     private VSPayloads() {}
 
@@ -63,6 +62,17 @@ public final class VSPayloads {
 
     private static void onRegisterPayloadHandlers(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(VERSION);
+        registrar.playToServer(vstorage.network.payload.OpenTerminalPayload.TYPE,
+                vstorage.network.payload.OpenTerminalPayload.STREAM_CODEC, (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        if (payload.backpack()) vstorage.compat.sophisticated.SophisticatedSupport.openTerminalFromKey(player);
+                        else vstorage.item.WirelessTerminalItem.openFromKey(player);
+                    }
+                });
+        registrar.playToClient(vstorage.network.payload.TerminalSourcePayload.TYPE,
+                vstorage.network.payload.TerminalSourcePayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.protectWirelessSource(payload.inventorySlot())));
 
         // §4.7 — cards are inventory state rather than menus. The server verifies the hand still contains one,
         // which is the equivalent of a container-id check for a screen that never opens a container.
@@ -87,6 +97,11 @@ public final class VSPayloads {
                 TerminalActionPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.handle(payload)));
+        registrar.playToClient(
+                vstorage.network.payload.BackpackReturnPayload.TYPE,
+                vstorage.network.payload.BackpackReturnPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
+                        .ifPresent(TerminalMenu::offerBackpackReturn));
         registrar.playToServer(
                 ClusterSettingsPayload.TYPE,
                 ClusterSettingsPayload.STREAM_CODEC,
@@ -143,6 +158,11 @@ public final class VSPayloads {
                 CraftPlanPayload.STREAM_CODEC,
                 (payload, context) -> workstationMenu(context, payload.containerId())
                         .ifPresent(menu -> menu.applyPlan(payload)));
+        registrar.playToClient(
+                vstorage.network.payload.CraftedItemPayload.TYPE,
+                vstorage.network.payload.CraftedItemPayload.STREAM_CODEC,
+                (payload, context) -> workstationMenu(context, payload.containerId())
+                        .ifPresent(menu -> menu.markCrafted(payload.resource())));
 
         // §4.7 — a node's setup, both ways under one id: in it is "store this", out it is "this is what I
         // stored". The record is small and clamped on construction, so the echo is what keeps a screen from
@@ -168,6 +188,11 @@ public final class VSPayloads {
                 SalvageSyncPayload.STREAM_CODEC,
                 (payload, context) -> menu(context, SalvageMenu.class, payload.containerId())
                         .ifPresent(menu -> menu.applySync(payload)));
+
+        registrar.playToClient(vstorage.network.payload.SalvageAutomationPayload.TYPE,
+                vstorage.network.payload.SalvageAutomationPayload.STREAM_CODEC,
+                (payload, context) -> menu(context, SalvageMenu.class, payload.containerId())
+                        .ifPresent(menu -> menu.applyAutomation(payload)));
 
         registrar.playToClient(
                 CosmeticSyncPayload.TYPE,
@@ -294,6 +319,13 @@ public final class VSPayloads {
                     if (context.player() instanceof ServerPlayer player) {
                         vstorage.compat.sophisticated.SophisticatedSupport.handleStrip(player, payload);
                     }
+                });
+        registrar.playToServer(
+                vstorage.network.payload.BackpackDepositPayload.TYPE,
+                vstorage.network.payload.BackpackDepositPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player)
+                        vstorage.compat.sophisticated.SophisticatedSupport.handleDeposit(player, payload);
                 });
         registrar.playToClient(
                 vstorage.network.payload.StripSyncPayload.TYPE,

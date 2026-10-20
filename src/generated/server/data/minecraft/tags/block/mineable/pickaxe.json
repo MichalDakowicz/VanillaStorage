@@ -20,6 +20,11 @@
     "vstorage:tool_cable",
     "vstorage:import_cable",
     "vstorage:export_cable",
-    "vstorage:stock_cable"
+    "vstorage:stock_cable",
+    "vstorage:storage_terminal",
+    "vstorage:crafting_terminal",
+    "vstorage:armory_rack",
+    "vstorage:backpack_dock",
+    "vstorage:storage_monitor"
   ]
 }

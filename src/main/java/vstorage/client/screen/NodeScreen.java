@@ -619,7 +619,9 @@ public class NodeScreen extends AbstractContainerScreen<NodeMenu> implements Ite
         }
         // While the box has focus, typing goes to the box — otherwise "e" closes the screen mid-word.
         if (this.entry != null && this.entry.isFocused() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
-            return this.entry.keyPressed(event) || super.keyPressed(event);
+            this.entry.keyPressed(event);
+            // Text arrives later through charTyped; keep unhandled letter keys out of container shortcuts.
+            return true;
         }
         return super.keyPressed(event);
     }

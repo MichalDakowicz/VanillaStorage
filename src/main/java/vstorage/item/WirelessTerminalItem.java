@@ -191,11 +191,18 @@ public class WirelessTerminalItem extends Item {
      * built. A wall terminal reopens from its block entity; this has none, so the item reopens itself.
      */
     public static void reopen(ServerPlayer player) {
+        var backpack = vstorage.wireless.WirelessSession.backpackOf(player);
+        var source = vstorage.wireless.WirelessSession.sourceOf(player);
         Held held = heldBy(player);
-        WirelessLink link = held == null ? null : held.link();
+        WirelessLink link = source != null ? vstorage.wireless.WirelessSession.of(player)
+                : held == null ? null : held.link();
+        if (source != null && link == null) return;
         // The same kind of terminal, not just the same network: a Wireless Crafting Terminal that came back as a
         // plain one would have dropped the grid the player had laid out (see Held).
-        boolean crafting = held != null && held.crafting();
+        // The current menu is authoritative about its kind. A backpack upgrade has no terminal in hand,
+        // and deriving its kind from Held changed the full crafting terminal into a storage-only one on resize.
+        boolean crafting = player.containerMenu instanceof TerminalMenu terminal
+                ? terminal.hasCraftingGrid() : held != null && held.crafting();
         // §9.1 — a terminal opened from a backpack strip has nothing in hand to re-read, so the resize drag
         // would close it instead of resizing it. The session is what remembers which network it was.
         boolean fromSession = link == null;
@@ -210,11 +217,28 @@ public class WirelessTerminalItem extends Item {
             return;
         }
         open(player, link, reach.tier(), crafting);
-        if (fromSession) {
+        if (source != null) {
+            vstorage.wireless.WirelessSession.grantSource(player, source, backpack);
+        } else if (fromSession) {
             // Re-granted *after* the open, not before: opening a menu closes the one that was open, and the
             // menu that just closed was this same terminal — which is exactly the case that clears the grant.
-            vstorage.wireless.WirelessSession.grant(player, link);
+            vstorage.wireless.WirelessSession.grant(player, link, backpack);
         }
+    }
+
+    /** The key only asks to open; source ownership and wireless reach are derived on the server. */
+    public static void openFromKey(ServerPlayer player) {
+        if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()) return;
+        var source = vstorage.wireless.WirelessSource.find(player);
+        if (source == null) {
+            if (!vstorage.compat.sophisticated.SophisticatedSupport.tryOpenTerminalFromKey(player))
+                hint(player, "message.vstorage.wireless.no_terminal");
+            return;
+        }
+        var reach = WirelessReach.resolve(player.level(), source.link(), player);
+        if (!reach.connected()) { hint(player, WirelessReach.refusalKey(reach)); return; }
+        open(player, source.link(), reach.tier(), source.crafting());
+        vstorage.wireless.WirelessSession.grantSource(player, source);
     }
 
     /**

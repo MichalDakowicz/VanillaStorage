@@ -158,7 +158,7 @@ public final class VSConfig {
         /** Whether smithing templates come back. Off, because vanilla can already duplicate them (§4.14). */
         public final ModConfigSpec.BooleanValue returnTemplates;
 
-        /** Whether the bench may act as a network node at all. Off by default, deliberately (§4.14). */
+        /** Server permission for automation; individual benches and their grinding option start off (§4.14). */
         public final ModConfigSpec.BooleanValue salvageAutomation;
 
         /** The durability percentage below which automation may scrap an item. */
@@ -401,12 +401,13 @@ public final class VSConfig {
 
             this.salvageAutomation = builder
                     .comment("Whether a Salvage Bench may act as a network node and scrap items with nobody",
-                            "watching. Off by default. Even on, it requires a filter, refuses undamaged,",
-                            "enchanted, renamed and trimmed items, and never touches a backpack.")
+                              "watching. Each bench stays off until explicitly enabled; an allow list needs",
+                              "entries. Enchanted loot needs that bench's Grind option and a linked grindstone.",
+                              "Renamed, trimmed, undamaged, protected and reserved items remain safe.")
                     // Explicit for the same reason, and here it collides with a *section* rather than with
                     // another value: the node settings live under a section also called "automation".
                     .translation("vstorage.configuration.salvageBench.automation")
-                    .define("automation", false);
+                    .define("automation", true);
 
             this.salvageThreshold = builder
                     .comment("Durability percentage below which automation may scrap an item. Ignored by manual",
@@ -555,6 +556,14 @@ public final class VSConfig {
          * box that rewrites itself from another screen is a box fighting you.
          */
         public final ModConfigSpec.BooleanValue jeiSearchSync;
+        public final ModConfigSpec.EnumValue<vstorage.settings.SearchSyncMode> jeiSearchMode;
+
+        /** Where a deliberate player-inventory shift-click goes while the backpack terminal is open. */
+        public final ModConfigSpec.BooleanValue backpackShiftClickToNetwork;
+
+        /** One client preference shared by every full terminal and backpack terminal (§7). */
+        public final ModConfigSpec.ConfigValue<String> sortMode;
+        public final ModConfigSpec.BooleanValue sortDescending;
 
         private Client(ModConfigSpec.Builder builder) {
             builder.push("terminal");
@@ -563,11 +572,47 @@ public final class VSConfig {
                     .comment("Put the cursor in the terminal's search box when it opens.")
                     .define("searchAutoFocus", true);
 
+            this.sortMode = builder
+                    .comment("Terminal item order, shared across blocks, wireless keys and backpack terminals: NAME, COUNT or MOD.")
+                    .define("sortMode", "NAME", value -> value instanceof String name
+                            && java.util.Set.of("NAME", "COUNT", "MOD").contains(name));
+            this.sortDescending = builder
+                    .comment("Reverse the terminal item order. Saved together with the sort mode when its button changes.")
+                    .define("sortDescending", false);
+
             this.jeiSearchSync = builder
-                    .comment("Keep the terminal's search and the recipe viewer's search in step, both ways.")
+                    .comment("Legacy search-sync enable flag, retained to preserve existing separate-search preferences."
+                            + " The terminal's search-sync button updates this together with jeiSearchMode.")
                     .define("jeiSearchSync", true);
 
+            this.jeiSearchMode = builder
+                    .comment("Search-sync button mode: BOTH_WAYS, SEPARATE, TERMINAL_TO_JEI or JEI_TO_TERMINAL.")
+                    .defineEnum("jeiSearchMode", vstorage.settings.SearchSyncMode.BOTH_WAYS);
+
+            this.backpackShiftClickToNetwork = builder
+                    .comment("Destination selected by the backpack terminal's B/S button for inventory shift-clicks."
+                            + " True selects System; false selects Backpack. Changing this setting moves no items."
+                            + " Refused System transfers stay in their original slot.")
+                    .define("backpackShiftClickToNetwork", false);
+
             builder.pop();
+        }
+
+        public vstorage.settings.SearchSyncMode searchMode() {
+            return this.jeiSearchSync.get() ? this.jeiSearchMode.get() : vstorage.settings.SearchSyncMode.SEPARATE;
+        }
+
+        public void cycleSearchMode() {
+            var next = this.searchMode().next();
+            this.jeiSearchMode.set(next);
+            this.jeiSearchSync.set(next != vstorage.settings.SearchSyncMode.SEPARATE);
+            CLIENT_SPEC.save();
+        }
+
+        public void saveSort(String mode, boolean descending) {
+            this.sortMode.set(mode);
+            this.sortDescending.set(descending);
+            CLIENT_SPEC.save();
         }
     }
 }

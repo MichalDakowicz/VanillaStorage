@@ -18,14 +18,14 @@ import vstorage.VanillaStorage;
  * this one in particular — Space is bound to Jump, so a player who has moved Jump has moved it for a reason,
  * and a player on a keyboard layout or an accessibility setup where Space is awkward had no recourse at all.
  *
- * <p><b>Bound in the GUI conflict context, not the universal one.</b> The key only does anything while a
+ * <p><b>Quick deposit is bound in the GUI conflict context.</b> It only does anything while a
  * terminal is open, so declaring that is what stops the controls screen from painting it red against every
  * mapping that shares its key — including Jump, which shares it by default. Without the context, shipping a
  * default of Space would have meant shipping a conflict warning to every player.
  *
- * <p><b>Read through {@link KeyMapping#matches(KeyEvent)}, never through {@code isDown} or
- * {@code consumeClick}.</b> Those two are for the game's own input loop, which does not run while a screen has
- * the keyboard; a screen is handed the event and has to ask whether this mapping is what arrived.
+ * <p><b>Screen actions use {@link KeyMapping#matches(KeyEvent)}.</b> The game's input loop does not run while a
+ * screen owns the keyboard. The two terminal-opening keys instead use IN_GAME context and consumeClick from
+ * the client tick; requests are drained without sending while a screen is open, so typing never opens a menu.
  */
 public final class VSKeyMappings {
     /**
@@ -50,11 +50,18 @@ public final class VSKeyMappings {
             InputConstants.KEY_SPACE,
             CATEGORY);
 
+    /** Shared V opens one full terminal; either binding can still be reassigned independently (§7). */
+    public static final KeyMapping OPEN_WIRELESS = new KeyMapping("key.vstorage.open_wireless",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.KEY_V, CATEGORY);
+    public static final KeyMapping OPEN_BACKPACK_TERMINAL = new KeyMapping("key.vstorage.open_backpack_terminal",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.KEY_V, CATEGORY);
+
     private VSKeyMappings() {}
 
     /** Called from the client entry point. Client-only: a dedicated server has no {@code Options} to add to. */
     public static void register(IEventBus modBus) {
         modBus.addListener(VSKeyMappings::onRegisterKeyMappings);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(VSKeyMappings::onTick);
     }
 
     private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
@@ -62,5 +69,21 @@ public final class VSKeyMappings {
         // mapping pointing at a heading it will not draw.
         event.registerCategory(CATEGORY);
         event.register(QUICK_DEPOSIT);
+        event.register(OPEN_WIRELESS);
+        event.register(OPEN_BACKPACK_TERMINAL);
+    }
+
+    private static void onTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        var minecraft = net.minecraft.client.Minecraft.getInstance();
+        boolean wireless = false;
+        boolean backpack = false;
+        while (OPEN_WIRELESS.consumeClick()) wireless = true;
+        while (OPEN_BACKPACK_TERMINAL.consumeClick()) backpack = true;
+        // Both defaults share a key. Sending two requests used to race two menu opens and show a false
+        // missing-source hint. The wireless route now falls back to a linked backpack on the server.
+        if ((wireless || backpack) && minecraft.player != null && minecraft.gui.screen() == null) {
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                    new vstorage.network.payload.OpenTerminalPayload(backpack && !wireless));
+        }
     }
 }

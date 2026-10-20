@@ -69,6 +69,7 @@ public final class CraftingJobs {
         private int doneInStep;
         private long nextCraftTick;
         private int stalledTicks;
+        private boolean notifiedOutput;
 
         /** Items remain in the real furnace, so cancelling or restarting cannot lose a job buffer (§5.6). */
         private @Nullable Cooking pendingCooking;
@@ -266,6 +267,12 @@ public final class CraftingJobs {
                 continue;
             }
 
+            // Only the requested root output is promoted, never intermediate planks/sticks. One notice per
+            // job on its first real output keeps bulk jobs from sending a packet for every craft (§10).
+            if (!job.notifiedOutput && job.stepIndex == job.steps.size() - 1) {
+                job.notifiedOutput = true;
+                this.notifyOutput(level, network, job);
+            }
             job.stalledTicks = 0;
             job.nextCraftTick = gameTime + stepTicks;
             job.doneInStep++;
@@ -586,5 +593,15 @@ public final class CraftingJobs {
         var item = VanillaRecipeIndex.itemOf(job.itemKey);
         Component name = item == null ? Component.empty() : new ItemStack(item).getHoverName();
         player.sendSystemMessage(Component.translatable(messageKey, job.amount, name), true);
+    }
+
+    private void notifyOutput(ServerLevel level, int network, Job job) {
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(job.owner);
+        var item = VanillaRecipeIndex.itemOf(job.itemKey);
+        if (player == null || item == null) return;
+        var host = player.containerMenu instanceof vstorage.menu.TerminalMenu terminal
+                ? java.util.Optional.of(terminal)
+                : vstorage.compat.sophisticated.SophisticatedSupport.workstationMenu(player, player.containerMenu.containerId);
+        host.ifPresent(menu -> menu.notifyCrafted(player, level, network, ItemResource.of(item)));
     }
 }

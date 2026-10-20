@@ -81,11 +81,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
     private EditBox search;
     private Button sortButton;
 
-    private TerminalView.Sort sort = TerminalView.Sort.NAME;
-    private boolean descending;
+    private TerminalView.Sort sort = TerminalView.Sort.valueOf(VSConfig.CLIENT.sortMode.get());
+    private boolean descending = VSConfig.CLIENT.sortDescending.get();
 
     /** The filtered, ordered cells the grid draws, rebuilt only when the list or the query changed. */
     private List<TerminalCell> visible = List.of();
+    private final vstorage.settings.HeldGrid<NetworkItemEntry, ItemResource> heldOrder = TerminalView.heldOrder();
 
     /** So the "no sync yet" note below is one line per screen rather than one per frame. */
     private boolean loggedStuck;
@@ -125,7 +126,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
     private int scrollRow;
 
     /** The last query either side of the search sync sent, so the two boxes cannot chase each other (§9.3). */
-    private String lastBridgeQuery = "";
+    private final vstorage.settings.SearchSyncSession searchSync = new vstorage.settings.SearchSyncSession(
+            query -> { if (this.search != null) this.search.setValue(query); }, SearchBridge::push);
+    private @Nullable Button searchSyncButton;
 
     /**
      * The query, sort and scroll a resize is carrying across the reopen.
@@ -149,7 +152,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         // card and "Inventory" heads the player's.
         this.titleLabelX = TerminalGeometry.PANEL_LEFT + TerminalGeometry.CARD_PAD;
         this.titleLabelY = TerminalGeometry.TITLE_Y;
-        this.inventoryLabelX = TerminalGeometry.PANEL_LEFT + TerminalGeometry.CARD_PAD;
+        this.inventoryLabelX = TerminalGeometry.inventoryCardLeft(menu.gridColumns()) + TerminalGeometry.CARD_PAD;
         this.inventoryLabelY = menu.inventoryCardTop() + TerminalGeometry.CARD_PAD;
     }
 
@@ -167,6 +170,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
     private boolean craftMode;
 
     private @Nullable Button craftButton;
+    private @Nullable Button depositButton;
+    private @Nullable Button backpackButton;
     private @Nullable Button craftRefillButton;
     private @Nullable Button craftClearButton;
     private @Nullable Button claimXpButton;
@@ -216,16 +221,10 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         this.search.setMaxLength(64);
         this.search.setHint(Component.translatable("gui.vstorage.search.hint"));
 
-        // §7, §9.3 — two-way search sync. Opening the terminal adopts whatever the recipe viewer is already
-        // filtering on, so "I was looking for redstone in JEI" carries into the terminal without retyping.
-        // Behind a client option since round 4 asked for one: for anybody using the two searches for different
-        // jobs at once, a box that rewrites itself from another screen is a box fighting you.
-        String existing = jeiLinked() ? SearchBridge.pull() : null;
-        if (existing != null && !existing.isBlank()) {
-            this.search.setValue(existing);
-            this.lastBridgeQuery = existing;
-        }
+        // §7, §9.3 — the selected direction determines which query wins on open. Incoming modes adopt JEI;
+        // outgoing mode publishes this terminal's query, and separate mode leaves both boxes alone.
         this.search.setResponder(this::onSearchChanged);
+        this.searchSync.select(VSConfig.CLIENT.searchMode(), this.search.getValue(), SearchBridge.pull());
 
         if (!carriedQuery.isEmpty()) {
             // Coming back from a resize, not opening fresh.
@@ -253,6 +252,13 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
             this.setInitialFocus(this.search);
         }
         this.addRenderableWidget(this.search);
+        this.searchSyncButton = this.addRenderableWidget(VSPanel.tile(
+                Component.literal(VSConfig.CLIENT.searchMode().symbol()), button -> {
+                    VSConfig.CLIENT.cycleSearchMode();
+                    this.syncSearchFromBridge();
+                }, this.leftPos + TerminalGeometry.rightLeft(this.menu.gridColumns()), this.topPos + 1,
+                TerminalGeometry.TILE, null, () -> VSConfig.CLIENT.searchMode() != vstorage.settings.SearchSyncMode.SEPARATE));
+        this.refreshSearchSyncButton();
 
         // Rail tile 2 — sort. A tile is eighteen pixels, so the label is the sort's initial and its direction
         // arrow rather than its name; the tooltip carries the name and the shift gesture, which is where the
@@ -279,7 +285,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         // screen said so, which is the same shape of problem as the sort direction: a feature behind a gesture
         // nobody was told about. The tooltip names the key, so the tile teaches the keybind rather than
         // replacing it.
-        this.addRenderableWidget(VSPanel.tile(
+        this.depositButton = this.addRenderableWidget(VSPanel.tile(
                 Component.translatable("gui.vstorage.deposit.short"),
                 button -> this.send(TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false),
                 this.railX(),
@@ -288,6 +294,15 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
                 net.minecraft.client.gui.components.Tooltip.create(
                         Component.translatable("gui.vstorage.deposit.tooltip")),
                 () -> false));
+        this.layoutActionRail();
+
+        this.backpackButton = this.addRenderableWidget(VSPanel.tile(Component.literal("B"), button -> {
+            vstorage.client.BackpackStripView.carryQuery(this.search.getValue());
+            this.send(TerminalActionPayload.Action.RETURN_BACKPACK, ItemResource.EMPTY, 0, false);
+        }, this.railX(), this.railY(4), TerminalGeometry.TILE,
+                net.minecraft.client.gui.components.Tooltip.create(Component.translatable("gui.vstorage.backpack.return")),
+                () -> false));
+        this.layoutActionRail();
 
         // §4.5 — Refill and Clear, stacked between the 3x3 and the long arrow. Both are gestures nobody would
         // guess: Clear exists because the grid persists across a close, and Refill because a recipe laid out
@@ -431,6 +446,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         } else {
             this.sort = this.sort.next();
         }
+        VSConfig.CLIENT.saveSort(this.sort.name(), this.descending);
         this.refreshSortTile();
         this.viewRevision = Long.MIN_VALUE;
     }
@@ -494,7 +510,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         if (this.craftButton != null) {
             // The button appears the moment a bench joins the network and goes when it leaves; the mode goes
             // with it, so a network that stopped being able to craft cannot leave the grid in planning mode.
-            this.craftButton.visible = this.menu.canCraft();
+            this.layoutActionRail();
             if (!this.menu.canCraft() && this.craftMode) {
                 this.craftMode = false;
                 if (this.planner != null) {
@@ -529,6 +545,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
                 stationMenu, this.minecraft.player.getInventory(),
                 Component.literal(this.menu.inlineStationTitle()));
         this.inlineScreen = screen;
+        vstorage.client.EmbeddedScreens.mark(screen);
         this.positionInlineScreen();
         if (stationMenu instanceof net.minecraft.world.inventory.BeaconMenu beacon) {
             this.inlineBeaconPrimary = beacon.getPrimaryEffect();
@@ -861,24 +878,17 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
 
     /** The terminal's half of the sync: our query goes out to the recipe viewer as it is typed. */
     private void onSearchChanged(String query) {
-        if (!jeiLinked()) {
-            return;
-        }
-        if (!query.equals(this.lastBridgeQuery)) {
-            this.lastBridgeQuery = query;
-            SearchBridge.push(query);
-        }
+        this.searchSync.terminalChanged(query);
     }
 
-    /**
-     * Whether the search boxes are allowed to talk to each other (§7, §9.3).
-     *
-     * <p>Checked at every crossing rather than once on open, so turning the option off mid-session stops the
-     * link immediately instead of at the next reopen — and so a half-linked state, where typing here pushes but
-     * the poll no longer pulls, cannot exist.
-     */
-    private static boolean jeiLinked() {
-        return VSConfig.CLIENT.jeiSearchSync.get();
+    /** The header button shows its current direction and names both endpoints in its tooltip (§7). */
+    private void refreshSearchSyncButton() {
+        if (this.searchSyncButton == null) return;
+        var mode = VSConfig.CLIENT.searchMode();
+        this.searchSyncButton.setMessage(Component.literal(mode.symbol()));
+        this.searchSyncButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                Component.translatable(mode.translationKey()).append("\n")
+                        .append(Component.translatable("gui.vstorage.search_sync.cycle"))));
     }
 
     /**
@@ -888,23 +898,24 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
      * value either side sent so the two boxes cannot chase each other in a loop.
      */
     private void syncSearchFromBridge() {
-        if (this.search == null || !jeiLinked() || !SearchBridge.isConnected()) {
-            return;
-        }
+        if (this.search == null) return;
+        var mode = VSConfig.CLIENT.searchMode();
         String external = SearchBridge.pull();
-        if (external == null || external.equals(this.lastBridgeQuery)) {
-            return;
-        }
-        this.lastBridgeQuery = external;
-        this.search.setValue(external);
+        if (mode != this.searchSync.mode()) {
+            this.searchSync.select(mode, this.search.getValue(), external);
+            this.refreshSearchSyncButton();
+        } else this.searchSync.poll(external);
     }
 
     /** Rebuilds the filtered list, but only when the synced list or the query actually changed. */
     private void refreshView() {
         String query = this.search == null ? "" : this.search.getValue();
-        if (this.viewRevision == this.menu.clientRevision() && query.equals(this.appliedQuery)) {
+        boolean hold = this.minecraft != null && this.minecraft.hasShiftDown();
+        if (this.viewRevision == this.menu.clientRevision() && query.equals(this.appliedQuery)
+                && this.heldOrder.holding() == hold) {
             return;
         }
+        if (this.viewRevision == Long.MIN_VALUE || !query.equals(this.appliedQuery)) this.heldOrder.reset();
         this.viewRevision = this.menu.clientRevision();
         this.appliedQuery = query;
         this.visible = TerminalView.build(
@@ -912,7 +923,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
                 query,
                 this.sort,
                 this.descending,
-                this.expandedGroups);
+                this.expandedGroups,
+                this.menu.recentCrafts(), this.heldOrder, hold);
         this.scrollRow = Math.min(this.scrollRow, this.maxScrollRow());
     }
 
@@ -954,7 +966,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
                     : new HoveredCell(hovered.resource(), hovered.x(), hovered.y());
         }
         int index = this.cellAt(mouseX, mouseY);
-        if (index < 0) {
+        if (index < 0 || this.visible.get(index).total() <= 0) {
             return null;
         }
         int column = ((int) mouseX - this.leftPos - TerminalMenu.GRID_LEFT) / TerminalMenu.CELL;
@@ -1090,7 +1102,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
      * <p>Nine slots wide whatever the grid is doing, which is the whole point of it being a second card.
      */
     private void drawInventoryCard(GuiGraphicsExtractor graphics) {
-        int left = this.leftPos + TerminalGeometry.PANEL_LEFT;
+        int left = this.leftPos + TerminalGeometry.inventoryCardLeft(this.menu.gridColumns());
         int top = this.topPos + this.menu.inventoryCardTop();
         int width = TerminalGeometry.inventoryCardWidth();
         VSPanel.panel(graphics, left, top, width, TerminalGeometry.INVENTORY_CARD_HEIGHT);
@@ -1101,7 +1113,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         VSPanel.inset(
                 graphics,
                 wellLeft,
-                firstRow - TerminalGeometry.WELL_PAD,
+                firstRow - TerminalGeometry.SLOT_INSET - TerminalGeometry.WELL_PAD,
                 wellWidth,
                 3 * TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
         // The hotbar's well shares a border with the one above it: vanilla puts the hotbar 58 pixels below the
@@ -1110,7 +1122,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         VSPanel.inset(
                 graphics,
                 wellLeft,
-                firstRow + 56,
+                firstRow + 56 - TerminalGeometry.SLOT_INSET,
                 wellWidth,
                 TerminalMenu.CELL + TerminalGeometry.WELL_PAD * 2);
     }
@@ -1178,7 +1190,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
      * the item grid loses a row.
      */
     private void drawEquipmentCard(GuiGraphicsExtractor graphics) {
-        int left = this.leftPos + TerminalGeometry.EQUIP_LEFT;
+        int left = this.leftPos + TerminalGeometry.equipLeft(this.menu.gridColumns());
         int top = this.topPos + this.menu.inventoryCardTop();
         VSPanel.panel(graphics, left, top, TerminalGeometry.EQUIP_WIDTH, TerminalGeometry.EQUIP_HEIGHT);
         VSPanel.inset(
@@ -1379,6 +1391,17 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
                 + index * (TerminalGeometry.TILE + TerminalGeometry.GAP);
     }
 
+    /** Hidden controls do not reserve an empty tile in the action rail (OVERVIEW §7). */
+    private void layoutActionRail() {
+        boolean crafting = this.menu.canCraft();
+        if (this.craftButton != null) this.craftButton.visible = crafting;
+        if (this.depositButton != null) this.depositButton.setY(this.railY(crafting ? 3 : 2));
+        if (this.backpackButton != null) {
+            this.backpackButton.visible = this.menu.canReturnToBackpack();
+            this.backpackButton.setY(this.railY(crafting ? 4 : 3));
+        }
+    }
+
     /**
      * The sort tile's face: the sort's initial and the direction arrow, which is all eighteen pixels hold.
      *
@@ -1565,9 +1588,11 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
                 int x = TerminalMenu.GRID_LEFT + column * TerminalMenu.CELL;
                 int y = TerminalMenu.GRID_TOP + row * TerminalMenu.CELL;
 
+                if (cell.total() <= 0) continue; // Depleted held cells stay empty until Shift release.
+
                 ItemStack stack = entry.resource().toStack(1);
                 graphics.item(stack, x, y);
-                graphics.itemDecorations(this.font, stack, x, y, VSPanel.shortCount(cell.total()));
+                VSPanel.countedItemDecorations(graphics, this.font, stack, x, y, cell.total());
 
                 if (cell.isGroup()) {
                     // §4.13 — a hundred looted axes are one row with a corner marker, not a hundred rows. Open
@@ -1787,6 +1812,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         }
 
         TerminalCell cell = this.visible.get(index);
+        if (cell.total() <= 0) return;
         NetworkItemEntry entry = cell.entry();
 
         // The item's own tooltip first — enchantments, durability, lore, everything a chest slot would show.
@@ -2038,6 +2064,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
 
         int index = this.cellAt(event.x(), event.y());
         if (index >= 0) {
+            if (this.visible.get(index).total() <= 0 && this.menu.getCarried().isEmpty()) return true;
             if (this.craftMode && this.planner != null && this.menu.canCraft()) {
                 this.planner.open(this.visible.get(index).entry().resource());
                 return true;
@@ -2136,6 +2163,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
             this.send(TerminalActionPayload.Action.DEPOSIT_CARRIED, ItemResource.EMPTY, 0, false);
             return;
         }
+
+        if (cell.total() <= 0) return;
 
         if (cell.isGroup()) {
             // A group header is not a thing you can take: clicking it opens the pile. Withdrawing "an iron

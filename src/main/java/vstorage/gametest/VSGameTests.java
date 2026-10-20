@@ -1,8 +1,10 @@
 package vstorage.gametest;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -77,7 +79,20 @@ public final class VSGameTests {
             DeferredRegister.create(Registries.TEST_FUNCTION, VanillaStorage.MOD_ID);
 
     static {
+        TESTS.register("building_surfaces", () -> BuildingSurfaceGameTests::run);
+        TESTS.register("copper_mining_tools", () -> MiningToolGameTests::run);
         TESTS.register("insert_rejects_when_full", () -> VSGameTests::insertRejectsWhenFull);
+        TESTS.register("hub_container_names", () -> VSGameTests::hubContainerNames);
+        TESTS.register("insert_past_refusing_barrels", () -> VSGameTests::insertPastRefusingBarrels);
+        TESTS.register("salvage_linked_grindstone", () -> VSGameTests::salvageLinkedGrindstone);
+        TESTS.register("inline_anvil", () -> VSGameTests::inlineAnvil);
+        TESTS.register("chainmail_uncraft", () -> SalvageAutomationGameTests::chainmail);
+        TESTS.register("automatic_salvage", () -> SalvageAutomationGameTests::automaticSalvage);
+        TESTS.register("automatic_salvage_networking", () -> SalvageAutomationGameTests::connectionlessGrinding);
+        TESTS.register("wireless_inventory_key", () -> TerminalHotkeyGameTests::inventory);
+        TESTS.register("wireless_curios_key", () -> TerminalHotkeyGameTests::curios);
+        TESTS.register("backpack_terminal_key", () -> TerminalHotkeyGameTests::backpack);
+        TESTS.register("bounded_automatic_salvage", () -> SalvageAutomationGameTests::boundedAutomation);
         TESTS.register("extract_leaves_reserve", () -> VSGameTests::extractLeavesReserve);
         TESTS.register("cutting_a_cable_splits_the_network", () -> VSGameTests::cuttingACableSplitsTheNetwork);
         TESTS.register("tool_link_only_lists_real_station", () -> VSGameTests::toolLinkOnlyListsRealStation);
@@ -87,6 +102,9 @@ public final class VSGameTests {
         TESTS.register("backpack_upgrade_slots", () -> VSGameTests::backpackUpgradeSlots);
         TESTS.register("workstation_planner_gates", () -> VSGameTests::workstationPlannerGates);
         TESTS.register("autocraft_without_grid_items", () -> VSGameTests::autocraftWithoutGridItems);
+        TESTS.register("crafting_transfer_replaces_grid", () -> VSGameTests::craftingTransferReplacesGrid);
+        TESTS.register("crafting_close_is_server_owned", () -> VSGameTests::craftingCloseIsServerOwned);
+        TESTS.register("autocraft_pin_is_session_scoped", () -> VSGameTests::autocraftPinIsSessionScoped);
         TESTS.register("workstation_instant_steps", () -> VSGameTests::workstationInstantSteps);
         TESTS.register("workstation_cooking_chain", () -> VSGameTests::workstationCookingChain);
         TESTS.register("workstation_interrupted_cooking", () -> VSGameTests::workstationInterruptedCooking);
@@ -116,6 +134,162 @@ public final class VSGameTests {
     private static final BlockPos CRAFT_BENCH = new BlockPos(1, 1, 2);
     private static final BlockPos CRAFT_LINK = new BlockPos(2, 1, 2);
     private static final BlockPos CRAFT_STATION = new BlockPos(2, 1, 3);
+
+    /** Output notices stay on the correct network, survive resync, and end at the next menu instance. */
+    private static void autocraftPinIsSessionScoped(GameTestHelper helper) {
+        WirelessSession session = openWireless(helper, CRAFT_CHEST);
+        if (session == null) return;
+        ServerPlayer player = session.player();
+        TerminalMenu menu = session.menu();
+        player.containerMenu = menu;
+        var notices = new vstorage.network.payload.CraftedItemPayload[1];
+        player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(helper.getLevel().getServer(),
+                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND), player,
+                net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                        && custom.payload() instanceof vstorage.network.payload.CraftedItemPayload crafted) {
+                    notices[0] = crafted;
+                }
+            }
+        };
+        NetworkGraphData data = NetworkGraphData.get(helper.getLevel());
+        int network = data.networkAt(menu.pos());
+        ItemResource output = ItemResource.of(Items.CHEST);
+        menu.notifyCrafted(player, helper.getLevel(), network + 1, output);
+        if (notices[0] != null) {
+            helper.fail("a different open network received an autocraft output notice");
+            return;
+        }
+        menu.notifyCrafted(player, helper.getLevel(), network, output);
+        if (notices[0] == null || notices[0].containerId() != menu.containerId
+                || !notices[0].resource().equals(output)) {
+            helper.fail("the open terminal did not receive its actual output notice");
+            return;
+        }
+        menu.markCrafted(notices[0].resource());
+        menu.applySync(new vstorage.network.payload.TerminalSyncPayload(menu.containerId, true,
+                NetworkStatus.ACTIVE, java.util.List.of(), false, false));
+        TerminalMenu reopened = new TerminalMenu(2, player.getInventory(), menu.pos(),
+                TerminalLayout.DEFAULT, false, true, helper.getLevel().dimension(), false);
+        if (menu.recentCrafts().rank(Items.CHEST) == 0 || reopened.recentCrafts().rank(Items.CHEST) != 0) {
+            helper.fail("output pins did not survive resync or leaked into a reopened terminal");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Closing a client-side mirror must never give its displayed crafting inputs to the local inventory. */
+    private static void craftingCloseIsServerOwned(GameTestHelper helper) {
+        Network network = buildNetwork(helper, CRAFT_CHEST);
+        BlockPos terminalAt = new BlockPos(1, 1, 2);
+        helper.setBlock(terminalAt, VSBlocks.CRAFTING_TERMINAL.get());
+        network.data().flushPendingUpdates();
+        BlockPos absolute = helper.absolutePos(terminalAt);
+        var mirror = helper.makeMockPlayer(GameType.SURVIVAL);
+        TerminalMenu client = new TerminalMenu(1, mirror.getInventory(), absolute,
+                TerminalLayout.DEFAULT, true, true, null, true);
+        var inputs = client.slots.stream().filter(slot -> client.isCraftInputSlot(slot.index)).toList();
+        inputs.getFirst().set(new ItemStack(Items.DIAMOND, 3));
+        client.removed(mirror);
+        if (mirror.getInventory().countItem(Items.DIAMOND) != 0
+                || countIn(helper, CRAFT_CHEST, Items.DIAMOND) != 0) {
+            helper.fail("closing a non-server menu moved its displayed inputs into inventory or network");
+            return;
+        }
+
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        discardMockPackets(player);
+        TerminalMenu first = new TerminalMenu(2, player.getInventory(), absolute,
+                TerminalLayout.DEFAULT, true, false, null, true);
+        first.slots.stream().filter(slot -> first.isCraftInputSlot(slot.index)).findFirst().orElseThrow()
+                .set(new ItemStack(Items.DIAMOND, 3));
+        first.removed(player);
+        TerminalMenu reopened = new TerminalMenu(3, player.getInventory(), absolute,
+                TerminalLayout.DEFAULT, true, false, null, true);
+        ItemStack saved = reopened.slots.stream().filter(slot -> reopened.isCraftInputSlot(slot.index))
+                .findFirst().orElseThrow().getItem();
+        if (!saved.is(Items.DIAMOND) || saved.getCount() != 3 || player.getInventory().countItem(Items.DIAMOND) != 0) {
+            helper.fail("server close did not preserve exactly the block's three crafting inputs");
+            return;
+        }
+        reopened.removed(player);
+        helper.succeed();
+    }
+
+    /** Recipe switches reuse the old inputs, clear unrelated cells, and never spend an incomplete set. */
+    private static void craftingTransferReplacesGrid(GameTestHelper helper) {
+        Network network = buildNetwork(helper, CRAFT_CHEST);
+        BlockPos terminalAt = new BlockPos(1, 1, 2);
+        helper.setBlock(terminalAt, VSBlocks.CRAFTING_TERMINAL.get());
+        network.data().flushPendingUpdates();
+        reindex(helper, network);
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        discardMockPackets(player);
+        BlockPos absolute = helper.absolutePos(terminalAt);
+        player.setPos(absolute.getX() + 0.5, absolute.getY() + 1, absolute.getZ() + 0.5);
+        TerminalMenu menu = new TerminalMenu(2, player.getInventory(), absolute,
+                TerminalLayout.DEFAULT, true, false, null, true);
+        var grid = menu.slots.stream().filter(slot -> menu.isCraftInputSlot(slot.index)).toList();
+        grid.get(8).set(new ItemStack(Items.OAK_PLANKS, 4));
+        grid.get(7).set(new ItemStack(Items.DIRT, 2));
+        player.getInventory().setItem(9, new ItemStack(Items.OAK_PLANKS, 2));
+        var wanted = new java.util.ArrayList<ItemResource>(java.util.Collections.nCopies(9, ItemResource.EMPTY));
+        wanted.set(0, ItemResource.of(Items.OAK_PLANKS));
+        wanted.set(3, ItemResource.of(Items.OAK_PLANKS));
+        menu.handle(new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        for (int index = 0; index < 9; index++) {
+            ItemStack stack = grid.get(index).getItem();
+            boolean expected = index == 0 || index == 3;
+            if (expected ? !stack.is(Items.OAK_PLANKS) || stack.getCount() != 1 : !stack.isEmpty()) {
+                helper.fail("recipe transfer did not replace the old grid at input " + index + ": " + stack);
+                return;
+            }
+        }
+        if (countIn(helper, CRAFT_CHEST, Items.OAK_PLANKS) != 2
+                || countIn(helper, CRAFT_CHEST, Items.DIRT) != 2
+                || player.getInventory().getItem(9).getCount() != 2) {
+            helper.fail("old inputs were not reused first and their leftovers returned to the network");
+            return;
+        }
+        wanted.set(3, ItemResource.of(Items.DIAMOND));
+        menu.handle(new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        if (grid.get(0).getItem().getCount() != 1 || !grid.get(3).getItem().is(Items.OAK_PLANKS)
+                || countIn(helper, CRAFT_CHEST, Items.OAK_PLANKS) != 2
+                || player.getInventory().getItem(9).getCount() != 2) {
+            helper.fail("an incomplete replacement changed the old grid or spent source items");
+            return;
+        }
+        wanted.set(3, ItemResource.of(Items.OAK_PLANKS));
+        menu.handle(new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, true));
+        if (grid.get(0).getItem().getCount() != 3 || grid.get(3).getItem().getCount() != 3
+                || countIn(helper, CRAFT_CHEST, Items.OAK_PLANKS) != 0
+                || !player.getInventory().getItem(9).isEmpty()) {
+            helper.fail("max transfer did not conserve and place all three complete sets");
+            return;
+        }
+        fill(helper, CRAFT_CHEST, Items.OAK_PLANKS, 4);
+        reindex(helper, network);
+        menu.broadcastChanges();
+        int output = grid.getLast().index + 1;
+        menu.clicked(output, 0, ContainerInput.PICKUP, player);
+        if (!menu.getCarried().is(Items.STICK) || menu.getCarried().getCount() != 4
+                || grid.get(0).getItem().getCount() != 3 || grid.get(3).getItem().getCount() != 3
+                || countIn(helper, CRAFT_CHEST, Items.OAK_PLANKS) != 2) {
+            helper.fail("taking the result did not consume and refill both real ingredients exactly once");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** These tests exercise menu transactions; the mock has no client to receive their normal slot packets. */
+    private static void discardMockPackets(ServerPlayer player) {
+        player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(player.level().getServer(),
+                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND), player,
+                net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {}
+        };
+    }
 
     /** A recipe-viewer selection previews and crafts a missing output without a physical crafting grid. */
     private static void autocraftWithoutGridItems(GameTestHelper helper) {
@@ -389,6 +563,217 @@ public final class VSGameTests {
     /** Called from the mod constructor. Costs nothing outside a test run. */
     public static void register(net.neoforged.bus.api.IEventBus modBus) {
         TESTS.register(modBus);
+    }
+
+    /** Item display names supply the template arguments used by Sophisticated Storage. */
+    private static void hubContainerNames(GameTestHelper helper) {
+        BlockPos at = new BlockPos(1, 1, 1);
+        helper.setBlock(at, Blocks.BARREL);
+        var members = it.unimi.dsi.fastutil.longs.LongSet.of(helper.absolutePos(at).asLong());
+        var vanilla = vstorage.menu.HubMenu.dominantContainerName(helper.getLevel(), members);
+        if (!vanilla.equals(new ItemStack(Items.BARREL).getHoverName())) {
+            helper.fail("vanilla cluster lost its container item display name");
+            return;
+        }
+        if (net.neoforged.fml.ModList.get().isLoaded("sophisticatedstorage")) {
+            var barrel = BuiltInRegistries.BLOCK.getValue(
+                    Identifier.fromNamespaceAndPath("sophisticatedstorage", "barrel"));
+            helper.setBlock(at, barrel);
+            var name = vstorage.menu.HubMenu.dominantContainerName(helper.getLevel(), members);
+            if (!(name.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text)
+                    || text.getArgs().length != 2) {
+                helper.fail("sophisticated cluster name omitted its two template arguments: " + name);
+                return;
+            }
+        }
+        helper.succeed();
+    }
+
+    /** Real provider must remain embedded, including Easy Anvils' persistent native inventory and rename rules. */
+    private static void inlineAnvil(GameTestHelper helper) {
+        var network = buildNetwork(helper, CRAFT_CHEST);
+        var level = helper.getLevel();
+        helper.setBlock(CRAFT_BENCH, VSBlocks.STORAGE_TERMINAL.get());
+        helper.setBlock(CRAFT_LINK, VSBlocks.TOOL_LINK.get());
+        boolean easyAnvils = net.neoforged.fml.ModList.get().isLoaded("easyanvils");
+        helper.setBlock(CRAFT_STATION, easyAnvils ? BuiltInRegistries.BLOCK.getValue(
+                Identifier.fromNamespaceAndPath("easyanvils", "minecraft/anvil")) : Blocks.ANVIL);
+        network.data().flushPendingUpdates();
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.CREATIVE);
+        discardMockPackets(player);
+        var terminal = helper.absolutePos(CRAFT_BENCH);
+        var station = helper.absolutePos(CRAFT_STATION);
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(terminal));
+        var menu = new TerminalMenu(1, player.getInventory(), terminal, TerminalLayout.DEFAULT,
+                false, false, null, true);
+        player.containerMenu = menu;
+        menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.OPEN, station.asLong()));
+        if (player.containerMenu != menu || !(menu.inlineStation() instanceof net.minecraft.world.inventory.AnvilMenu)) {
+            helper.fail("linked anvil replaced terminal instead of opening inline"); return;
+        }
+        if (easyAnvils
+                && !BuiltInRegistries.MENU.getKey(menu.inlineStation().getType()).toString().equals("easyanvils:repair")) {
+            helper.fail("Easy Anvils native menu was replaced by vanilla"); return;
+        }
+        menu.setCarried(new ItemStack(Items.IRON_PICKAXE));
+        menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                0, 0, ContainerInput.PICKUP));
+        menu.handle(new vstorage.network.payload.StationInlineRenamePayload(menu.containerId, station.asLong(), "mine"));
+        menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                2, 0, ContainerInput.PICKUP));
+        if (!menu.getCarried().is(Items.IRON_PICKAXE) || !menu.getCarried().getHoverName().getString().equals("mine")
+                || menu.inlineStation().getSlot(0).hasItem()) {
+            helper.fail("inline native anvil failed insert, rename or result take"); return;
+        }
+        menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0));
+        if (player.containerMenu != menu || menu.inlineStation() != null || !menu.getCarried().is(Items.IRON_PICKAXE)) {
+            helper.fail("closing inline anvil lost cursor or terminal"); return;
+        }
+        helper.succeed();
+    }
+
+    /** Native grinding preserves preview inputs, pays XP once and still respects manual/automation refusals. */
+    private static void salvageLinkedGrindstone(GameTestHelper helper) {
+        Network network = buildNetwork(helper, CRAFT_CHEST);
+        var level = helper.getLevel();
+        var data = network.data();
+        helper.setBlock(CRAFT_BENCH, VSBlocks.SALVAGE_BENCH.get());
+        helper.setBlock(CRAFT_LINK, VSBlocks.TOOL_LINK.get());
+        helper.setBlock(CRAFT_STATION, Blocks.GRINDSTONE);
+        data.flushPendingUpdates();
+        reindex(helper, network);
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        discardMockPackets(player);
+        var enchanted = new ItemStack(Items.IRON_PICKAXE);
+        enchanted.setDamageValue(1);
+        enchanted.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+                .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY), 3);
+        player.getInventory().setItem(0, enchanted);
+        var resource = ItemResource.of(enchanted);
+        var syncs = new java.util.ArrayList<vstorage.network.payload.SalvageSyncPayload>();
+        player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(level.getServer(),
+                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND), player,
+                net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                        && custom.payload() instanceof vstorage.network.payload.SalvageSyncPayload sync) syncs.add(sync);
+            }
+        };
+        var benchPos = helper.absolutePos(CRAFT_BENCH);
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(benchPos));
+        var menu = new vstorage.menu.SalvageMenu(1, player.getInventory(), benchPos,
+                vstorage.settings.SalvageSettings.DEFAULT);
+        player.containerMenu = menu;
+        menu.handle(new vstorage.network.payload.SalvageActionPayload(menu.containerId,
+                vstorage.network.payload.SalvageActionPayload.Action.QUEUE_ADD, resource, 1));
+        if (syncs.isEmpty() || syncs.getLast().warnings().stream().noneMatch(warning -> warning.refusal()
+                == vstorage.salvage.SalvageRefusal.ENCHANTMENTS_WILL_BE_REMOVED)) {
+            helper.fail("queued enchanted item omitted its pre-commit warning"); return;
+        }
+        var station = vstorage.salvage.SalvageGrindstone.find(level, data, network.id());
+        if (station == null) { helper.fail("setup: linked grindstone not adopted"); return; }
+        var prepared = vstorage.salvage.SalvageGrindstone.prepare(level, enchanted,
+                vstorage.salvage.SalvageResolver.Mode.SALVAGE, player, station);
+        if (!prepared.grinds() || !prepared.outcome().allowed() || !resource.matches(enchanted)
+                || data.bankedXp(station.link().asLong()) != 0) {
+            helper.fail("grindstone preview refused or changed source/XP"); return;
+        }
+        var absent = vstorage.salvage.SalvageGrindstone.prepare(level, enchanted,
+                vstorage.salvage.SalvageResolver.Mode.SALVAGE, player, null);
+        if (absent.outcome().refusal() != vstorage.salvage.SalvageRefusal.ENCHANTED
+                || vstorage.salvage.SalvageResolver.resolve(level, enchanted,
+                        vstorage.salvage.SalvageResolver.Mode.SALVAGE, true).allowed()) {
+            helper.fail("missing grindstone or automation bypassed enchantment refusal"); return;
+        }
+        var named = enchanted.copy();
+        named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("keep my name"));
+        if (vstorage.salvage.SalvageGrindstone.prepare(level, named,
+                vstorage.salvage.SalvageResolver.Mode.SALVAGE, player, station).outcome().allowed()) {
+            helper.fail("linked grindstone allowed a renamed item to be destroyed"); return;
+        }
+        int originalXp = player.totalExperience;
+        var result = vstorage.salvage.SalvageExecutor.run(level, data, network.id(), helper.absolutePos(CRAFT_BENCH),
+                resource, 1, vstorage.salvage.SalvageResolver.Mode.SALVAGE, false, player);
+        long link = station.link().asLong();
+        int banked = data.bankedXp(link);
+        int iron = countIn(helper, CRAFT_CHEST, Items.IRON_INGOT);
+        if (result.consumed() != 1 || iron < 1 || !player.getInventory().getItem(0).isEmpty()
+                || banked <= 0 || player.totalExperience != originalXp
+                || vstorage.station.StationSession.of(player) != null) {
+            helper.fail("native grind/salvage lost yield, XP or source ownership; bank=" + banked + ", iron=" + iron);
+            return;
+        }
+        var repeated = vstorage.salvage.SalvageExecutor.run(level, data, network.id(), helper.absolutePos(CRAFT_BENCH),
+                resource, 1, vstorage.salvage.SalvageResolver.Mode.SALVAGE, false, player);
+        if (repeated.consumed() != 0 || data.bankedXp(link) != banked
+                || countIn(helper, CRAFT_CHEST, Items.IRON_INGOT) != iron) {
+            helper.fail("repeated salvage duplicated XP or materials"); return;
+        }
+        data.takeBankedXp(link);
+        data.bankXp(link, vstorage.config.VSConfig.SERVER.xpBankCap.get());
+        player.getInventory().setItem(0, resource.toStack(1));
+        var fullBank = vstorage.salvage.SalvageExecutor.run(level, data, network.id(), benchPos,
+                resource, 1, vstorage.salvage.SalvageResolver.Mode.SALVAGE, false, player);
+        int overflow = level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class,
+                new net.minecraft.world.phys.AABB(station.pos()).inflate(2)).stream()
+                .mapToInt(net.minecraft.world.entity.ExperienceOrb::getValue).sum();
+        if (fullBank.consumed() != 1 || overflow <= 0
+                || data.bankedXp(link) != vstorage.config.VSConfig.SERVER.xpBankCap.get()) {
+            helper.fail("full grindstone bank lost XP overflow"); return;
+        }
+        data.takeBankedXp(link);
+        level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class,
+                new net.minecraft.world.phys.AABB(station.pos()).inflate(2))
+                .forEach(net.minecraft.world.entity.Entity::discard);
+        helper.succeed();
+    }
+
+    /** Real barrels filled after indexing reproduce stale/filtered capacity without mocking the router. */
+    private static void insertPastRefusingBarrels(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(1, 1, 1), VSBlocks.NETWORK_HUB.get());
+        for (int z = 1; z <= 5; z++) {
+            helper.setBlock(new BlockPos(2, 1, z), VSBlocks.STORAGE_TRIM.get());
+        }
+        BlockPos[] links = {new BlockPos(3, 1, 1), new BlockPos(3, 1, 3), new BlockPos(3, 1, 5),
+                new BlockPos(1, 1, 3), new BlockPos(1, 1, 5)};
+        BlockPos[] stores = {new BlockPos(4, 1, 1), new BlockPos(4, 1, 3), new BlockPos(4, 1, 5),
+                new BlockPos(0, 1, 3), new BlockPos(0, 1, 5)};
+        for (int i = 0; i < links.length; i++) {
+            helper.setBlock(links[i], VSBlocks.STORAGE_LINK.get());
+            helper.setBlock(stores[i], i == 4 ? Blocks.CHEST : Blocks.BARREL);
+        }
+        var level = helper.getLevel();
+        var data = NetworkGraphData.get(level);
+        data.flushPendingUpdates();
+        int network = data.networkAt(helper.absolutePos(new BlockPos(1, 1, 1)));
+        for (int i = 0; i < links.length; i++) {
+            long link = helper.absolutePos(links[i]).asLong();
+            data.index().refresh(level, link, data.clusters().membersOf(link));
+            data.settings().setAuthored(link, vstorage.settings.ClusterSettings.DEFAULT.withInsertPriority(10 - i));
+            if (i < 4) {
+                var barrel = (net.minecraft.world.Container) level.getBlockEntity(
+                        helper.absolutePos(stores[i]));
+                for (int slot = 0; slot < barrel.getContainerSize(); slot++) {
+                    barrel.setItem(slot, new ItemStack(Items.DIRT, 64));
+                }
+            }
+        }
+        var resource = ItemResource.of(Items.COBBLESTONE);
+        var simulated = NetworkRouter.insert(level, data, network, resource, 12, true, false);
+        if (simulated.moved() != 12 || countIn(helper, stores[4], Items.COBBLESTONE) != 0) {
+            helper.fail("simulation failed to reach chest after four refusing barrels, or mutated chest");
+            return;
+        }
+        var inserted = NetworkRouter.insert(level, data, network, resource, 12, false, false);
+        if (inserted.moved() != 12 || inserted.voided() != 0
+                || countIn(helper, stores[4], Items.COBBLESTONE) != 12) {
+            helper.fail("deposit stopped at refusing barrels or failed item conservation");
+            return;
+        }
+        helper.succeed();
     }
 
     /**

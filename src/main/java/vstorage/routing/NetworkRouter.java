@@ -2,7 +2,6 @@ package vstorage.routing;
 
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongList;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,31 +40,7 @@ import vstorage.settings.NetworkSettings;
  * free and always correct, and it leaves the staggered diff scan to cover only other people's moves.
  */
 public final class NetworkRouter {
-    /**
-     * How many times an insert may re-plan around a cluster that refused what it was given.
-     *
-     * <p>Three is generous: each round drops at least one cluster from the pool, so this only matters on a
-     * network where several clusters in a row accept nothing, and a network like that has a build problem rather
-     * than a routing one. The bound is here so that a container whose handler lies about its capacity cannot
-     * turn one deposit into a walk of every cluster on the network.
-     */
-    private static final int MAX_INSERT_ROUNDS = 3;
-
     private NetworkRouter() {}
-
-    /** What one execution round managed, and which clusters took nothing at all. */
-    private record Attempt(int moved, LongSet refused) {}
-
-    /** The candidate list without the clusters that just declined everything. */
-    private static List<InsertCandidate> without(List<InsertCandidate> candidates, LongSet refused) {
-        List<InsertCandidate> kept = new ArrayList<>(candidates.size());
-        for (InsertCandidate candidate : candidates) {
-            if (!refused.contains(candidate.clusterKey())) {
-                kept.add(candidate);
-            }
-        }
-        return kept;
-    }
 
     /** The outcome of a routing operation, with enough detail for the terminal to explain itself (§5.6). */
     public record Result(int moved, List<RoutingStep> plan, int voided) {
@@ -151,34 +126,13 @@ public final class NetworkRouter {
                     linkPos, settings.insertPriority(), snapshot.mergeSpaceFor(resource), freeSlots, freeSpace));
         }
 
-        // §5.6, "plans are caps, not promises" — and the first test round found the case where that was only
-        // half true. A cluster can refuse *everything* it was allocated: an Armory Rack outranks the chests
-        // beside it and then declines cobblestone, and because the planner had already met the whole request
-        // from that one cluster no other cluster was given a share. The items came back rejected while a chest
-        // two blocks away had room. So: plan, move, and if a cluster took nothing, plan again without it.
-        List<RoutingStep> plan = new ArrayList<>();
-        List<InsertCandidate> pool = candidates;
-        int moved = 0;
-
-        for (int round = 0; round < MAX_INSERT_ROUNDS && moved < amount && !pool.isEmpty(); round++) {
-            List<RoutingStep> attempt = InsertPlanner.plan(
-                    pool,
-                    amount - moved,
-                    !VSConfig.SERVER.noTopUpPass.get(),
-                    VSConfig.SERVER.spreadInserts.get());
-            if (attempt.isEmpty()) {
-                break;
-            }
-            plan.addAll(attempt);
-
-            Attempt result = executeInsert(level, data, attempt, resource, amount - moved, simulate);
-            moved += result.moved();
-            if (result.refused().isEmpty()) {
-                // Nothing declined outright, so another round would re-plan against the same answers.
-                break;
-            }
-            pool = without(pool, result.refused());
-        }
+        // §5.6: a locked barrel's apparent room must not prevent trying a later chest. Sort the two passes
+        // once, then attempt each cap at most once in a single transaction. The old three-round retry bound
+        // stopped early, and rolling back each simulation round could count the same room twice.
+        List<RoutingStep> destinations = InsertPlanner.withFallbacks(candidates, amount,
+                !VSConfig.SERVER.noTopUpPass.get(), VSConfig.SERVER.spreadInserts.get());
+        Result inserted = executeInsert(level, data, destinations, resource, amount, simulate);
+        int moved = inserted.moved();
 
         int voided = 0;
         int leftover = amount - moved;
@@ -191,7 +145,7 @@ public final class NetworkRouter {
             }
         }
 
-        return new Result(moved, plan, voided);
+        return new Result(moved, inserted.plan(), voided);
     }
 
     // ---------------------------------------------------------------- extract
@@ -360,13 +314,8 @@ public final class NetworkRouter {
         return false;
     }
 
-    /**
-     * Runs an insert plan and says which clusters took nothing.
-     *
-     * <p>Separate from {@link #execute} only because the caller needs the refusal set to re-plan around it;
-     * the movement itself is the same one transaction for the whole round.
-     */
-    private static Attempt executeInsert(
+    /** Runs both insert passes and their fallbacks in one transaction, recording actual destinations. */
+    private static Result executeInsert(
             ServerLevel level,
             NetworkGraphData data,
             List<RoutingStep> plan,
@@ -374,12 +323,12 @@ public final class NetworkRouter {
             int amount,
             boolean simulate) {
         if (plan.isEmpty()) {
-            return new Attempt(0, LongSet.of());
+            return Result.NOTHING;
         }
 
         int moved = 0;
         LongList touched = new LongArrayList();
-        LongSet refused = new LongOpenHashSet();
+        List<RoutingStep> accepted = new ArrayList<>();
 
         try (Transaction transaction = Transaction.openRoot()) {
             for (RoutingStep step : plan) {
@@ -394,16 +343,12 @@ public final class NetworkRouter {
                 if (stepMoved > 0) {
                     moved += stepMoved;
                     touched.add(step.clusterKey());
-                }
-                if (stepMoved < wanted) {
-                    // Full or filtered — either way this cluster cannot take the rest, so the next round must
-                    // not offer it the remainder again.
-                    refused.add(step.clusterKey());
+                    accepted.add(new RoutingStep(step.clusterKey(), stepMoved, step.reason()));
                 }
             }
 
             if (simulate || moved == 0) {
-                return new Attempt(moved, refused);
+                return new Result(moved, accepted, 0);
             }
             transaction.commit();
         }
@@ -412,7 +357,7 @@ public final class NetworkRouter {
             long linkPos = touched.getLong(i);
             data.index().refresh(level, linkPos, data.clusters().membersOf(linkPos));
         }
-        return new Attempt(moved, refused);
+        return new Result(moved, accepted, 0);
     }
 
     /**
@@ -420,8 +365,7 @@ public final class NetworkRouter {
      *
      * <p>Named for the one direction it serves. It used to take an {@code inserting} flag and switch between
      * {@link #insertIntoCluster} and {@link #extractFromCluster}, but every caller passed {@code false} — the
-     * insert side has needed its own {@link #executeInsert} since it grew the refusal set the re-planning loop
-     * reads. A branch that only one value ever reaches is a second implementation nobody is testing.
+     * insert side uses its own {@link #executeInsert} to record destinations after trying fallbacks.
      */
     private static int executeExtract(
             ServerLevel level,

@@ -72,7 +72,10 @@ public record TerminalActionPayload(
          * asks once, twice, three times, and then stops — an unbounded retry would be a client that can make
          * the server rebuild a snapshot every tick.
          */
-        RESYNC
+        RESYNC,
+
+        /** Return to the specific backpack that opened this terminal; ignored without a server return context. */
+        RETURN_BACKPACK
     }
 
     private static final Action[] ACTIONS = Action.values();

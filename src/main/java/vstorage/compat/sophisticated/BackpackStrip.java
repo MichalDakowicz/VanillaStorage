@@ -108,6 +108,7 @@ public final class BackpackStrip {
             case DEPOSIT_BACKPACK -> depositBag(player, networkLevel, data, network, bag);
             case DEPOSIT_PLAYER -> depositPlayer(player, networkLevel, data, network, bag);
             case OPEN_TERMINAL -> {
+                var backpack = SophisticatedSupport.backpackReturn(player);
                 // Opening a menu closes the backpack, which is the whole of §9.1's swap. Nothing is sent back:
                 // the terminal that is about to open does its own first sync, and a strip payload arriving for
                 // a screen that has just been replaced would be answered by nobody.
@@ -116,8 +117,10 @@ public final class BackpackStrip {
                 // a linked Wireless Terminal, and after this swap they hold nothing of the sort — the upgrade is
                 // inside a pack whose screen is closing. Granted *after* the open, so that the close the open
                 // itself causes cannot clear it. See WirelessSession.
-                WirelessTerminalItem.open(player, link, reach.tier());
-                WirelessSession.grant(player, link);
+                // The upgrade always owns a crafting terminal, including the fallback used when its window
+                // cannot fit beside the backpack. The plain wireless overload silently removed that grid.
+                WirelessTerminalItem.open(player, link, reach.tier(), true);
+                WirelessSession.grant(player, link, backpack);
                 yield false;
             }
         };

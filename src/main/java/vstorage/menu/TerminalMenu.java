@@ -222,17 +222,18 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /**
      * The player-inventory index of the Wireless Terminal this screen runs on, or {@code -1} (§4.11).
      *
-     * <p><b>That stack cannot leave its slot while the screen is open.</b> {@link #stillValid} re-reads the hand
+     * <p><b>That stack cannot leave its slot while the screen is open.</b> {@link #stillValid} re-reads the source
      * every tick, so moving the terminal used to close the screen a tick later — and the moves that got there
      * were worse than the close: shift-click deposits into the network, so the terminal went into the very
      * storage it was the only way into from here, and a number key could swap it into the anvil of an inline
      * workstation page. Refusing the move is the rule a backpack's own slot follows in Sophisticated Backpacks and
      * a wireless terminal's follows in AE2, so it is the one a player already expects.
      *
-     * <p>{@code -1} for a block terminal, and for a wireless screen opened from a backpack strip with nothing in
-     * hand: neither has a stack whose position the screen depends on.
+     * <p>Hotkeys can protect a source elsewhere in inventory, including a backpack containing the upgrade.
+     * {@code -1} means there is no vanilla inventory slot to lock: a block terminal, a legacy backpack strip,
+     * or a Curios source, whose native equipped-slot ownership is checked by its session instead.
      */
-    private final int heldTerminalSlot;
+    private int heldTerminalSlot;
 
     public TerminalMenu(
             int containerId, Inventory inventory, BlockPos pos, TerminalLayout layout, boolean crafting) {
@@ -277,7 +278,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
                 containerId,
                 inventory,
                 pos,
-                GRID_LEFT,
+                TerminalGeometry.inventoryLeft(layout.columns()),
                 inventoryTopFor(layout, workArea),
                 networkDimension);
         this.wireless = wireless;
@@ -321,7 +322,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
      */
     private void addEquipmentSlots(Inventory inventory, TerminalLayout layout, boolean crafting) {
         Player owner = inventory.player;
-        int left = TerminalGeometry.equipSlotsLeft();
+        int left = TerminalGeometry.equipSlotsLeft(layout.columns());
         int top = TerminalGeometry.equipSlotsTop(layout.rows(), crafting);
 
         for (int i = 0; i < ARMOUR_SLOTS.length; i++) {
@@ -380,7 +381,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * ask it (see {@link #movesHeldTerminal}).
      */
     private void lockHeldTerminalSlot() {
-        if (!Inventory.isHotbarSlot(this.heldTerminalSlot)) {
+        if (this.heldTerminalSlot < 0 || this.heldTerminalSlot == Inventory.SLOT_OFFHAND) {
             return;
         }
         for (int index = 0; index < this.slots.size(); index++) {
@@ -398,8 +399,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     /** A player-inventory slot whose stack stays put: nothing comes out of it and nothing goes into it. */
     private static final class HeldTerminalSlot extends Slot {
+        private final Slot original;
         private HeldTerminalSlot(Slot replaced) {
             super(replaced.container, replaced.getContainerSlot(), replaced.x, replaced.y);
+            this.original = replaced;
         }
 
         @Override
@@ -443,6 +446,19 @@ public class TerminalMenu extends AbstractNetworkMenu {
         return this.heldTerminalSlot;
     }
 
+    /** Hotkey sessions may own any carried inventory slot; update both slot gates and shortcut guards. */
+    public void protectWirelessSource(int inventorySlot) {
+        if (!this.wireless || inventorySlot < -1 || inventorySlot > Inventory.SLOT_OFFHAND) return;
+        for (int i = 0; i < this.slots.size(); i++) {
+            if (this.slots.get(i) instanceof HeldTerminalSlot locked) {
+                locked.original.index = i;
+                this.slots.set(i, locked.original);
+            }
+        }
+        this.heldTerminalSlot = inventorySlot;
+        this.lockHeldTerminalSlot();
+    }
+
     /** The Crafting Terminal this menu was opened on, server side, or {@code null}. */
     private @Nullable BlockEntity craftingBlock() {
         ServerLevel level = this.serverLevel();
@@ -472,6 +488,17 @@ public class TerminalMenu extends AbstractNetworkMenu {
         return this.wireless;
     }
 
+    private boolean backpackReturn;
+
+    public boolean canReturnToBackpack() { return this.backpackReturn; }
+
+    public void offerBackpackReturn() {
+        this.backpackReturn = true;
+        if (this.player instanceof ServerPlayer serverPlayer)
+            PacketDistributor.sendToPlayer(serverPlayer,
+                    new vstorage.network.payload.BackpackReturnPayload(this.containerId));
+    }
+
     /**
      * A wireless terminal is valid while its link still reaches, not while the player is near the anchor.
      *
@@ -495,7 +522,9 @@ public class TerminalMenu extends AbstractNetworkMenu {
             // Client side there is nothing to check against; the server closing the menu is what ends it.
             return true;
         }
-        vstorage.wireless.WirelessLink link = vstorage.item.WirelessTerminalItem.linkHeldBy(player);
+        var source = vstorage.wireless.WirelessSession.sourceOf(player);
+        vstorage.wireless.WirelessLink link = source != null ? vstorage.wireless.WirelessSession.of(player)
+                : vstorage.item.WirelessTerminalItem.linkHeldBy(player);
         if (link == null) {
             // §9.1 — a terminal opened by a backpack strip's swap button. The thing that granted the reach is an
             // upgrade in a pack whose screen closed as this one opened, so there is nothing in hand to find; the
@@ -628,6 +657,27 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** Bumped whenever the list changed, so the screen knows to rebuild its filtered view and not before. */
     public long clientRevision() {
         return this.clientRevision;
+    }
+
+    private final vstorage.crafting.RecentCrafts<net.minecraft.world.item.Item> recentCrafts =
+            new vstorage.crafting.RecentCrafts<>();
+
+    public vstorage.crafting.RecentCrafts<net.minecraft.world.item.Item> recentCrafts() {
+        return this.recentCrafts;
+    }
+
+    public void markCrafted(ItemResource resource) {
+        if (resource.isEmpty()) return;
+        this.recentCrafts.mark(resource.getItem());
+        this.clientRevision++;
+    }
+
+    /** A different open network must not inherit output notifications from a job left running elsewhere. */
+    public void notifyCrafted(ServerPlayer player, ServerLevel level, int network, ItemResource resource) {
+        if (this.serverLevel() == level && this.network() == network) {
+            PacketDistributor.sendToPlayer(player,
+                    new vstorage.network.payload.CraftedItemPayload(this.containerId, resource));
+        }
     }
 
     // §7's "recently added" sort is gone (round 4: "recently added doesnt work but its also unneded"), and so
@@ -982,6 +1032,16 @@ public class TerminalMenu extends AbstractNetworkMenu {
      * in the way.
      */
     public void handle(TerminalActionPayload payload) {
+        if (payload.action() == TerminalActionPayload.Action.RETURN_BACKPACK) {
+            if (payload.containerId() != this.containerId) return;
+            // Returning to an owned backpack does not require network reach. The native context checks its
+            // own access and identity; the normal removed handler conserves terminal inputs on the way out.
+            if (this.backpackReturn && this.player instanceof ServerPlayer serverPlayer
+                    && serverPlayer.containerMenu == this && !vstorage.wireless.WirelessSession.returnToBackpack(serverPlayer))
+                serverPlayer.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                        "message.vstorage.backpack.unavailable"), true);
+            return;
+        }
         if (payload.action() == TerminalActionPayload.Action.RESYNC) {
             // Answered before the guards below, and without touching the network: a resync is a request about
             // this menu's own bookkeeping, so it must work on a network that has no graph yet — that is one of
@@ -1017,7 +1077,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
 
         switch (payload.action()) {
-            case RESYNC -> {}
+            case RESYNC, RETURN_BACKPACK -> {}
             case DEPOSIT_CARRIED -> this.depositCarried(level, data);
             case DEPOSIT_ALL -> this.depositAll(player, level, data);
             case WITHDRAW_TO_CURSOR -> this.withdraw(player, level, data, payload, false);
@@ -1273,6 +1333,14 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
     }
 
+    /** Easy Anvils retains native slots and a standard client factory, but registers its own menu type. */
+    private static boolean supportsInlineStation(AbstractContainerMenu menu) {
+        Identifier type = BuiltInRegistries.MENU.getKey(menu.getType());
+        return "minecraft".equals(type.getNamespace())
+                || (type.equals(Identifier.fromNamespaceAndPath("easyanvils", "repair"))
+                        && menu instanceof net.minecraft.world.inventory.AnvilMenu);
+    }
+
     private void openStation(
             ServerPlayer player, ServerLevel level, NetworkGraphData data, BlockPos station) {
         vstorage.station.StationLinks.Adopted adopted =
@@ -1285,14 +1353,13 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return;
         }
 
-        // Vanilla pages run as delegates of this menu. The native menu never replaces TerminalMenu, so
+        // Supported pages run as delegates of this menu. The native menu never replaces TerminalMenu, so
         // network items, search, inventory and carried stack all remain on the same live screen.
-        if (this.workArea && "minecraft".equals(BuiltInRegistries.BLOCK
-                .getKey(level.getBlockState(station).getBlock()).getNamespace())) {
+        String blockNamespace = BuiltInRegistries.BLOCK.getKey(level.getBlockState(station).getBlock()).getNamespace();
+        if (this.workArea && ("minecraft".equals(blockNamespace) || "easyanvils".equals(blockNamespace))) {
             AbstractContainerMenu stationMenu = adopted.provider().createMenu(
                     this.containerId, player.getInventory(), player);
-            if (stationMenu != null && "minecraft".equals(BuiltInRegistries.MENU
-                    .getKey(stationMenu.getType()).getNamespace())) {
+            if (stationMenu != null && supportsInlineStation(stationMenu)) {
                 this.closeInlineStation(player);
                 this.inlineStation = stationMenu;
                 this.inlineStationPos = station.asLong();
@@ -1701,7 +1768,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
             this.closeInlineStation(serverPlayer);
         }
         super.removed(player);
-        if (this.crafting == null) {
+        // The client has a mirror of the grid, never ownership of its items. Calling returnContents there
+        // inserted those displayed stacks into the local inventory without a server transaction, creating
+        // phantom items after close/reopen. Vanilla's own close path has the same ServerPlayer gate (§5.6).
+        if (this.crafting == null || !(player instanceof ServerPlayer)) {
             return;
         }
         if (this.craftingBlock() instanceof CraftingTerminalBlockEntity terminal) {
@@ -1794,6 +1864,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
     /** The 3x3 and its result, or {@code null}. Package-visible: the JEI transfer handler writes into it. */
     @Nullable NetworkCraftingGrid craftingGrid() {
         return this.crafting;
+    }
+
+    /** The physical inputs, excluding the generated result and the player's equipment. */
+    public boolean isCraftInputSlot(int slot) {
+        return this.crafting != null && this.crafting.isGridSlot(slot);
     }
 
     // ----------------------------------------------------------- vanilla slots

@@ -1,5 +1,8 @@
 package vstorage.compat.sophisticated;
 
+import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
@@ -51,6 +54,18 @@ public final class SophisticatedSupport {
     public static boolean loaded() {
         ModList mods = ModList.get();
         return mods != null && mods.isLoaded(CORE);
+    }
+
+    public static void openTerminalFromKey(ServerPlayer player) {
+        if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()) return;
+        if (tryOpenTerminalFromKey(player)) return;
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.vstorage.backpack.no_terminal"), true);
+    }
+
+    /** Quiet fallback for the shared opening key; optional classes stay behind the mod guard. */
+    public static boolean tryOpenTerminalFromKey(ServerPlayer player) {
+        return player.containerMenu == player.inventoryMenu && player.containerMenu.getCarried().isEmpty()
+                && loaded() && ModList.get().isLoaded("sophisticatedbackpacks") && BackpackTerminalKey.open(player);
     }
 
     /**
@@ -144,5 +159,32 @@ public final class SophisticatedSupport {
 
     public static void handleRecipeTransfer(ServerPlayer player, vstorage.network.payload.RecipeTransferPayload payload) {
         if (loaded()) SophisticatedHooks.handleRecipeTransfer(player, payload);
+    }
+
+    public static void handleDeposit(ServerPlayer player, vstorage.network.payload.BackpackDepositPayload payload) {
+        if (loaded()) SophisticatedHooks.handleDeposit(player, payload);
+    }
+
+    public static @Nullable Predicate<ServerPlayer> backpackReturn(Player player) {
+        return loaded() ? SophisticatedHooks.backpackReturn(player) : null;
+    }
+
+    public static boolean isSalvageBackpack(net.minecraft.world.item.ItemStack stack) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return loaded() && "sophisticatedbackpacks".equals(id.getNamespace())
+                && (id.getPath().equals("backpack") || id.getPath().endsWith("_backpack"));
+    }
+
+    public static boolean backpackHasContents(net.minecraft.world.item.ItemStack stack) {
+        return isSalvageBackpack(stack) && BackpackSalvage.hasContents(stack);
+    }
+
+    public static java.util.List<net.minecraft.world.item.ItemStack> emptySalvageBackpack(net.minecraft.world.item.ItemStack stack) {
+        return isSalvageBackpack(stack) ? BackpackSalvage.empty(stack) : java.util.List.of();
+    }
+
+    /** Client-only call site; the descriptor contains no optional mod type. */
+    public static boolean routeClientQuickMove(int containerId, int slot, String source) {
+        return loaded() && SophisticatedClientHooks.routeQuickMove(containerId, slot, source);
     }
 }

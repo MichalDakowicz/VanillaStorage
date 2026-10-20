@@ -38,6 +38,28 @@ public final class InsertPlanner {
     private InsertPlanner() {}
 
     /**
+     * Ordered capacity caps including fallbacks, since real handlers may reject an earlier destination.
+     * Each cap is bounded by the request independently; there is no sum that can overflow on large networks.
+     * Execution stops as soon as the request is filled.
+     */
+    public static List<RoutingStep> withFallbacks(
+            List<InsertCandidate> candidates, int amount, boolean topUpPass, boolean spreadInstead) {
+        if (amount <= 0) return List.of();
+        List<RoutingStep> result = new ArrayList<>();
+        if (topUpPass) {
+            for (InsertCandidate candidate : sorted(candidates, InsertCandidate::canTopUp, spreadInstead)) {
+                result.add(new RoutingStep(candidate.clusterKey(), Math.min(amount, candidate.topUpSpace()),
+                        RoutingStep.Reason.TOP_UP));
+            }
+        }
+        for (InsertCandidate candidate : sorted(candidates, InsertCandidate::canHouse, spreadInstead)) {
+            result.add(new RoutingStep(candidate.clusterKey(), Math.min(amount, candidate.freeSpace()),
+                    RoutingStep.Reason.NEW_HOME));
+        }
+        return result;
+    }
+
+    /**
      * Plans where {@code amount} of one item should go.
      *
      * @param candidates    clusters already filtered for mode, filter, sticky, capacity guard and online state

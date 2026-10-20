@@ -108,6 +108,22 @@ public final class TerminalView {
             Sort sort,
             boolean descending,
             Set<Item> expanded) {
+        return build(entries, query, sort, descending, expanded, new vstorage.crafting.RecentCrafts<>());
+    }
+
+    public static List<TerminalCell> build(List<NetworkItemEntry> entries, String query, Sort sort,
+            boolean descending, Set<Item> expanded, vstorage.crafting.RecentCrafts<Item> recent) {
+        return build(entries, query, sort, descending, expanded, recent, heldOrder(), false);
+    }
+
+    public static vstorage.settings.HeldGrid<NetworkItemEntry, ItemResource> heldOrder() {
+        return new vstorage.settings.HeldGrid<>(NetworkItemEntry::resource,
+                row -> new NetworkItemEntry(row.resource(), 0, 0, 0));
+    }
+
+    public static List<TerminalCell> build(List<NetworkItemEntry> entries, String query, Sort sort,
+            boolean descending, Set<Item> expanded, vstorage.crafting.RecentCrafts<Item> recent,
+            vstorage.settings.HeldGrid<NetworkItemEntry, ItemResource> heldOrder, boolean hold) {
         List<NetworkItemEntry> visible = new ArrayList<>(entries.size());
         String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
         for (NetworkItemEntry entry : entries) {
@@ -128,7 +144,14 @@ public final class TerminalView {
                 ? comparator.reversed().thenComparing(TerminalView::displayName)
                 : comparator.thenComparing(TerminalView::displayName));
 
-        return group(visible, expanded);
+        // Stable promotion keeps the chosen direction and tie-breaks intact within ordinary rows. Pins are
+        // session state, independent of full resyncs; a fresh menu on reopen restores the selected sort (§4.6).
+        visible.sort(Comparator.comparingLong((NetworkItemEntry entry) -> recent.rank(entry.resource().getItem()))
+                .reversed());
+
+        // Hold before grouping: a depleted variant must not collapse its group and slide later cells up.
+        // Placeholders retain exact resource identity but no stock; release applies current filtering and pins.
+        return group(heldOrder.update(visible, entries, hold), expanded);
     }
 
     /**

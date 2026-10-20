@@ -152,6 +152,9 @@ Terminal plus a 3×3 grid backed by the network: ingredients pulled from the net
 back. JEI/EMI recipe transfer fills the grid from network contents. Shift-craft crafts to the limit
 of available materials. Favourites bar for your eight most-used recipes.
 
+Recipe transfer replaces the previous pattern, reusing its real inputs before taking from the player's
+inventory and network. Unused old inputs return to storage; an incomplete replacement leaves the grid intact.
+
 **A section of its own** *(round 5)*: a header, a well, and the long arrow into the result, rather than nine
 slots floating between the item grid and the inventory with nothing saying where the network ended and the
 workbench began. Two small buttons sit between the 3×3 and the arrow, because both are gestures nobody would
@@ -193,6 +196,10 @@ fluids.
   the path. Choices are remembered per player as preferences for next time.
 - Red nodes tell you exactly what is missing and how much.
 - Nothing runs until you press **Craft** and confirm the summarised plan.
+
+Requested autocraft outputs appear at the top of the currently open terminal or backpack terminal once the
+job first produces them. Newer outputs lead; intermediate ingredients retain the selected sort. Search still
+filters all rows. These display pins survive a network resync and end when the terminal is reopened.
 
 **Upgrades** (crafted items slotted into the Artisan Bench, capacity 4 by default):
 
@@ -336,7 +343,7 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
 - **XP-producing stations claim, they do not drop.** A remote grindstone (or furnace) cannot throw
   orbs at a player who is 400 blocks away, so the Tool Link banks the XP and the station's screen
   grows a **Collect XP** button showing the stored amount. Disenchanting for XP is therefore a
-  grindstone operation, exactly as in vanilla — the Salvage Bench never converts enchantments (§4.14).
+  grindstone operation, exactly as in vanilla — confirmed manual salvage can invoke a linked grindstone first (§4.14).
 - **Banked XP cap: 1,395 points** (`toolLink.xpBankCap`) — exactly the experience of levels 0→30, so
   a full enchantment's worth always fits and you are never punished for disenchanting one good item
   before walking home. When the bank is full the station refuses further XP-producing operations with
@@ -399,6 +406,15 @@ Three tiers, all without energy — you pay in build, not in batteries.
 | **Wireless Crafting Terminal** | The same, with §4.5's 3×3 under it. Closing it returns the grid to the network, then to you (§5.6) |
 | **Storage Chip** | Shared crafting component (amethyst + copper + redstone) so the whole family reads as one set |
 | **Storage Manual** | The guide book (§11) |
+
+**Opening without a held item.** Controls → Vanilla Storage includes **Open wireless terminal** and
+**Open backpack terminal (full screen)**, both defaulting to **V** and independently rebindable.
+They operate in-world with no screen open. The wireless key prefers a linked terminal in the selected hand,
+then offhand, then the rest of inventory, then active Curios slots, then a backpack with an enabled linked
+terminal upgrade. A shared press sends one opening request. The backpack-only binding remains available
+when assigned separately. The server checks ownership and normal
+wireless reach; it never accepts a network link from the key packet. The source inventory slot stays locked
+until close, and its identity is rechecked through resize and while workstation pages are active.
 
 ### 4.13 Armory Rack — dense storage for non-stackables
 
@@ -493,15 +509,18 @@ none of them metal — is still refused.
 - `efficiency < 1.0` is enforced in code; setting it to 1 or higher clamps to 0.99.
 - `vstorage:unsalvageable` tag blocks the obvious abuse cases and irreplaceables (elytra, totem,
   shulker-related, anything a pack author adds). Items with no crafting recipe return nothing.
-- **Enchantments and names are never destroyed.** The bench **refuses** enchanted or renamed items
-  outright, with the reason in the GUI ("Enchanted — use a grindstone first"). **Curses are the
+- **Renamed items are refused. Enchantments require a grindstone.** Manual salvage and uncraft may
+  automatically disenchant through an adopted grindstone on the same active network. Preview warns
+  before confirmation; native grindstone rules, hooks and XP payout apply, with XP banked on that
+  grindstone's Tool Link for collection. Without a linked grindstone, enchanted items remain refused.
+  Automation can do the same only with that bench's explicit **Grind first** option enabled. **Curses are the
   exception**: a grindstone strips everything *except* curses, so "use a grindstone first" is
   impossible advice for a cursed item and refusing it would make it permanently unsalvageable. An
   item carrying curses and nothing else is treated as unenchanted — nothing is lost by it, since a
   curse has no XP value at a grindstone and cannot be moved to another item. Driven by the
   `#minecraft:curse` tag, so a modded curse counts too. Disenchanting and its
   XP payout stay a grindstone operation, remote grindstones included, where the XP is claimed with a
-  button (§4.10). The bench has no XP mechanic at all.
+  button (§4.10). Salvage itself adds no XP.
 - **Upgrade and trim materials come back in full, not scaled.** Vanilla cannot recover them, so
   losing them to a durability multiplier would feel like a punishment:
   - **Armour trim (decoration)** — the trim material is always returned, at 100%, regardless of
@@ -533,17 +552,32 @@ gear. The bench's screen has three panes:
 Nothing in this flow has a default that destroys an item you did not click. There is no
 "salvage everything" button.
 
-**Automation, optional and paranoid** (off by default)
+**Automation, optional and protected** (off at each bench by default)
 
 The bench can also act as a network node, for players who want a mob-farm loot pipeline:
 
-- `salvageBench.automation = false` by default. Turning it on is a deliberate server-side choice.
-- Requires a filter — an empty filter salvages nothing, ever.
-- Durability threshold slider ("only below 10% remaining").
-- Hard refusals no filter can override: enchanted, renamed, trimmed, damage-0 items, anything in the
+- The server permission `salvageBench.automation` defaults to true; administrators can forbid it. Each
+  bench still starts off with an empty allow list and grinding disabled. Existing explicit server config
+  values remain authoritative and the Auto screen reports when the server has disabled the feature.
+- **Allow list / Block list** is a visible button. An empty allow list processes nothing; an explicitly
+  selected empty block list processes all eligible damaged gear. Entries are ghost filters by item type,
+  removable by clicking, with search and network picker on a separate row. Clearing the filter pauses Auto.
+- The selected **per-bench** durability threshold controls execution. 100% includes all damaged items;
+  fresh damage-0 items are still refused. There is no second hidden server 10% limit.
+- **Grind first** starts off. Enabling it allows eligible enchanted loot to use an adopted native grindstone
+  on the same network before salvage. XP is banked on its Tool Link, with **Claim XP** directly in Auto;
+  overflow remains real orbs at the grindstone. Preview awards nothing. Missing/unlinked grindstones leave
+  enchanted loot refused. Native hooks and curses remain native behavior.
+- Hard refusals no filter can override: renamed, trimmed, damage-0 items, anything in the
   unsalvageable tag, any stack carrying your keep list's mark or in `vstorage:never_deposit` (§7), and any
   backpack (§4.15 is manual-only).
 - Redstone modes and a per-block on/off switch.
+- Authoritative readiness reports server permission, off state, missing allow-list entries, offline network,
+  waiting redstone and no eligible preview items. The screen shows next input and material yield, ready count,
+  hover skip reasons, XP and actual processed count/last input. Progress and settings survive reload.
+- Automation attempts at most 32 cached resources per operation and retains its cursor across catalog
+  refreshes, so many protected items cannot starve later valid loot. Preview resolves at most 128 resources
+  while the screen is open. Network and adopted-station resolution remain cached.
 
 ### 4.15 Uncrafting by tier — backpacks and other upgrade chains
 
@@ -564,20 +598,25 @@ Base tier does not survive: a leather backpack tears down into leather and strin
 pile of mob-dropped backpacks reduces all the way to raw materials rather than leaving a floor of
 useless leather backpacks behind.
 
+Chainmail armour also has explicit base teardown recipes. Helmet/chestplate/leggings/boots use material
+costs of 45/72/63/36 iron nuggets, scaled by durability and configured efficiency. At the default 0.75
+efficiency and floor rounding, undamaged pieces return 33/54/47/27 nuggets. Nearly broken pieces return
+one nugget. These explicit base costs also make chainmail useful to ordinary and automated salvage despite
+having no vanilla crafting recipe. No iron armour successor is created.
+
 - **One click, one tier.** Queue the same backpack four times to walk it down to base — each step is
   its own confirmed row with its own yield, so you can stop at any tier you actually want.
-- **Contents and upgrades are never destroyed.** A non-empty backpack is refused with a
-  **"Move contents to network"** button right there in the warning; installed upgrades must be
-  removed first (or pulled out by the same button). A downgrade that would shrink capacity below the
-  contents cannot be started at all. This is the one hard rule of the feature.
-  - Contents are caught generically, because vanilla has `minecraft:container` and
-    `minecraft:bundle_contents` and every container item uses one of them. **Upgrades are caught by the chain
-    itself**: an uncraft recipe carries a `blocked_by` list of data-component ids that must be absent, and the
-    step is refused if the item has any of them. That is the only shape that works — a Sophisticated backpack
-    keeps its installed upgrades in a component of Sophisticated's own, reached through their storage wrapper,
-    and this mod may not name a Sophisticated type in code it runs without Sophisticated installed. It also
-    means a pack author adding a chain for modded gear names that gear's own components and needs nothing
-    from us.
+- **Contents and upgrades are never destroyed.** Manual Uncraft warns when a Sophisticated backpack contains
+  items or installed upgrades. Confirming automatically unloads both before stepping down one tier or tearing
+  down the base backpack. They go to the network, then the player's inventory, then the floor if both are full;
+  configured void sinks cannot consume these returns. Preview never changes contents. The empty lower-tier
+  backpack and materials follow afterward, so capacity never shrinks around stored items.
+  Linked-storage endpoints must be unlinked through their owning mod first; Uncraft refuses them without
+  resolving or changing their shared group inventory.
+  - Generic container components still use the existing refusal and **Move contents to network** action.
+    Sophisticated backpack contents and upgrades live behind their storage UUID, so their optional wrapper
+    adapter reads and unloads the native handlers, including hidden inventory slots. Other modded chains can
+    name protected component IDs in `blocked_by`; those remain refusals until safely emptied by their own adapter.
 - Efficiency and rounding follow §4.14 — including its tier-material rule, so netherite (or any modded
   tier material) always comes back whole while the ordinary materials are lossy. Upgrade-then-downgrade
   loops still never pay.
@@ -900,7 +939,12 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 
 - **Two cards, not one slab.** One panel meant one width governed both halves — a nine-wide grid gave the
   inventory a strip with fourteen pixels of nothing in it, a sixteen-wide grid gave it a hundred and forty.
-  The inventory card is nine slots wide whatever the grid does.
+  The inventory card is nine slots wide whatever the grid does, centered beneath the content panel.
+  The Hub uses the same centered card; terminal equipment and keep controls follow its edges when resized.
+  Real item slots and their drawn frames share the same geometry. A slot's item origin is one pixel inside
+  its 18px cell, so visible inventory and armour/offhand cells have equal opposing margins.
+  Inventory cells draw their own recessed frames in the mod's panel palette; a resource pack replacing
+  Minecraft's container-slot sprite does not replace these frames.
 - **The icon rail** carries help, sort, craft mode and quick deposit. Every one of them already existed; they
   were crowded into the panel's top row, competing with the title and the search box, and quick deposit was a
   keybind with nothing on screen saying so. *(The reference layout has seven tiles. A settings tile and a jobs
@@ -954,14 +998,20 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
     crafting section's own header and well cost a row, which is the price of it reading as a bench rather than
     as a short shelf of the network. The clamp only ever shrinks: growing back when the window is enlarged
     would overwrite a size the player chose by hand. *(Added round 5.)*
-- Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. Two-way sync with JEI/EMI
-  search.
+- Search bar, syntax: text, `@modid`, `#tag`, `$tooltip`, `>count`, `!negate`. The button above the scrollbar,
+  beside search, cycles **both ways (↔), separate (×), Terminal → JEI (→), JEI → Terminal (←)**. Its tooltip
+  states the active direction. The choice is shared by standalone and backpack terminals and saved locally.
+  Selecting an incoming mode adopts JEI's query immediately; outgoing mode publishes the terminal's query.
+  Incoming changes never echo back, and separate mode leaves both searches independent.
   - **Both of those are client options** (`vstorage-client.toml`, `[terminal]`): `searchAutoFocus` and
-    `jeiSearchSync`, on by default. Client rather than server because neither changes a rule or costs the server
+    `jeiSearchMode`, both ways by default. The legacy `jeiSearchSync=false` still preserves separate searches;
+    the button updates both settings together. Client rather than server because neither changes a rule or costs the server
     anything — and an auto-focused box swallows every keypress, the space bar quick deposit is bound to included,
     which is a real reason to want it off. *(Added in round 4; the auto-focus toggle had been described here
     since the first draft and never built.)*
-- Sort by Name / Count / Mod, direction toggle, persisted. The direction is what gives a-z and z-a, and the
+- Sort by Name / Count / Mod, direction toggle, persisted in client config as one shared preference for full
+  terminals and backpack terminal tabs. Both controls save immediately; every opening path and game restart
+  restores the chosen mode and direction. The direction is what gives a-z and z-a, and the
   arrow is on the button so it can be found. **Descending shows ▲ and ascending ▼** — the arrow points at
   where the biggest value sits. It was the other way round until the user reported the arrows as backwards.
   - *Recently added and Durability were in this list and are gone (round 4, at the user's request).* Recently
@@ -997,6 +1047,9 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
   - Preview on hover: a ghost count of what would move, before you press it.
 - Withdraw: click = stack, right = half, **ctrl = exactly one**, middle = max stack, shift = to inventory,
   drag-split. Reserve breaks confirm (§5.3).
+  - Holding Shift freezes item positions in both terminal grids while stock counts continue updating.
+    Depleted cells stay empty and cannot withdraw a different item. Release Shift to apply sorting, new items,
+    recent crafting pins and count-based search changes. Explicit search, sort or group changes rebuild immediately.
   - *Ctrl was added in round 4*: the list above had no way to take a single item, so the smallest amount the
     grid would hand you was half a stack. The gestures are also listed on **every cell's tooltip** now — five
     gestures, one of them modifier-only, written down nowhere was how "there is no way to take 1 item" got
@@ -1004,6 +1057,8 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 - Tooltips show the total held, and how much of it is currently offline. **Not a per-cluster breakdown** —
   see the note in §5.6: the terminal is sent an aggregate and has no per-cluster numbers to show. The Hub's
   Flow tab (§6, tab 3) is where "which cluster" is answered.
+  Item-grid counts use a smaller font scale fitted to sixteen pixels including shadow, measured against the
+  active resource-pack font. K/M/B/T/Q/E abbreviations cover every count; tooltips retain the full exact count.
 - Empty states that say what to do ("No hub found — place a Network Hub and connect it with trims").
 - Chest-open sound on deposit; subtle item-fly particles from terminal toward the receiving cluster
   (`routingParticles`, on) so routing reads at a glance.
@@ -1265,10 +1320,32 @@ PowerShell deriver that stripped edges off the old flat placeholder is deleted.
 
 Players can craft the default copper base material as a Base Coat Block, then craft matching slabs and stairs.
 These three are ordinary building blocks: they have no wiring, dye or paint state and do not join the network.
-An isolated full block keeps the base-coat border; adjacent full blocks and double slabs join their frame into one outline.
-Slabs and stairs use the borderless center field, so their exposed surfaces meet without extra frame lines.
+All three forms join matching exposed coplanar copper surfaces. A half-block occupancy snapshot comes from
+native full/slab/stair shapes, including top slabs, upside-down stairs, inner/outer corners and waterlogging.
+Shared hidden faces disappear; coplanar faces from separate stair elements form one surface rather than
+retaining internal box seams. Borders follow the outer surface silhouette at a fixed two-pixel width.
+Inward tread/riser folds remain plain copper on both meeting faces, including straight, inner/outer and
+upside-down stairs. Solid backing continues the field across these folds without rendering buried faces;
+convex step nosings and exposed side outlines retain their borders.
+
+**A full block can join half of its tall side to a slab.** The matching half opens into the slab's surface;
+the remaining exposed half keeps its border. Slab rows and stair/slab combinations join wherever surface
+height and plane match. Different heights retain borders at convex step edges, not at inward folds.
+
+Texture scale remains **one source texel per model pixel** on every patch. The field keeps its normal scale;
+cut edges sample narrow strips of the same copper frame. World geometry and isolated item/fallback models
+use the same surface algorithm. Native shape, placement, collision, waterlogging and item transforms remain.
+No stretched whole-face UVs or extra coplanar overlay faces are used.
+
+Shape reads occur only during chunk meshing. A bounded 512-entry mesh cache is shared across building
+states and recreated on resource reload. Full cube faces retain one/four-quad connected-tile shortcuts;
+an isolated full cube uses six quads and an isolated half slab uses fourteen. No tick or network work is added.
 All six copper tiles derive from the same brushed field as §8.6.
 Functional blocks keep the framed connected coat.
+
+All mod blocks use pickaxes as their effective mining tool, including terminals, rack, backpack dock and
+monitor that previously retained wood-era axe tags or lacked a mining tag. The existing drop requirements
+are unchanged and no new tool tier is required; even a wooden pickaxe is effective.
 
 All cables keep branching world models (§4.16); their inventory models show straight segments because
 there are no neighbours in an inventory. Tool Links receive the same block tint source as other dyeable nodes,
@@ -1292,6 +1369,15 @@ second column uses the space beneath it, bringing the terminal closer; overlappi
   Uplink is up. Out of reach, the terminal shows the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
+- The **B/S** button selects the destination for the next player-inventory shift-click: **Backpack** or
+  **System**. Selecting a destination moves no items; it is independent of bulk deposit and crafting-output
+  routing. The choice is saved in `terminal.backpackShiftClickToNetwork` (Backpack by default). Closed tabs
+  retain ordinary backpack handling. Refused System transfers stay in their source slot, including partial
+  transfers. The backpack's owner slot and generated crafting results cannot be moved by this gesture.
+  Keep toggles apply to bulk deposit, not deliberate single-slot moves.
+  Inventory Essentials and Mouse Tweaks shift-drag use the same System transfer path, including partial/full
+  refusals. Both the game-mode and Sophisticated screen quick-move paths are intercepted before native
+  backpack prediction and their click packets, including when both mouse mods are installed together.
 - **H / O / A** toggles below the backpack inventory use the standalone terminal's diamond pickaxe, torch and
   gold helmet icons to keep hotbar, offhand and worn armour during player deposit. Enabled tiles are pressed in.
   They use the same saved player settings as the standalone terminal. The open backpack's own slot and equipment
@@ -1319,6 +1405,16 @@ second column uses the space beneath it, bringing the terminal closer; overlappi
 - Hideable: click the native right-side upgrade toggle to close the left window, and click again to reopen.
   A closed terminal does no network polling. The status row has connection details on hover.
 - The swap button flips between backpack and terminal in one click, carrying the search text across.
+  The full-screen fallback and swap both open a crafting terminal; resizing preserves that mode and wireless reach.
+  The full terminal shows **B — Return to backpack** when opened this way. It restores the same native backpack
+  context, including after resize, and refuses a different backpack placed in the original slot. Closing the
+  terminal discards this temporary return context; ordinary wireless and wall terminals do not show this button.
+  Hidden Craft controls leave no blank tile in either action rail; later controls move up until Craft returns.
+
+The backpack terminal key discovers owned backpacks through Backpacks' native inventory provider, including
+equipped handlers. It skips bags without an enabled linked upgrade and opens the full crafting terminal
+directly. The source backpack stays protected; removing/relinking its upgrade or replacing its contents UUID
+revokes access. Resize preserves the source and **B — Return to backpack** opens that same native context.
 
 **The integration uses Core's native upgrade API.** Sophisticated Core's
 `UpgradeGuiManager.registerTab` takes a third-party upgrade's GUI region directly, keyed by our own
@@ -1384,6 +1480,21 @@ is a world that cannot be opened in the other.
 JEI / EMI / REI (recipe transfer, search sync, ghost-slot drag), Jade / WTHIT (cluster info on
 look), Iron Chests, Curios (wireless terminal in a slot), Modonomicon or Patchouli for the manual
 (§11). All soft dependencies.
+
+**Curios:** both wireless terminal variants fit a dedicated one-item **Wireless terminal** slot supplied by
+the mod, as well as compatible generic Curios slots. Link the item before equipping it and use the wireless
+key. Only active equipped slots supply access; cosmetic storage does not. Removing the terminal revokes the
+session, including after resize. No Curios classes are loaded when the optional mod is absent.
+
+**Optional GUI overlays:** TrashSlot registers native layouts anchored to the real player inventory card
+on Terminal, Hub, Artisan Bench and Armory Rack screens, keeping its trash slot and icon attached across
+resize/resource reload. Native snap coordinates refresh with current card bounds, including Sophisticated's
+own backpack layouts. Embedded Tool Link screens do not take over the outer menu's TrashSlot state or draw
+another slot in their local viewport. Visibility and lock toggles remain native per-menu settings.
+FTB Library's sidebar moves its drawing, click area and recipe-viewer exclusion
+together to the nearest free visible location when a terminal or Tool Link composition occupies its configured
+corner. Native sidebar settings remain intact. If the whole sidebar cannot fit in available space, its native
+placement remains; resizing the screen or editing FTB's sidebar layout supplies room.
 
 **Naming an item without holding one — the two halves.** Every filter in the mod is written by clicking an item
 in your own inventory, which is a good gesture that cannot reach an item you are not carrying. Both halves of
@@ -1553,8 +1664,8 @@ lost the extra plank it only ever needed for that disambiguation.
 11. **Reserve vs crafting job** → allowed, with an explicit confirmation on the Craft button; automated
     stock jobs never get it (§5.3).
 12. **Armory Rack capacity** → **54 slots**, a double chest in one block (§4.13).
-13. **XP** → grindstone operation only, with a **Collect XP** button on remote stations. The Salvage
-    Bench has no XP mechanic (§4.10, §4.14).
+13. **XP** → native grindstone operation, with a **Collect XP** button on remote stations. Confirmed
+    manual salvage may invoke a linked grindstone first; salvage itself adds no XP (§4.10, §4.14).
 14. **Trims and tier materials on salvage** → decoration trim material always returned in full; tier
     material (netherite or modded equivalent) always returned in full; only ordinary materials scale
     with durability × efficiency (§4.14, §4.15).
@@ -1639,7 +1750,7 @@ above, gathered so they are findable in one place:
 
 1. The Armory Rack's model showing the last few items placed (§4.13) — the block is a static model today.
 2. Sophisticated's controller-claim warning and display/lock reading (§9.2). The priority tags are done.
-3. Jade/WTHIT, which §4.2 promises for the Storage Link's hover count, and Curios (§9.3).
+3. Jade/WTHIT, which §4.2 promises for the Storage Link's hover count. Curios wireless slots shipped in Portion 10 (§9.3).
 4. Manual chapters for wireless, Tool Links and the Sophisticated integration, and book entries linking to the
    recipe they describe (§11).
 5. Harnesses for the three §10 targets that have none: 0.5 ms/tick at 512 clusters and 50k items with eight

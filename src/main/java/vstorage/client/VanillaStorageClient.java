@@ -46,6 +46,8 @@ public class VanillaStorageClient {
         // OVERVIEW §7 — "rebindable keys". Quick deposit was a hardcoded Space, on a key vanilla also binds
         // to Jump; it is now a mapping in the Controls screen like any other.
         VSKeyMappings.register(modBus);
+        if (net.neoforged.fml.ModList.get().isLoaded("trashslot"))
+            vstorage.compat.trashslot.TrashSlotSupport.register();
 
         // OVERVIEW §11 — every block and item says what it does, always visible rather than shift-gated.
         VSTooltips.register(NeoForge.EVENT_BUS);
