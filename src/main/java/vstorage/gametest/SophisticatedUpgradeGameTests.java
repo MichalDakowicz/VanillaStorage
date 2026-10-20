@@ -224,11 +224,22 @@ final class SophisticatedUpgradeGameTests {
         workstation(helper, player, menu, crafting, chest, storageLink);
         playerSlotDeposit(helper, player, menu, crafting, chest, storageLink, link);
         fullTerminalSwap(helper, player, menu, crafting, link);
-        for (String tier : new String[] {"backpack", "iron_backpack", "gold_backpack", "diamond_backpack", "netherite_backpack"}) {
+        for (String tier : new String[] {"backpack", "copper_backpack", "iron_backpack", "gold_backpack", "diamond_backpack", "netherite_backpack"}) {
             var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(
                     Identifier.fromNamespaceAndPath("sophisticatedbackpacks", tier)));
             var outcome = vstorage.salvage.SalvageResolver.resolve(level, stack, vstorage.salvage.SalvageResolver.Mode.UNCRAFT, false);
             if (!outcome.allowed() || !outcome.productive()) helper.fail("backpack uncraft chain missing or empty for " + tier);
+            if (tier.equals("copper_backpack")) {
+                var base = BuiltInRegistries.ITEM.getValue(
+                        Identifier.fromNamespaceAndPath("sophisticatedbackpacks", "backpack"));
+                if (outcome.successor().size() != 1 || !outcome.successor().getFirst().resource().is(base)
+                        || outcome.yields().stream().noneMatch(yield -> yield.resource().is(Items.COPPER_INGOT)
+                                && yield.amount() > 0 && yield.amount() <= 8))
+                    helper.fail("copper backpack must step down to leather and return copper materials");
+                if (vstorage.salvage.SalvageResolver.resolve(level, stack,
+                        vstorage.salvage.SalvageResolver.Mode.UNCRAFT, true).allowed())
+                    helper.fail("copper backpack uncraft must remain manual-only");
+            }
         }
         backpackUncraftContents(helper, player, chest, storageLink, link);
         linkedBackpackUncraftRefused(helper);
