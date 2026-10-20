@@ -31,7 +31,7 @@ import vstorage.routing.NetworkRouter;
  *   <li><b>After every craft, each emptied slot is topped back up from the network.</b> That is what turns one
  *       craft into a repeatable one — pull an iron ingot in once and the grid keeps finding more — and it is
  *       done per slot rather than per recipe so a recipe with two different ingredients refills both.</li>
- *   <li><b>Shift-clicking the result crafts to the limit of the materials</b> (§4.5), which is the same single
+ *   <li><b>Shift-click crafts one output stack; shift-double-click crafts to the material limit</b> (§4.5), using one
  *       craft in a loop with the refill in between. Bounded by how much the player can carry and by a hard
  *       iteration cap, because "to the limit" against a network holding a million logs is not a thing a server
  *       should do inside one click.</li>
@@ -73,6 +73,7 @@ public final class NetworkCraftingGrid {
      * click against a million logs would be a million crafts inside one packet handler. Sixty-four crafts is
      * more than a stack of most results, which is what a player actually means by "craft as many as you can".
      */
+
     private static final int MAX_BULK_CRAFTS = 64;
 
     private final TerminalMenu menu;
@@ -264,19 +265,21 @@ public final class NetworkCraftingGrid {
     }
 
     /**
-     * Crafts as many times as the materials and the player's pack allow (§4.5).
+     * Crafts one output stack, or a bounded maximum for shift-double-click (§4.5).
      *
      * <p>Each iteration is one ordinary craft — the same {@code ResultSlot#onTake} path a single click takes,
      * so remainders, {@code onCraftedBy} and the recipe-unlock bookkeeping cannot drift between the two — with
-     * a refill in between. It stops the moment a craft produces nothing, which is what "to the limit of
-     * available materials" means in practice.
+     * a refill in between. The original limit counted recipe runs, so a four-plank recipe crafted four stacks
+     * on one shift-click. The shared limit counts output items and never splits a recipe across gestures.
      *
      * @return how many crafts happened
      */
-    public int craftAll(ServerLevel level, NetworkGraphData data, int network) {
+    public int craftBulk(ServerLevel level, NetworkGraphData data, int network, boolean maximum) {
+        ItemStack expected = this.resultSlots.getItem(0).copy();
+        int limit = vstorage.crafting.ShiftCrafting.limit(expected.getCount(), expected.getMaxStackSize(), maximum);
         int crafted = 0;
-        for (int iteration = 0; iteration < MAX_BULK_CRAFTS; iteration++) {
-            if (!this.hasResult()) {
+        for (int iteration = 0; iteration < limit; iteration++) {
+            if (!this.hasResult() || !ItemStack.isSameItemSameComponents(expected, this.resultSlots.getItem(0))) {
                 break;
             }
 
@@ -289,7 +292,7 @@ public final class NetworkCraftingGrid {
             if (!this.hasRoomFor(result)) {
                 break;
             }
-            this.player.getInventory().add(result);
+            this.player.getInventory().add(result.copy());
 
             Slot slot = this.menu.slots.get(this.resultSlot);
             NonNullList<ItemStack> before = this.snapshot();

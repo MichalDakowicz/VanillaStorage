@@ -761,7 +761,20 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        boolean repeatCraft = this.lastShiftCraft && doubleClick;
+        this.lastShiftCraft = false;
         this.unfocusSearchOutside(event.x(), event.y());
+        var outputSlot = this.getContainer().getSlots().get(9);
+        this.lastShiftCraft = this.isOpen && !this.stationActive && event.button() == 0 && event.hasShiftDown()
+                && this.screen.getMenu().getCarried().isEmpty()
+                && event.x() >= this.screen.getLeftPos() + outputSlot.x
+                && event.x() < this.screen.getLeftPos() + outputSlot.x + 16
+                && event.y() >= this.screen.getTopPos() + outputSlot.y
+                && event.y() < this.screen.getTopPos() + outputSlot.y + 16;
+        if (this.lastShiftCraft && repeatCraft) {
+            this.getContainer().craftMaximum();
+            return true;
+        }
         if (this.isOpen && this.planner != null && this.planner.isOpen())
             return this.planner.click(event.x(), event.y(), this.bodyLeft(), this.y, this.contentWidth);
         BackpackRecipeChoices choices = this.recipeChoices();
@@ -784,6 +797,8 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         }
         return super.mouseClicked(event, doubleClick);
     }
+
+    private boolean lastShiftCraft;
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {

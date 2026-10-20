@@ -2021,6 +2021,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        boolean repeatCraft = this.lastShiftCraft && doubleClick;
+        this.lastShiftCraft = false;
         if (this.overGrip(event.x(), event.y())) {
             this.dragLayout = this.menu.layout();
             return true;
@@ -2077,6 +2079,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         // sends the slot, not the item: this used to send a keep list with the item's type toggled, which kept
         // every stack of that type — see VSDataComponents#KEPT.
         Slot slot = this.getHoveredSlot();
+        this.lastShiftCraft = slot instanceof net.minecraft.world.inventory.ResultSlot && this.menu.inlineStation() == null
+                && event.button() == 0 && event.hasShiftDown() && this.menu.getCarried().isEmpty();
+        if (this.lastShiftCraft && repeatCraft) {
+            this.send(TerminalActionPayload.Action.CRAFT_MAX, ItemResource.EMPTY, 0, false);
+            return true;
+        }
         // Only over your own inventory: a Crafting Terminal's nine input slots are hovered slots too (§4.5), and
         // pinning "this always stays with me" from a workbench slot means nothing while swallowing the click
         // that was trying to place an ingredient.
@@ -2098,6 +2106,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         }
         return super.mouseClicked(event, doubleClick);
     }
+
+    private boolean lastShiftCraft;
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {

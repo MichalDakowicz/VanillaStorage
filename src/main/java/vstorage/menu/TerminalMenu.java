@@ -1084,6 +1084,10 @@ public class TerminalMenu extends AbstractNetworkMenu {
             case WITHDRAW_TO_INVENTORY -> this.withdraw(player, level, data, payload, true);
             case CLEAR_GRID -> this.clearGrid(player, level, data);
             case REFILL_GRID -> this.refillGrid(player, level, data);
+            case CRAFT_MAX -> {
+                if (payload.containerId() == this.containerId && this.crafting != null && this.inlineStation == null
+                        && this.getCarried().isEmpty()) this.crafting.craftBulk(level, data, this.network(), true);
+            }
         }
     }
 
@@ -1894,11 +1898,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
             return ItemStack.EMPTY;
         }
 
-        // §4.5 — shift-clicking the result crafts to the limit of the materials. Handled before the deposit
+        // §4.5 — shift-clicking the result crafts one output stack. Handled before the deposit
         // path below, and it has to be: depositing a result slot would hand the network a crafted item without
         // consuming a single ingredient.
         if (this.crafting != null && this.crafting.isResultSlot(slotIndex)) {
-            this.crafting.craftAll(level, data, this.network());
+            this.crafting.craftBulk(level, data, this.network(), false);
             return ItemStack.EMPTY;
         }
 

@@ -75,7 +75,10 @@ public record TerminalActionPayload(
         RESYNC,
 
         /** Return to the specific backpack that opened this terminal; ignored without a server return context. */
-        RETURN_BACKPACK
+        RETURN_BACKPACK,
+
+        /** Shift-double-click on the crafting result: bounded maximum, rather than one output stack. */
+        CRAFT_MAX
     }
 
     private static final Action[] ACTIONS = Action.values();

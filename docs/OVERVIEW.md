@@ -149,8 +149,10 @@ The main UI (§7). Wood-variant frames. Facadeable back face so it sits flush in
 ### 4.5 Crafting Terminal
 
 Terminal plus a 3×3 grid backed by the network: ingredients pulled from the network, results pushed
-back. JEI/EMI recipe transfer fills the grid from network contents. Shift-craft crafts to the limit
-of available materials. Favourites bar for your eight most-used recipes.
+back. JEI/EMI recipe transfer fills the grid from network contents. Shift-click crafts at most one output
+stack in whole recipe runs; shift-double-click crafts as many as materials and destination space allow,
+bounded to 64 recipe runs per request (§10). Backpack crafting uses the same amounts. Favourites bar for
+your eight most-used recipes.
 
 Recipe transfer replaces the previous pattern, reusing its real inputs before taking from the player's
 inventory and network. Unused old inputs return to storage; an incomplete replacement leaves the grid intact.

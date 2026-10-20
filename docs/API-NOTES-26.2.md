@@ -1,5 +1,14 @@
 # Minecraft 26.2 / NeoForge 26.2.0.63 — API notes
 
+## Shift-crafting output limits (Portion 15)
+
+Verified upstream Core `CraftingUpgradeContainer` and `StorageContainerMenuBase` on branch `26.2`, and
+`javap` on installed Core `26.2-1.4.102.2285`: `getRepeatedQuickMoveLimit(Slot, ItemStack)` returns a number
+of recipe runs, including the first quick move. A positive value bounds the native loop even when refill is
+disabled; zero selects its fallback repeat loop. The transferred stack carries the count of one recipe's
+output. Our subclass divides the output's stack size by that count for one-stack shift-clicks. Its transient
+maximum flag is set only around a validated server-side native click; Core retains all consumption and routing.
+
 Everything here was read out of the decompiled sources produced by ModDevGradle
 (`build/moddev/artifacts/minecraft-patched-26.2.0.63-sources.jar` and the NeoForge sources jar in
 the Gradle cache), not from memory. 26.x renamed and restructured a lot relative to 1.21.x, so

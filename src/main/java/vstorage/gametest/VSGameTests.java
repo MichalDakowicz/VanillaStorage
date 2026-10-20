@@ -103,6 +103,7 @@ public final class VSGameTests {
         TESTS.register("workstation_planner_gates", () -> VSGameTests::workstationPlannerGates);
         TESTS.register("autocraft_without_grid_items", () -> VSGameTests::autocraftWithoutGridItems);
         TESTS.register("crafting_transfer_replaces_grid", () -> VSGameTests::craftingTransferReplacesGrid);
+        TESTS.register("crafting_shift_amounts", () -> VSGameTests::craftingShiftAmounts);
         TESTS.register("crafting_close_is_server_owned", () -> VSGameTests::craftingCloseIsServerOwned);
         TESTS.register("autocraft_pin_is_session_scoped", () -> VSGameTests::autocraftPinIsSessionScoped);
         TESTS.register("workstation_instant_steps", () -> VSGameTests::workstationInstantSteps);
@@ -176,6 +177,34 @@ public final class VSGameTests {
             helper.fail("output pins did not survive resync or leaked into a reopened terminal");
             return;
         }
+        helper.succeed();
+    }
+
+    /** Four-output recipes exposed the old per-recipe rather than per-output stack limit. */
+    private static void craftingShiftAmounts(GameTestHelper helper) {
+        Network network = buildNetwork(helper, CRAFT_CHEST);
+        BlockPos terminalAt = new BlockPos(1, 1, 2);
+        helper.setBlock(terminalAt, VSBlocks.CRAFTING_TERMINAL.get());
+        network.data().flushPendingUpdates();
+        ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        discardMockPackets(player);
+        BlockPos absolute = helper.absolutePos(terminalAt);
+        player.setPos(absolute.getX() + 0.5, absolute.getY() + 1, absolute.getZ() + 0.5);
+        TerminalMenu menu = new TerminalMenu(2, player.getInventory(), absolute,
+                TerminalLayout.DEFAULT, true, false, null, true);
+        player.containerMenu = menu;
+        menu.slots.stream().filter(slot -> menu.isCraftInputSlot(slot.index)).findFirst().orElseThrow()
+                .set(new ItemStack(Items.OAK_LOG, 32));
+        menu.broadcastChanges();
+        var output = menu.slots.stream().filter(net.minecraft.world.inventory.ResultSlot.class::isInstance)
+                .findFirst().orElseThrow();
+        menu.clicked(output.index, 0, ContainerInput.QUICK_MOVE, player);
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != 64)
+            { helper.fail("single shift-click must craft one output stack"); return; }
+        menu.handle(new TerminalActionPayload(menu.containerId, TerminalActionPayload.Action.CRAFT_MAX,
+                ItemResource.EMPTY, 0, false));
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != 128)
+            { helper.fail("shift-double-click must craft remaining materials"); return; }
         helper.succeed();
     }
 

@@ -219,6 +219,17 @@ final class SophisticatedUpgradeGameTests {
                     + ", result=" + crafting.getSlots().get(9).getItem());
             return;
         }
+        crafting.getSlots().getFirst().set(new ItemStack(Items.OAK_LOG, 32));
+        menu.broadcastChanges();
+        menu.clicked(crafting.getSlots().get(9).index, 0, ContainerInput.QUICK_MOVE, player);
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != planks + 64)
+            helper.fail("backpack single shift-click must craft one output stack");
+        var maximum = new net.minecraft.nbt.CompoundTag();
+        maximum.putBoolean("craftMax", true);
+        crafting.handlePacket(maximum);
+        if (player.getInventory().countItem(Items.OAK_PLANKS) != planks + 128
+                || !crafting.getSlots().getFirst().getItem().isEmpty())
+            helper.fail("backpack shift-double-click must craft remaining materials");
         recipeTransfer(helper, player, menu, crafting, chest, storageLink);
         equipmentAndKeepList(helper, player, menu, crafting);
         workstation(helper, player, menu, crafting, chest, storageLink);
