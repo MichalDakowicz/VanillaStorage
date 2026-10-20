@@ -375,6 +375,11 @@ automatically. The `vstorage:unlinkable_stations` tag exists for pack authors wh
   default) a linked station on the network is held loaded like everything else; with it off, offline
   stations grey out with "chunk not loaded".
 
+Switching manual workstation pages or successfully transferring a different crafting recipe returns displaced
+inputs to the terminal network first, then inventory, then the floor if both refuse (§5.6). This includes
+backpack workstation pages. Generated results are never returned as inputs. Persistent furnace/brewing
+inventories remain in their blocks so leaving their page does not interrupt processing.
+
 ### 4.11 Wireless: Resonator, and the Beacon Uplink
 
 Three tiers, all without energy — you pay in build, not in batteries.
@@ -1430,8 +1435,8 @@ The normal **Craft mode C button** appears when the network has an Artisan Bench
 with amount, recipe-choice chips, job cancellation and reserve confirmation, while the backpack stays open.
 Click an item for a stack onto the backpack menu's cursor, right-click for half, Ctrl for one, or hold Shift to withdraw
 into your inventory. Click while carrying something to deposit it instead, including over empty network cells.
-Place ingredients into the nine real crafting slots and take the result normally; Shift-crafting is bounded
-by Core's repeat limit. Inputs persist on the upgrade when the window closes or the upgrade is removed.
+Place ingredients into the nine real crafting slots and take the result normally; Shift-click crafts one output
+stack, and Shift-double-click crafts the bounded maximum (§4.5). Inputs persist when the window closes or the upgrade is removed.
 Automatic refill draws matching ingredients from the linked network while crafting; its toggle, explicit
 refill, clear-to-network and output destination sit inside the crafting well beside the 3×3 inputs. At the well's
 inner right edge, previous (up) and next (down) flank the current output's icon. Clicking that icon opens matching
@@ -1442,7 +1447,7 @@ network cannot accept. Search and reversible Name/Count/Mod sorting use the full
 JEI's **+ recipe transfer** fills these persistent inputs from the existing grid, unlocked backpack/player slots
 and online network stock. Shift-transfer fills complete sets up to stack limits. Chosen resources retain their
 components; the recipe id selects the intended matching result. Incomplete sets return borrowed items and do
-not replace the grid. Leftover old inputs return to inventory, then non-voiding network storage, then the floor
+not replace the grid. Leftover old inputs return to non-voiding network storage, then inventory, then the floor
 if both refuse (§5.6). JEI R/U also sees virtual network items and planner rows, and excludes the full side window
 from its ingredient-list area. Ordinary Sophisticated crafting upgrades retain Core's transfer handler.
 

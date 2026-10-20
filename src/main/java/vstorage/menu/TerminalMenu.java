@@ -1333,7 +1333,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
                             this.containerId,
                             vstorage.station.StationLinks.listOn(level, data, this.network())));
             case OPEN -> this.openStation(player, level, data, BlockPos.of(payload.station()));
-            case CRAFTING -> this.closeInlineStation(player);
+            case CRAFTING -> this.closeStationPageForSwitch(player);
         }
     }
 
@@ -1364,7 +1364,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
             AbstractContainerMenu stationMenu = adopted.provider().createMenu(
                     this.containerId, player.getInventory(), player);
             if (stationMenu != null && supportsInlineStation(stationMenu)) {
-                this.closeInlineStation(player);
+                this.closeStationPageForSwitch(player);
                 this.inlineStation = stationMenu;
                 this.inlineStationPos = station.asLong();
                 this.inlineLinkPos = adopted.link().asLong();
@@ -1396,7 +1396,7 @@ public class TerminalMenu extends AbstractNetworkMenu {
         }
 
         // Native fallback closes this terminal. Release an inline session first, before its reach grant.
-        this.closeInlineStation(player);
+        this.closeStationPageForSwitch(player);
 
         // §4.10 — the reach grant has to happen before the menu opens, because a vanilla station menu checks
         // the distance on its very first tick and would shut itself. It also has to be able to refuse: the
@@ -1448,6 +1448,15 @@ public class TerminalMenu extends AbstractNetworkMenu {
 
     /** Releases station inputs through its native removed handler while leaving the host's cursor alone. */
     public void closeStationPage(ServerPlayer player) {
+        this.closeInlineStation(player);
+    }
+
+    /** A successful recipe/page switch returns real manual inputs before native cleanup can give them away. */
+    public void closeStationPageForSwitch(ServerPlayer player) {
+        var level = this.serverLevel();
+        var data = this.data();
+        if (this.inlineStation != null && level != null && data != null)
+            DisplacedInputs.returnStation(player, level, data, this.network(), this.inlineStation);
         this.closeInlineStation(player);
     }
 

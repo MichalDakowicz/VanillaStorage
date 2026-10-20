@@ -19,6 +19,19 @@ and can exempt rename-only operations from wear, so the regression repairs damag
 The host accepts only the exact `AnvilBlock.damage` successor observed during the click, not arbitrary anvil
 replacement between ticks. Vanilla and profile Easy Anvils are exercised with the same deterministic test.
 
+## Explicit inventory insertion for displaced inputs (Portion 15)
+
+Verified NeoForge 26.2.0.63 `PlayerInventoryWrapper` source: `of(Player)` wraps the player's inventory, and
+`insert(ItemResource, int, TransactionContext)` returns an accepted count. Unlike `Inventory.add`, this lets
+the return path retain a partial refusal and preserves overflow even in Creative. Routing uses the existing
+`NetworkRouter.insert(..., false, false)` overload to disable configured void overflow for automatic returns.
+The manual-workspace whitelist excludes chest/furnace/brewing inventories; input slots must accept their
+current stack, which excludes generated result slots before any native cleanup runs.
+
+`runGameTestServer` takes one test pattern: a comma-separated value is treated as one unmatched pattern and
+can leave only Minecraft's built-in test running. Validate the reported test count; full Portion 15 suites
+contain 34 required tests (33 mod tests plus the built-in).
+
 Everything here was read out of the decompiled sources produced by ModDevGradle
 (`build/moddev/artifacts/minecraft-patched-26.2.0.63-sources.jar` and the NeoForge sources jar in
 the Gradle cache), not from memory. 26.x renamed and restructured a lot relative to 1.21.x, so

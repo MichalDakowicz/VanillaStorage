@@ -527,11 +527,19 @@ final class SophisticatedUpgradeGameTests {
         }
         if (player.getInventory().getItem(0).isEmpty() || !ItemStack.matches(menu.getCarried(), result))
             helper.fail("workstation payload bypassed the backpack's locked owner slot");
-        page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
-                vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0L));
-        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 2
+        var wanted = new java.util.ArrayList<ItemResource>(java.util.Collections.nCopies(9, ItemResource.EMPTY));
+        wanted.set(0, ItemResource.of(Items.DIAMOND));
+        SophisticatedSupport.handleRecipeTransfer(player,
+                new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        if (page.inlineStation() != station || station.getSlot(0).getItem().getCount() != 2)
+            helper.fail("failed backpack recipe switch displaced workstation inputs");
+        wanted.set(0, ItemResource.of(Items.STONE));
+        SophisticatedSupport.handleRecipeTransfer(player,
+                new vstorage.network.payload.RecipeTransferPayload(menu.containerId, wanted, false));
+        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 0
+                || chest.countItem(Items.STONE) != 3
                 || !ItemStack.matches(menu.getCarried(), result) || player.containerMenu != menu)
-            helper.fail("leaving a workstation lost inputs, cursor or the backpack menu");
+            helper.fail("recipe switch did not return workstation inputs to network or preserve backpack cursor");
         page.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
                 vstorage.network.payload.StationActionPayload.Action.OPEN, stationPos));
         menu.setCarried(new ItemStack(Items.STONE));
@@ -539,7 +547,7 @@ final class SophisticatedUpgradeGameTests {
                 ContainerInput.PICKUP));
         helper.setBlock(new BlockPos(1, 1, 3), Blocks.AIR);
         for (int tick = 0; tick < 20; tick++) page.tickInlineStation();
-        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 3)
+        if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 1)
             helper.fail("broken workstation page did not close and return its input");
         furnaceXp(helper, player, menu, crafting, stationPos);
         VSGameTests.anvilDamage(helper, page, player, BlockPos.of(stationPos),
@@ -573,7 +581,8 @@ final class SophisticatedUpgradeGameTests {
         if (chest.getItem(0).getCount() != 8 || !crafting.getSlots().get(8).getItem().is(Items.DIRT))
             helper.fail("stale JEI transfer changed backpack inputs or network items");
         SophisticatedSupport.handleRecipeTransfer(player, transfer);
-        if (chest.getItem(0).getCount() != 4 || player.getInventory().countItem(Items.DIRT) != 2
+        if (chest.getItem(0).getCount() != 4 || player.getInventory().countItem(Items.DIRT) != 0
+                || chest.countItem(Items.DIRT) != 2
                 || !crafting.getSlots().get(8).getItem().isEmpty()
                 || !crafting.getSlots().get(9).getItem().is(Items.CRAFTING_TABLE))
             helper.fail("JEI network transfer did not replace old inputs and resolve a shaped recipe");

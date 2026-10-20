@@ -478,6 +478,7 @@ public final class NetworkCraftingGrid {
         }
 
         if (placed > 0) {
+            if (this.player instanceof ServerPlayer player) this.menu.closeStationPageForSwitch(player);
             for (int slot = 0; slot < 9; slot++) this.craftSlots.setItem(slot, prepared.get(slot));
             for (ItemStack stack : remaining) this.returnStack(level, data, network, stack);
             this.recipeChanged(level);
@@ -529,12 +530,7 @@ public final class NetworkCraftingGrid {
     }
 
     private void returnStack(ServerLevel level, NetworkGraphData data, int network, ItemStack stack) {
-        if (stack.isEmpty()) return;
-        NetworkRouter.Result back = NetworkRouter.insert(level, data, network,
-                ItemResource.of(stack), stack.getCount(), false, false);
-        stack.shrink(back.moved() + back.voided());
-        // Both the network and inventory refused this already-owned remainder; the floor preserves it (§5.6).
-        if (!stack.isEmpty() && !this.player.getInventory().add(stack)) this.player.drop(stack, false);
+        DisplacedInputs.returnStack(this.player, level, data, network, stack);
     }
 
     /**
