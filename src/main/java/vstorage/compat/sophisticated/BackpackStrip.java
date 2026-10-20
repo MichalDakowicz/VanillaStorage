@@ -102,7 +102,7 @@ public final class BackpackStrip {
 
         boolean mutated = switch (payload.action()) {
             case REFRESH -> false;
-            case REFILL_GRID, CLEAR_GRID, KEEP_SETTINGS -> false; // Handled by the authenticated upgrade before here.
+            case REFILL_GRID, CLEAR_GRID, KEEP_SETTINGS, DEPOSIT_PLAYER_TO_BACKPACK -> false; // Authenticated owner handles these.
             case WITHDRAW, WITHDRAW_CARRIED -> withdraw(player, networkLevel, data, network, payload);
             case DEPOSIT_CARRIED -> depositCarried(player, networkLevel, data, network);
             case DEPOSIT_BACKPACK -> depositBag(player, networkLevel, data, network, bag);

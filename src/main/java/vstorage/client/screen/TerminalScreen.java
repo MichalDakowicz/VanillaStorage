@@ -184,10 +184,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
     private int pendingInlineButton;
     private int lastDraggedInlineSlot = -1;
     private boolean draggingInlineStack;
+    private vstorage.settings.QuickDepositLatch depositKey = new vstorage.settings.QuickDepositLatch(true);
 
     @Override
     protected void init() {
         super.init();
+        this.depositKey = VSKeyMappings.newDepositLatch();
         this.planner = new PlannerOverlay(this.menu, this.font);
         this.stations = new StationOverlay(this.menu, this.font);
 
@@ -1470,7 +1472,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
     private void drawPins(GuiGraphicsExtractor graphics) {
         KeepList keep = this.menu.keepList();
         for (Slot slot : this.menu.slots) {
-            if (!slot.hasItem()) {
+            if (!slot.hasItem() && !(slot.container instanceof Inventory
+                    && keep.lockedSlots().contains(slot.getContainerSlot()))) {
                 continue;
             }
             boolean kept = keep.keeps(slot.getItem())
@@ -2074,10 +2077,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
             this.clickCell(this.visible.get(index), event.button(), event.hasShiftDown());
             return true;
         }
-        // §7 — shift-right-clicking one of your own slots keeps that stack: "this always stays with me". The
-        // gesture is on the inventory rather than on the grid because a pin is a statement about your pack. It
-        // sends the slot, not the item: this used to send a keep list with the item's type toggled, which kept
-        // every stack of that type — see VSDataComponents#KEPT.
+        // §7 — reserve an inventory position without marking the item, so backpack refill can still merge it.
         Slot slot = this.getHoveredSlot();
         this.lastShiftCraft = slot instanceof net.minecraft.world.inventory.ResultSlot && this.menu.inlineStation() == null
                 && event.button() == 0 && event.hasShiftDown() && this.menu.getCarried().isEmpty();
@@ -2090,7 +2090,6 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         // that was trying to place an ingredient.
         if (slot != null
                 && slot.container instanceof net.minecraft.world.entity.player.Inventory
-                && slot.hasItem()
                 && event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
                 && this.minecraft != null
                 && this.minecraft.hasShiftDown()) {
@@ -2249,6 +2248,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        // Sample even while typing in search/anvil fields: a later repeat after focus changes is still
+        // the same held key, not permission to dump inventory. Inventory movement mods expose this path.
+        boolean freshDeposit = VSKeyMappings.QUICK_DEPOSIT.matches(event) && this.depositKey.press();
         // The planner's amount field, when it has the keyboard: it takes escape (to give the field up), enter,
         // backspace and every other key, so that space does not quick-deposit an inventory into the network
         // while somebody is typing a number.
@@ -2296,7 +2298,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
         // the search box not having focus, and that gate now matters for more than spaces: whatever the player
         // has bound this to, typing it into the search box has to type it.
         if (VSKeyMappings.QUICK_DEPOSIT.matches(event) && (this.search == null || !this.search.isFocused())) {
-            this.send(TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false);
+            if (freshDeposit) this.send(TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false);
             return true;
         }
 
@@ -2320,6 +2322,12 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> implem
             }
         }
         return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean keyReleased(KeyEvent event) {
+        if (VSKeyMappings.QUICK_DEPOSIT.matches(event)) this.depositKey.release();
+        return super.keyReleased(event);
     }
 
     private void send(TerminalActionPayload.Action action, ItemResource resource, int amount, boolean confirmed) {

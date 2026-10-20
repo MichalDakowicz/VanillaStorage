@@ -75,6 +75,9 @@ public record StripActionPayload(
 
         /** Read the player's keep toggles even when the upgrade has not been linked yet. */
         KEEP_SETTINGS,
+
+        /** Quick-deposit player inventory into the open backpack, using the same keep rules as System. */
+        DEPOSIT_PLAYER_TO_BACKPACK,
     }
 
     public static final Type<StripActionPayload> TYPE = new Type<>(VanillaStorage.id("strip_action"));

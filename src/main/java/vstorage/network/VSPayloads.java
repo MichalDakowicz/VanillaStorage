@@ -52,7 +52,7 @@ import vstorage.network.payload.TerminalSyncPayload;
  */
 public final class VSPayloads {
     // Inventory/Curios/backpack open requests and source-slot notices require matching peers.
-    private static final String VERSION = "9";
+    private static final String VERSION = "10";
 
     private VSPayloads() {}
 
@@ -227,12 +227,16 @@ public final class VSPayloads {
                         vstorage.client.BackpackStripView.applyKeepList(payload.keepList());
                     }
                 });
-        // One way only: the answer to a mark is the slot's own stack changing, which the menu already syncs.
+        // Slot locks change player preferences; the validated host echoes the updated keep list.
         registrar.playToServer(
                 KeepMarkPayload.TYPE,
                 KeepMarkPayload.STREAM_CODEC,
-                (payload, context) -> menu(context, TerminalMenu.class, payload.containerId())
-                        .ifPresent(menu -> menu.handle(payload)));
+                (payload, context) -> {
+                    var terminal = menu(context, TerminalMenu.class, payload.containerId());
+                    if (terminal.isPresent()) terminal.get().handle(payload);
+                    else if (context.player() instanceof ServerPlayer player)
+                        vstorage.compat.sophisticated.SophisticatedSupport.handleKeepMark(player, payload);
+                });
         registrar.playToClient(
                 TerminalSyncPayload.TYPE,
                 TerminalSyncPayload.STREAM_CODEC,

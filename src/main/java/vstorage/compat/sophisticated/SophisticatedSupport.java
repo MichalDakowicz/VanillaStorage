@@ -165,6 +165,10 @@ public final class SophisticatedSupport {
         if (loaded()) SophisticatedHooks.handleDeposit(player, payload);
     }
 
+    public static void handleKeepMark(ServerPlayer player, vstorage.network.payload.KeepMarkPayload payload) {
+        if (loaded()) SophisticatedHooks.handleKeepMark(player, payload);
+    }
+
     public static @Nullable Predicate<ServerPlayer> backpackReturn(Player player) {
         return loaded() ? SophisticatedHooks.backpackReturn(player) : null;
     }

@@ -139,6 +139,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
     private int rows = BackpackTerminalLayout.DEFAULT_ROWS;
     private int scrollRow;
     private int ticks;
+    private final vstorage.settings.QuickDepositLatch depositKey = vstorage.client.VSKeyMappings.newDepositLatch();
 
     private String query = "";
     private final vstorage.settings.HeldGrid<vstorage.network.sync.NetworkItemEntry, ItemResource> heldOrder =
@@ -237,7 +238,7 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
         this.shiftTarget = this.addHideableChild(new TextButton(this,
                 () -> Component.literal(VSConfig.CLIENT.backpackShiftClickToNetwork.get() ? "S" : "B"),
                 List.of(Component.translatable("gui.vstorage.strip.shift_target")), shift -> {
-                    // This control selects the next inventory shift-click's destination; it never moves items.
+                    // One destination for inventory shift-click and Space dump; selecting it never moves items.
                     // Keep Core's ordinary transfer when Backpack is selected and intercept only System moves.
                     VSConfig.CLIENT.backpackShiftClickToNetwork.set(!VSConfig.CLIENT.backpackShiftClickToNetwork.get());
                     VSConfig.CLIENT_SPEC.save();
@@ -807,6 +808,22 @@ public class BackpackTerminalTab extends UpgradeSettingsTab<CraftingUpgradeConta
             return true;
         }
         return super.mouseReleased(event);
+    }
+
+    /** Screen-level dispatch reaches the terminal even when the native backpack owns keyboard focus. */
+    boolean quickDeposit(KeyEvent event) {
+        if (!vstorage.client.VSKeyMappings.QUICK_DEPOSIT.matches(event)) return false;
+        boolean fresh = this.depositKey.press();
+        if (!this.terminalOpen()) return false;
+        if (this.isSearchFocused() || this.stationActive || this.planner != null && this.planner.isOpen()) return false;
+        if (fresh) this.send(VSConfig.CLIENT.backpackShiftClickToNetwork.get()
+                ? StripActionPayload.Action.DEPOSIT_PLAYER : StripActionPayload.Action.DEPOSIT_PLAYER_TO_BACKPACK,
+                ItemResource.EMPTY, 0, false);
+        return true;
+    }
+
+    void releaseDeposit(KeyEvent event) {
+        if (vstorage.client.VSKeyMappings.QUICK_DEPOSIT.matches(event)) this.depositKey.release();
     }
 
     @Override

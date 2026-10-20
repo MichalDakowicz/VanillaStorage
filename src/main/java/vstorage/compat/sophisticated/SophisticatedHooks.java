@@ -159,6 +159,12 @@ public final class SophisticatedHooks {
         if (container == null) {
             return;
         }
+        if (payload.action() == StripActionPayload.Action.DEPOSIT_PLAYER_TO_BACKPACK) {
+            depositPlayerToBackpack(player, menu, container);
+            return;
+        }
+        if (payload.action() == StripActionPayload.Action.DEPOSIT_PLAYER
+                && (!container.isOpen() || !menu.stillValid(player) || !menu.getCarried().isEmpty())) return;
         WirelessLink link = container.getUpgradeWrapper().link();
         if (payload.action() == StripActionPayload.Action.KEEP_SETTINGS) {
             PacketDistributor.sendToPlayer(player,
@@ -172,6 +178,28 @@ public final class SophisticatedHooks {
             return;
         }
         BackpackStrip.handle(player, payload, link, bagOf(menu, player));
+    }
+
+    private static void depositPlayerToBackpack(ServerPlayer player, StorageContainerMenuBase<?> menu,
+            BackpackTerminalContainer terminal) {
+        if (!terminal.isOpen() || !menu.stillValid(player) || !menu.getCarried().isEmpty()) return;
+        var keep = player.getData(VSAttachments.KEEP_LIST.get());
+        var destination = menu.getStorageWrapper().getInventoryHandler();
+        var source = net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper.of(player);
+        var visited = new java.util.HashSet<Integer>();
+        for (var slot : menu.slots) {
+            int index = slot.getContainerSlot();
+            if (slot.container != player.getInventory() || !visited.add(index) || !slot.mayPickup(player)
+                    || !slot.hasItem() || keep.keepsSlot(player.getInventory(), index) || keep.keeps(slot.getItem())) continue;
+            var resource = net.neoforged.neoforge.transfer.item.ItemResource.of(slot.getItem());
+            // Both sides share one transaction. A refusing/full backpack leaves the source untouched, and
+            // partial capacity removes only what actually arrived. Native handler enforces backpack slot rules.
+            try (var transaction = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
+                int moved = destination.insert(resource, slot.getItem().getCount(), transaction);
+                if (moved > 0 && source.extract(index, resource, moved, transaction) == moved) transaction.commit();
+            }
+        }
+        menu.broadcastChanges();
     }
 
     static boolean ownsTerminal(Player player, int containerId) {
@@ -210,6 +238,18 @@ public final class SophisticatedHooks {
         BackpackStrip.handle(player, StripActionPayload.refresh(Long.MIN_VALUE), link, bagOf(menu, player));
     }
 
+    static void handleKeepMark(ServerPlayer player, vstorage.network.payload.KeepMarkPayload payload) {
+        if (player.containerMenu.containerId != payload.containerId()
+                || !(player.containerMenu instanceof StorageContainerMenuBase<?> menu)
+                || !menu.stillValid(player) || payload.slot() < 0 || payload.slot() >= menu.slots.size()) return;
+        var terminal = containerIn(menu);
+        var slot = menu.getSlot(payload.slot());
+        if (terminal == null || !terminal.isOpen() || slot.container != player.getInventory()) return;
+        var keep = vstorage.settings.KeepMarks.toggle(player, slot.getContainerSlot());
+        PacketDistributor.sendToPlayer(player, new KeepListPayload(menu.containerId, keep));
+        menu.broadcastChanges();
+    }
+
     static void handleRecipeTransfer(ServerPlayer player, vstorage.network.payload.RecipeTransferPayload payload) {
         if (player.containerMenu.containerId != payload.containerId()
                 || !(player.containerMenu instanceof StorageContainerMenuBase<?> menu)) return;
@@ -219,8 +259,9 @@ public final class SophisticatedHooks {
 
     static void handleKeepList(ServerPlayer player, KeepListPayload payload) {
         if (ownsTerminal(player, payload.containerId())) {
-            player.setData(VSAttachments.KEEP_LIST.get(), payload.keepList());
-            PacketDistributor.sendToPlayer(player, payload);
+            var next = player.getData(VSAttachments.KEEP_LIST.get()).withTogglesFrom(payload.keepList());
+            player.setData(VSAttachments.KEEP_LIST.get(), next);
+            PacketDistributor.sendToPlayer(player, new KeepListPayload(payload.containerId(), next));
         }
     }
 

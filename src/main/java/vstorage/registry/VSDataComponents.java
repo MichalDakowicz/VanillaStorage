@@ -104,26 +104,11 @@ public final class VSDataComponents {
                     .networkSynchronized(net.minecraft.core.GlobalPos.STREAM_CODEC));
 
     /**
-     * OVERVIEW §7 — this one stack is on the keep list: quick deposit leaves it with the player.
+     * Legacy keep component, registered only so existing marked items still load (OVERVIEW §7).
      *
-     * <p><b>On the stack, not on the player, and that is the fix for a reported bug.</b> The keep list used to
-     * pin item <em>types</em> — a {@code Set<Item>} on the player's attachment — so shift-right-clicking your
-     * enchanted sword locked every diamond sword you would ever pick up, and "keep this one" was not a thing the
-     * list could say. Two other shapes lost. Matching the stack's full component patch breaks the first time the
-     * item takes damage, because durability is a component, and a lock that falls off a pickaxe mid-dig is worse
-     * than none. Locking the inventory <em>slot</em> alone protects a place rather than a thing: whatever you
-     * later put there would be kept too. A marker on the stack names the thing, and the index below pins it to
-     * the place, so what is kept is exactly "this stack, where I left it".
-     *
-     * <p><b>The value is the player-inventory index the mark was made in, and the mark is only true there.</b> The
-     * first version was a bare {@code Unit} that went wherever the stack went, and that is what was reported
-     * next: a kept sword put in a chest stayed a different item from every other sword, would not stack with its
-     * twin, and sat in the terminal as a second row. So any move strips it — {@link vstorage.settings.KeepMarks}
-     * is where, and why there are three places rather than one. While it sits still, a marked stack still does
-     * not stack with unmarked copies; that is the cost of a lock on one thing rather than on a type.
-     *
-     * <p>Network-synchronised because the terminal draws its lock corner and the tooltip names the mark, and both
-     * are read on the client from the stack the slot already holds.
+     * <p>New locks use KeepList.lockedSlots on the player. Writing a component here changed resource identity
+     * and broke Sophisticated fireworks refill/stacking. KeepMarks migrates a correctly placed old component
+     * into a reserved slot and strips it; stray marks on moved items are stripped without following the item.
      */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> KEPT =
             DATA_COMPONENTS.registerComponentType("kept", builder -> builder

@@ -58,6 +58,14 @@ public final class VSKeyMappings {
 
     private VSKeyMappings() {}
 
+    /** Raw keyboard state bypasses GUI conflict contexts, which may change while movement keys are held. */
+    public static vstorage.settings.QuickDepositLatch newDepositLatch() {
+        var key = QUICK_DEPOSIT.getKey();
+        return new vstorage.settings.QuickDepositLatch(key.getType() == InputConstants.Type.KEYSYM
+                && key.getValue() >= 0 && InputConstants.isKeyDown(
+                        net.minecraft.client.Minecraft.getInstance().getWindow(), key.getValue()));
+    }
+
     /** Called from the client entry point. Client-only: a dedicated server has no {@code Options} to add to. */
     public static void register(IEventBus modBus) {
         modBus.addListener(VSKeyMappings::onRegisterKeyMappings);

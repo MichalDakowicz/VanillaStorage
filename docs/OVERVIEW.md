@@ -1038,16 +1038,16 @@ tiles under it each carry their own vanilla frame, and each ends where its own c
 - **Quick deposit** (`Space`): dumps your inventory into the network through the routing rules —
   and respects a **Keep List** you control:
   - Always-keep toggles: hotbar, offhand, armour, and anything in `vstorage:never_deposit`.
-  - Per-stack pins: shift-right-click a stack in your inventory in the terminal to keep/release it
-    ("always stays with me"), shown with a small lock corner and a line in the item's tooltip.
-    **The mark is on the stack** (`vstorage:kept`), not a list of item types on the player: pinning
-    one enchanted sword used to keep every diamond sword. **It means "this stack, in this slot"**: it
-    survives wear, eating from the stack and putting it straight back, and **any move takes it off** —
-    another slot, a chest, the ground, the network. An item that has left its place is an ordinary item
-    again rather than a twin that will not stack or a second terminal row; the network never stores a
-    mark. While it sits still, a kept stack does not merge with unkept copies. Type pins saved before
-    the change are still honoured; the gesture on one converts it into a mark on that stack and
-    releases the rest.
+  - **Slot locks:** shift-right-click a player-inventory position in the full terminal or backpack terminal
+    to reserve/release it. A gold corner and tooltip show the reservation, including the corner on an empty
+    reserved slot. Locks live on the player, never on an item: fireworks retain exactly the same components
+    as a Sophisticated refill filter and merge into one stack. Protection remains through depletion, refill,
+    wear and replacement; moving an item away leaves its old position reserved. Identical items in other
+    positions remain unprotected. Locks persist across reconnects and respawn. Legacy component marks
+    migrate to their original player positions and are removed from the items; old type pins still work
+    until the lock gesture converts one into a single slot reservation.
+  - A quick-deposit key already held when opening the screen must be released and pressed again. Key repeats
+    never trigger another dump, including when Inventory Move keeps Jump active while opening the terminal.
   - **From a backpack:** deposits everything *except* what the backpack's own memory slots claim,
     so an adventuring loadout refills itself and the loot goes to the network. Works from the
     Sophisticated backpack UI too (§9).
@@ -1376,6 +1376,11 @@ second column uses the space beneath it, bringing the terminal closer; overlappi
   Uplink is up. Out of reach, the terminal shows the reason.
 - Quick deposit from this screen honours the backpack's memory slots (§7). The button empties the
   **pack**; holding shift empties your own inventory instead, minus the keep list.
+  Space dumps player inventory to the **Backpack/System** destination selected by the B/S inventory-target
+  control, the same choice as inventory shift-click. Both destinations obey player slot locks, category
+  toggles and never-deposit rules. Backpack insertion respects capacity and the native locked owner slot;
+  refused items stay in player inventory. Backpack mode works without network reach. Search and workstation
+  editors retain their text input; a held-on-open key still needs release before the first dump.
 - The **B/S** button selects the destination for the next player-inventory shift-click: **Backpack** or
   **System**. Selecting a destination moves no items; it is independent of bulk deposit and crafting-output
   routing. The choice is saved in `terminal.backpackShiftClickToNetwork` (Backpack by default). Closed tabs

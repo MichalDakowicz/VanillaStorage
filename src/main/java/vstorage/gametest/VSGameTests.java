@@ -1186,19 +1186,9 @@ public final class VSGameTests {
     }
 
     /**
-     * §7 — the pin gesture keeps the one stack it was made on, not every stack of that item.
-     *
-     * <p>The reported bug, pinned: two identical diamond swords, one shift-right-clicked, and Deposit All took
-     * neither, because the keep list stored the type. Now it must take exactly the other one. Identical on
-     * purpose — two swords that differed in enchantments would pass under a component-matching fix too, and that
-     * fix was rejected because it forgets the item the first time it takes damage.
-     *
-     * <p>Also the conversion of a type pin from before the mark: the gesture on one of two torch stacks must
-     * leave that stack kept and let its sibling go. And the control that makes the refusals mean something:
-     * clicked again, the sword is unmarked and the next Deposit All takes it.
-     *
-     * <p>A gametest rather than JUnit because the mark is an item component, and a stack cannot carry one
-     * without the registries a live server bootstraps.
+     * Slot locks keep one position without changing resources: identical twins still dump, while refill
+     * rockets merge into the protected slot. Covers old type pins, empty reservations, persistence and sync.
+     * The historical test ID remains registered so existing targeted test commands continue to work.
      */
     private static void keptMarkKeepsOneStack(GameTestHelper helper) {
         BlockPos chest = new BlockPos(3, 1, 2);
@@ -1226,7 +1216,8 @@ public final class VSGameTests {
         menu.handle(new TerminalActionPayload(
                 menu.containerId, TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false));
 
-        if (!KeepList.marked(inventory.getItem(9))) {
+        if (!player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(9)
+                || KeepList.marked(inventory.getItem(9))) {
             helper.fail("the marked sword was deposited, or lost its mark");
             return;
         }
@@ -1234,7 +1225,8 @@ public final class VSGameTests {
             helper.fail("the unmarked twin of a kept sword was not deposited — the lock is still by type");
             return;
         }
-        if (!KeepList.marked(inventory.getItem(11)) || inventory.getItem(11).getCount() != 16) {
+        if (!player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(11)
+                || KeepList.marked(inventory.getItem(11)) || inventory.getItem(11).getCount() != 16) {
             helper.fail("the torch stack converted from a type pin was not kept");
             return;
         }
@@ -1244,7 +1236,7 @@ public final class VSGameTests {
         }
 
         menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 9)));
-        if (KeepList.marked(inventory.getItem(9))) {
+        if (player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(9)) {
             helper.fail("the gesture did not take the mark back off");
             return;
         }
@@ -1254,93 +1246,89 @@ public final class VSGameTests {
             helper.fail("an unmarked sword was still kept after the mark came off");
             return;
         }
+        ItemStack rockets = new ItemStack(Items.FIREWORK_ROCKET, 16);
+        ItemResource original = ItemResource.of(rockets);
+        inventory.setItem(17, rockets);
+        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 17)));
+        if (!original.equals(ItemResource.of(inventory.getItem(17))))
+            { helper.fail("locking fireworks changed components"); return; }
+        try (var transaction = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
+            int filled = net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper.of(player).insert(original, 48, transaction);
+            if (filled != 48) { helper.fail("matching rocket refill could not insert"); return; }
+            transaction.commit();
+        }
+        if (inventory.getItem(17).getCount() != 64 || inventory.countItem(Items.FIREWORK_ROCKET) != 64)
+            { helper.fail("rocket refill split protected stack"); return; }
+        var keep = player.getData(VSAttachments.KEEP_LIST.get());
+        menu.handle(new vstorage.network.payload.KeepListPayload(menu.containerId, KeepList.DEFAULT.withHotbar(false)));
+        if (!player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(17))
+            { helper.fail("stale toggle snapshot erased slot lock"); return; }
+        menu.handle(new vstorage.network.payload.KeepListPayload(menu.containerId, KeepList.DEFAULT));
+        var saved = KeepList.CODEC.codec().encodeStart(com.mojang.serialization.JsonOps.INSTANCE, keep).getOrThrow();
+        if (!KeepList.CODEC.codec().parse(com.mojang.serialization.JsonOps.INSTANCE, saved).getOrThrow().equals(keep)
+                || !keep.withHotbar(false).withOffhand(false).withArmour(false).lockedSlots().contains(17)
+                || !KeepList.CODEC.codec().parse(com.mojang.serialization.JsonOps.INSTANCE,
+                        new com.google.gson.JsonObject()).getOrThrow().lockedSlots().isEmpty())
+            { helper.fail("slot lock persistence or legacy defaults changed"); return; }
+        var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), helper.getLevel().registryAccess());
+        KeepList.STREAM_CODEC.encode(buffer, keep);
+        var decoded = KeepList.STREAM_CODEC.decode(buffer);
+        buffer.release();
+        if (!decoded.equals(keep)) { helper.fail("slot locks did not survive wire sync"); return; }
+        menu.handle(new TerminalActionPayload(menu.containerId, TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false));
+        if (inventory.getItem(17).getCount() != 64) { helper.fail("refilled locked rockets were dumped"); return; }
+        inventory.setItem(17, ItemStack.EMPTY);
+        inventory.setItem(18, rockets.copyWithCount(3));
+        menu.handle(new TerminalActionPayload(menu.containerId, TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false));
+        if (!inventory.getItem(18).isEmpty() || !keep.lockedSlots().contains(17))
+            { helper.fail("slot lock followed item to another position"); return; }
+        inventory.setItem(17, rockets.copyWithCount(2));
+        menu.handle(new TerminalActionPayload(menu.containerId, TerminalActionPayload.Action.DEPOSIT_ALL, ItemResource.EMPTY, 0, false));
+        if (inventory.getItem(17).getCount() != 2) { helper.fail("empty/refilled slot lost protection"); return; }
+        inventory.setItem(17, ItemStack.EMPTY);
+        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 17)));
+        if (player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(17))
+            { helper.fail("empty reserved slot could not be unlocked"); return; }
         helper.succeed();
     }
 
-    /**
-     * §7 — any move takes the keep mark off, so a stack that has left its slot is an ordinary item again.
-     *
-     * <p>The follow-up to {@link #keptMarkKeepsOneStack}: a mark that travelled with the stack left a kept sword
-     * in a chest as a different item from every other sword, a second row in the terminal, and a stack that
-     * would not merge with its twin. Each door {@code KeepMarks} guards is walked once — another inventory slot,
-     * the network from the cursor, and the ground — plus the control that stops the first from passing for the
-     * wrong reason: picked up and put straight back is not a move, and the mark must survive it.
-     *
-     * <p>Broadcast after every click, because that is what the server does after every click packet, and the
-     * listener only ever runs from inside a broadcast. The inventory menu is watched by hand: a real player's is
-     * watched on login, and a mock player never logs in.
-     */
+    /** Old item marks migrate to player slots and are stripped from the items before further use. */
     private static void movingAKeptStackClearsIt(GameTestHelper helper) {
         BlockPos chest = new BlockPos(3, 1, 2);
         WirelessSession session = openWireless(helper, chest);
-        if (session == null) {
-            return;
-        }
+        if (session == null) return;
         ServerPlayer player = session.player();
         Inventory inventory = player.getInventory();
-        TerminalMenu menu = session.menu();
-        net.minecraft.world.inventory.InventoryMenu own = player.inventoryMenu;
-        KeepMarks.watch(own);
-
-        inventory.setItem(9, new ItemStack(Items.DIAMOND_SWORD));
-        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 9)));
-        own.broadcastChanges();
-        if (!KeepList.marked(inventory.getItem(9))) {
-            helper.fail("setup: the gesture did not mark the sword, or the listener stripped it where it stood");
-            return;
+        ItemStack rockets = new ItemStack(Items.FIREWORK_ROCKET, 16);
+        ItemResource original = ItemResource.of(rockets);
+        KeepMarks.mark(rockets, 17);
+        inventory.setItem(17, rockets);
+        var stray = new ItemStack(Items.TORCH);
+        KeepMarks.mark(stray, 9);
+        inventory.setItem(12, stray);
+        KeepMarks.watch(player.inventoryMenu);
+        if (!player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(17)
+                || player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(12)
+                || !original.equals(ItemResource.of(inventory.getItem(17))) || KeepList.marked(inventory.getItem(12))) {
+            helper.fail("legacy keep marks did not migrate only their original slot and restore item identity"); return;
         }
-
-        own.clicked(menuSlotOf(own, 9), 0, ContainerInput.PICKUP, player);
-        own.broadcastChanges();
-        own.clicked(menuSlotOf(own, 9), 0, ContainerInput.PICKUP, player);
-        own.broadcastChanges();
-        if (!KeepList.marked(inventory.getItem(9))) {
-            helper.fail("a kept sword picked up and put straight back lost its mark");
-            return;
+        player.inventoryMenu.clicked(menuSlotOf(player.inventoryMenu, 17), 0, ContainerInput.PICKUP, player);
+        player.inventoryMenu.clicked(menuSlotOf(player.inventoryMenu, 18), 0, ContainerInput.PICKUP, player);
+        player.inventoryMenu.broadcastChanges();
+        if (!player.getData(VSAttachments.KEEP_LIST.get()).lockedSlots().contains(17)
+                || !original.equals(ItemResource.of(inventory.getItem(18)))) {
+            helper.fail("migrated lock followed item instead of retaining refill slot"); return;
         }
-
-        own.clicked(menuSlotOf(own, 9), 0, ContainerInput.PICKUP, player);
-        own.broadcastChanges();
-        own.clicked(menuSlotOf(own, 13), 0, ContainerInput.PICKUP, player);
-        own.broadcastChanges();
-        if (!inventory.getItem(13).is(Items.DIAMOND_SWORD) || KeepList.marked(inventory.getItem(13))) {
-            helper.fail("a kept sword moved to another slot kept its mark");
-            return;
-        }
-
-        // The cursor into the network: not a slot, so it is the router that has to strip it.
-        menu.handle(new vstorage.network.payload.KeepMarkPayload(menu.containerId, menuSlotOf(menu, 13)));
-        menu.clicked(menuSlotOf(menu, 13), 0, ContainerInput.PICKUP, player);
-        if (!KeepList.marked(menu.getCarried())) {
-            helper.fail("setup: the re-marked sword was not on the cursor with its mark");
-            return;
-        }
-        menu.handle(new TerminalActionPayload(
-                menu.containerId, TerminalActionPayload.Action.DEPOSIT_CARRIED, ItemResource.EMPTY, 0, false));
-        if (!menu.getCarried().isEmpty() || countIn(helper, chest, Items.DIAMOND_SWORD) != 1) {
-            helper.fail("the kept sword on the cursor was not deposited at all");
-            return;
-        }
-        if (markedIn(helper, chest)) {
-            helper.fail("the network stored a kept sword with its mark on");
-            return;
-        }
-
-        ItemStack thrown = new ItemStack(Items.DIAMOND_SWORD);
-        KeepMarks.mark(thrown, 20);
+        ItemStack thrown = new ItemStack(Items.FIREWORK_ROCKET);
+        KeepMarks.mark(thrown, 17);
         BlockPos at = helper.absolutePos(new BlockPos(2, 2, 2));
-        net.minecraft.world.entity.item.ItemEntity entity = new net.minecraft.world.entity.item.ItemEntity(
-                helper.getLevel(), at.getX(), at.getY(), at.getZ(), thrown);
+        var entity = new net.minecraft.world.entity.item.ItemEntity(helper.getLevel(), at.getX(), at.getY(), at.getZ(), thrown);
         helper.getLevel().addFreshEntity(entity);
-        boolean groundKeptIt = KeepList.marked(entity.getItem());
+        boolean marked = KeepList.marked(entity.getItem());
         entity.discard();
-        if (groundKeptIt) {
-            helper.fail("a kept sword on the ground kept its mark");
-            return;
-        }
+        if (marked) { helper.fail("legacy mark survived on ground item"); return; }
         helper.succeed();
     }
-
     /** A wireless terminal menu, valid, for a mock player standing on the hub. */
     private record WirelessSession(ServerPlayer player, TerminalMenu menu) {}
 
@@ -1361,6 +1349,7 @@ public final class VSGameTests {
         ServerLevel level = helper.getLevel();
         BlockPos hub = BlockPos.of(network.hubPos());
         ServerPlayer player = (ServerPlayer) helper.makeMockServerPlayer(GameType.SURVIVAL);
+        discardMockPackets(player);
         player.setPos(hub.getX() + 0.5, hub.getY() + 1.0, hub.getZ() + 0.5);
 
         Inventory inventory = player.getInventory();
