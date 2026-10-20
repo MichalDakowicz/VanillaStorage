@@ -9,6 +9,16 @@ disabled; zero selects its fallback repeat loop. The transferred stack carries t
 output. Our subclass divides the output's stack size by that count for one-stack shift-clicks. Its transient
 maximum flag is set only around a validated server-side native click; Core retains all consumption and routing.
 
+## Anvil wear during inline result take (Portion 15)
+
+Verified patched `AnvilMenu#onTake` and Easy Anvils `26.2.x` `AnvilMenuMixin` /
+`ItemInteractionHandler#onTakeAnvilOutputItemStack`: both damage the world block synchronously during result
+take, using `AnvilBlock.damage(BlockState)`; final damage removes the block. Easy Anvils replaces that callback
+and can exempt rename-only operations from wear, so the regression repairs damaged gear in Survival instead.
+`Player#getRandom().setSeed(long)` controls the damage roll; spending levels does not consume this RNG.
+The host accepts only the exact `AnvilBlock.damage` successor observed during the click, not arbitrary anvil
+replacement between ticks. Vanilla and profile Easy Anvils are exercised with the same deterministic test.
+
 Everything here was read out of the decompiled sources produced by ModDevGradle
 (`build/moddev/artifacts/minecraft-patched-26.2.0.63-sources.jar` and the NeoForge sources jar in
 the Gradle cache), not from memory. 26.x renamed and restructured a lot relative to 1.21.x, so

@@ -24,3 +24,18 @@ check 32 logs produce 64 planks on the first shift-click and the remaining 64 on
 
 Manual check: in both terminal and backpack, shift-click a replenished plank recipe once, then shift-double-click
 the same result. Confirm one stack on a single click, remaining crafts on double-click, and correct destination.
+
+## on anvil chip when using anvil workstation you lose the item you worked on in it (02228e2a)
+
+The station identity guard treated anvil wear as replacement by another workstation, closing a usable page.
+The guard now follows only the native damage successor produced during an anvil click. External replacement
+still invalidates the page, and a fully broken anvil still closes. Cursor ownership is copied back from the
+specific menu that handled the click before host validation runs.
+
+The Survival regression forces the damage roll while repairing a pickaxe, checks the repaired cursor after
+chipping and final break, and checks a chipped anvil stays usable. The old code failed on premature closure;
+the disappearance itself was not reproduced headlessly. Vanilla and profile Easy Anvils tests passed.
+The same scenarios also run through the backpack workstation delegate.
+
+Manual check: repair through terminal and backpack while an anvil chips or breaks. Confirm the repaired
+item remains held or reaches inventory on shift-click, and a chipped anvil accepts another operation.

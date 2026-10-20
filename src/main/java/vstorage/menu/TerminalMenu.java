@@ -1608,7 +1608,11 @@ public class TerminalMenu extends AbstractNetworkMenu {
         if (this.inlineStation == null) {
             return;
         }
-        this.inlineStation.setCarried(this.getCarried());
+        AbstractContainerMenu station = this.inlineStation;
+        ServerLevel stationLevel = this.serverLevel();
+        BlockPos stationPos = BlockPos.of(this.inlineStationPos);
+        var before = stationLevel == null ? null : stationLevel.getBlockState(stationPos);
+        station.setCarried(this.getCarried());
         if (player instanceof ServerPlayer serverPlayer
                 && this.inlineStation instanceof net.minecraft.world.inventory.AbstractFurnaceMenu
                 && slot == 2 && this.inlineStation.getSlot(2).hasItem()) {
@@ -1617,10 +1621,20 @@ public class TerminalMenu extends AbstractNetworkMenu {
             if (open != null && level != null) vstorage.station.StationXp.send(serverPlayer,
                     NetworkGraphData.get(level), open.linkPos());
         }
-        this.inlineStation.clicked(slot, button, input, player);
-        this.setCarried(this.inlineStation.getCarried());
+        station.clicked(slot, button, input, player);
+        this.setCarried(station.getCarried());
+        // Anvil wear is the native operation's own block replacement, not a different workstation (§4.10).
+        // The old exact-block guard closed the page as soon as an anvil chipped. Accept only the damage
+        // successor produced during this click; arbitrary replacement and final break still invalidate it.
+        if (this.inlineStation == station && station instanceof net.minecraft.world.inventory.AnvilMenu
+                && before != null && before.getBlock() == this.inlineBlock
+                && before.is(net.minecraft.tags.BlockTags.ANVIL)) {
+            var damaged = net.minecraft.world.level.block.AnvilBlock.damage(before);
+            if (damaged != null && stationLevel.getBlockState(stationPos).equals(damaged))
+                this.inlineBlock = damaged.getBlock();
+        }
         if (player instanceof ServerPlayer) {
-            this.inlineStation.broadcastChanges();
+            station.broadcastChanges();
             this.broadcastChanges();
         }
     }

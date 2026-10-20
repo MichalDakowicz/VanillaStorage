@@ -660,7 +660,54 @@ public final class VSGameTests {
         if (player.containerMenu != menu || menu.inlineStation() != null || !menu.getCarried().is(Items.IRON_PICKAXE)) {
             helper.fail("closing inline anvil lost cursor or terminal"); return;
         }
+        anvilDamage(helper, menu, player, station, easyAnvils);
         helper.succeed();
+    }
+
+    /** Creative never damages an anvil; force the Survival damage roll while taking a repaired item. */
+    static void anvilDamage(GameTestHelper helper, TerminalMenu menu, ServerPlayer player,
+            BlockPos station, boolean easyAnvils) {
+        player.setGameMode(GameType.SURVIVAL);
+        player.giveExperienceLevels(100);
+        for (String stage : new String[] {"anvil", "damaged_anvil"}) {
+            menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.CRAFTING, 0));
+            var block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(easyAnvils
+                    ? "easyanvils:minecraft/" + stage : "minecraft:" + stage));
+            helper.getLevel().setBlock(station, block.defaultBlockState(), 3);
+            menu.handle(new vstorage.network.payload.StationActionPayload(menu.containerId,
+                    vstorage.network.payload.StationActionPayload.Action.OPEN, station.asLong()));
+            var pickaxe = new ItemStack(Items.IRON_PICKAXE);
+            pickaxe.setDamageValue(40);
+            menu.setCarried(pickaxe);
+            menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                    0, 0, ContainerInput.PICKUP));
+            menu.setCarried(new ItemStack(Items.IRON_INGOT, 2));
+            menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                    1, 0, ContainerInput.PICKUP));
+            long seed = 0;
+            for (; seed < 100000; seed++) {
+                player.getRandom().setSeed(seed);
+                if (player.getRandom().nextFloat() < 0.001F) break;
+            }
+            player.getRandom().setSeed(seed);
+            menu.handle(new vstorage.network.payload.StationInlineClickPayload(menu.containerId, station.asLong(),
+                    2, 0, ContainerInput.PICKUP));
+            if (!menu.getCarried().is(Items.IRON_PICKAXE) || menu.getCarried().getDamageValue() != 0)
+                { helper.fail("anvil damage lost repaired item for " + stage + ": " + menu.getCarried()); return; }
+            boolean broken = stage.equals("damaged_anvil");
+            if (broken ? !helper.getLevel().getBlockState(station).isAir()
+                    : helper.getLevel().getBlockState(station).getBlock() == block)
+                { helper.fail("forced anvil damage roll did not change " + stage); return; }
+            for (int tick = 0; tick < 20; tick++) menu.broadcastChanges();
+            if (!menu.getCarried().is(Items.IRON_PICKAXE))
+                { helper.fail("anvil damage validation lost repaired cursor"); return; }
+            if (!broken && menu.inlineStation() == null)
+                { helper.fail("chipping prematurely closed still usable anvil"); return; }
+            if (broken && menu.inlineStation() != null)
+                { helper.fail("broken anvil kept accepting actions"); return; }
+            menu.setCarried(ItemStack.EMPTY);
+        }
     }
 
     /** Native grinding preserves preview inputs, pays XP once and still respects manual/automation refusals. */

@@ -542,6 +542,10 @@ final class SophisticatedUpgradeGameTests {
         if (page.inlineStation() != null || player.getInventory().countItem(Items.STONE) != 3)
             helper.fail("broken workstation page did not close and return its input");
         furnaceXp(helper, player, menu, crafting, stationPos);
+        VSGameTests.anvilDamage(helper, page, player, BlockPos.of(stationPos),
+                net.neoforged.fml.ModList.get().isLoaded("easyanvils"));
+        if (player.containerMenu != menu || !menu.getCarried().isEmpty())
+            helper.fail("anvil wear changed backpack host or left an unexpected cursor");
         crafting.setIsOpen(false);
         if (SophisticatedSupport.workstationMenu(player, menu.containerId).isPresent())
             helper.fail("a closed backpack tab accepted workstation actions");
